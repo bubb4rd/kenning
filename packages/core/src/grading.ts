@@ -1,0 +1,103 @@
+import { compileRules, evaluatePacket, type FirewallRule, type PacketResult, type RuleError } from "./firewall.ts";
+import type { Item, ItemOf, ItemType } from "./items.ts";
+
+/** What the user submitted, per item type. */
+export type ResponseFor<T extends ItemType> = {
+  "mcq.single": { choice: string };
+  "mcq.multi": { choices: string[] };
+  tf: { answer: boolean };
+  matching: { pairs: Record<string, string> };
+  ordering: { order: string[] };
+  "pbq.firewall": { rules: FirewallRule[] };
+}[T];
+
+export type Grade = {
+  /** 0..1. Partial credit where the item type allows it. */
+  score: number;
+  correct: boolean;
+} & (
+  | { type: "mcq.single" | "tf" }
+  | { type: "mcq.multi"; missed: string[]; wrong: string[] }
+  | { type: "matching"; perPair: Record<string, boolean> }
+  | { type: "ordering"; positionCorrect: boolean[] }
+  | { type: "pbq.firewall"; ruleErrors: RuleError[]; results: PacketResult[] }
+);
+
+export function grade<T extends ItemType>(item: ItemOf<T>, response: ResponseFor<T>): Grade {
+  // Narrowing on a generic T doesn't flow into the response, so dispatch on the union.
+  return gradeAny(item as Item, response as ResponseFor<ItemType>);
+}
+
+function gradeAny(item: Item, response: ResponseFor<ItemType>): Grade {
+  switch (item.type) {
+    case "mcq.single": {
+      const r = response as ResponseFor<"mcq.single">;
+      const correct = r.choice === item.answer;
+      return { type: item.type, score: correct ? 1 : 0, correct };
+    }
+    case "tf": {
+      const r = response as ResponseFor<"tf">;
+      const correct = r.answer === item.answer;
+      return { type: item.type, score: correct ? 1 : 0, correct };
+    }
+    case "mcq.multi": {
+      const r = response as ResponseFor<"mcq.multi">;
+      const picked = new Set(r.choices);
+      const missed = item.answers.filter((a) => !picked.has(a));
+      const wrong = [...picked].filter((c) => !item.answers.includes(c));
+      // All-or-nothing, as on the real exam.
+      const correct = missed.length === 0 && wrong.length === 0;
+      return { type: item.type, score: correct ? 1 : 0, correct, missed, wrong };
+    }
+    case "matching": {
+      const r = response as ResponseFor<"matching">;
+      const perPair: Record<string, boolean> = {};
+      for (const [l, rId] of Object.entries(item.pairs)) perPair[l] = r.pairs[l] === rId;
+      const hits = Object.values(perPair).filter(Boolean).length;
+      const total = Object.keys(item.pairs).length;
+      return { type: item.type, score: hits / total, correct: hits === total, perPair };
+    }
+    case "ordering": {
+      const r = response as ResponseFor<"ordering">;
+      const positionCorrect = item.correctOrder.map((id, i) => r.order[i] === id);
+      const score = kendallScore(item.correctOrder, r.order);
+      return { type: item.type, score, correct: positionCorrect.every(Boolean), positionCorrect };
+    }
+    case "pbq.firewall": {
+      const r = response as ResponseFor<"pbq.firewall">;
+      const rules = r.rules.slice(0, item.editor.maxRules);
+      const compiled = compileRules(rules);
+      if (!compiled.ok) {
+        return { type: item.type, score: 0, correct: false, ruleErrors: compiled.errors, results: [] };
+      }
+      const results = item.tests.map((t) => evaluatePacket(compiled.rules, item.editor.defaultPolicy, t));
+      const passed = results.filter((x) => x.pass).length;
+      return {
+        type: item.type,
+        score: passed / results.length,
+        correct: passed === results.length,
+        ruleErrors: [],
+        results,
+      };
+    }
+  }
+}
+
+/**
+ * Fraction of step pairs in the right relative order (normalized Kendall tau).
+ * Swapping two adjacent steps costs little; reversing everything scores 0.
+ */
+export function kendallScore(correct: string[], given: string[]): number {
+  const pos = new Map(given.map((id, i) => [id, i]));
+  let agree = 0;
+  let total = 0;
+  for (let i = 0; i < correct.length; i++) {
+    for (let j = i + 1; j < correct.length; j++) {
+      total++;
+      const a = pos.get(correct[i]!);
+      const b = pos.get(correct[j]!);
+      if (a !== undefined && b !== undefined && a < b) agree++;
+    }
+  }
+  return total === 0 ? 1 : agree / total;
+}

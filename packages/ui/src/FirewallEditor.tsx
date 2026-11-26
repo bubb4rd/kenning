@@ -1,0 +1,181 @@
+import type { FirewallRule, Grade, ItemOf } from "@kenning/core";
+
+type FirewallGrade = Extract<Grade, { type: "pbq.firewall" }>;
+
+export const EMPTY_RULE: FirewallRule = { action: "allow", src: "", dst: "", port: "", proto: "tcp" };
+
+interface Props {
+  item: ItemOf<"pbq.firewall">;
+  rules: FirewallRule[];
+  onChange: (rules: FirewallRule[]) => void;
+  grade: FirewallGrade | null;
+  locked: boolean;
+}
+
+const FIELD_NAME = { src: "source", dst: "destination", port: "port" } as const;
+
+export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) {
+  const set = (i: number, patch: Partial<FirewallRule>) =>
+    onChange(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const move = (i: number, d: -1 | 1) => {
+    const next = [...rules];
+    const [r] = next.splice(i, 1);
+    next.splice(i + d, 0, r!);
+    onChange(next);
+  };
+  const errorFor = (i: number, field: "src" | "dst" | "port") =>
+    grade?.ruleErrors.find((e) => e.rule === i && e.field === field)?.message;
+
+  return (
+    <div className="k-fw">
+      <p className="k-scenario">{item.scenario}</p>
+
+      <div className="k-zones" aria-label="Network zones">
+        {item.topology.zones.map((z) => (
+          <span key={z.name} className="k-zone">
+            <strong>{z.name}</strong>
+            {z.cidr && <code>{z.cidr}</code>}
+          </span>
+        ))}
+      </div>
+
+      <table className="k-fw-rules">
+        <caption>
+          Rules are evaluated top to bottom, and the first match wins. Default policy:{" "}
+          <strong>{item.editor.defaultPolicy}</strong>.
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col">Action</th>
+            <th scope="col">Source</th>
+            <th scope="col">Destination</th>
+            <th scope="col">Port</th>
+            <th scope="col">Protocol</th>
+            <th scope="col">
+              <span className="k-sr">Reorder or remove</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rules.map((r, i) => (
+            <tr key={i}>
+              <td>{i + 1}</td>
+              <td>
+                <select
+                  aria-label={`Rule ${i + 1} action`}
+                  value={r.action}
+                  disabled={locked}
+                  onChange={(e) => set(i, { action: e.target.value as FirewallRule["action"] })}
+                >
+                  <option value="allow">allow</option>
+                  <option value="deny">deny</option>
+                </select>
+              </td>
+              {(["src", "dst", "port"] as const).map((f) => {
+                const err = errorFor(i, f);
+                return (
+                  <td key={f}>
+                    <input
+                      aria-label={`Rule ${i + 1} ${FIELD_NAME[f]}`}
+                      aria-invalid={err ? true : undefined}
+                      title={err}
+                      className={err ? "k-invalid" : undefined}
+                      placeholder={f === "port" ? "443, 1000-2000, any" : "10.0.0.0/24, any"}
+                      value={r[f]}
+                      disabled={locked}
+                      onChange={(e) => set(i, { [f]: e.target.value })}
+                    />
+                  </td>
+                );
+              })}
+              <td>
+                <select
+                  aria-label={`Rule ${i + 1} protocol`}
+                  value={r.proto}
+                  disabled={locked}
+                  onChange={(e) => set(i, { proto: e.target.value as FirewallRule["proto"] })}
+                >
+                  {(["tcp", "udp", "icmp", "any"] as const).map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td className="k-row-actions">
+                <button type="button" aria-label={`Move rule ${i + 1} up`} disabled={locked || i === 0} onClick={() => move(i, -1)}>
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move rule ${i + 1} down`}
+                  disabled={locked || i === rules.length - 1}
+                  onClick={() => move(i, 1)}
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove rule ${i + 1}`}
+                  disabled={locked}
+                  onClick={() => onChange(rules.filter((_, j) => j !== i))}
+                >
+                  ✕
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button
+        type="button"
+        className="k-secondary"
+        disabled={locked || rules.length >= item.editor.maxRules}
+        onClick={() => onChange([...rules, { ...EMPTY_RULE }])}
+      >
+        Add rule ({rules.length}/{item.editor.maxRules})
+      </button>
+
+      {grade && grade.ruleErrors.length > 0 && (
+        <ul className="k-errors" role="alert">
+          {grade.ruleErrors.map((e, i) => (
+            <li key={i}>
+              Rule {e.rule + 1}: {e.message}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {grade && grade.results.length > 0 && (
+        <table className="k-fw-results">
+          <caption>Test traffic sent through your rules</caption>
+          <thead>
+            <tr>
+              <th scope="col">Traffic</th>
+              <th scope="col">Expected</th>
+              <th scope="col">Got</th>
+              <th scope="col">Decided by</th>
+              <th scope="col">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {grade.results.map((r, i) => (
+              <tr key={i} className={r.pass ? "k-pass" : "k-fail"}>
+                <td>
+                  <code>
+                    {r.test.src} → {r.test.dst}:{r.test.port}/{r.test.proto}
+                  </code>
+                </td>
+                <td>{r.test.expect}</td>
+                <td>{r.actual}</td>
+                <td>{r.matchedRule === null ? `Default ${item.editor.defaultPolicy}` : `Rule ${r.matchedRule + 1}`}</td>
+                <td>{r.pass ? "✓ Pass" : "✗ Fail"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}

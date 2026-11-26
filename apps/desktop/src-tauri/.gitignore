@@ -1,0 +1,7 @@
+/target/
+/gen/schemas/
+# Mobile and Windows Store icons from `tauri icon`; not targeted yet
+/icons/android/
+/icons/ios/
+/icons/Square*Logo.png
+/icons/StoreLogo.png

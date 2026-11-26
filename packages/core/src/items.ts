@@ -1,0 +1,160 @@
+import { z } from "zod";
+import { Action, FirewallRule, PacketTest } from "./firewall.ts";
+import { ItemProvenance } from "./provenance.ts";
+
+const Id = z.string().min(1);
+
+/** Fields every item has, whatever its type. */
+const Base = {
+  id: Id,
+  objectives: z.array(z.string().min(1)).min(1),
+  concepts: z.array(z.string().min(1)).default([]),
+  difficulty: z.number().min(0).max(1),
+  provenance: ItemProvenance,
+  /** Shown after answering: why the answer is right. */
+  explanation: z.string().min(1),
+};
+
+const Choice = z.object({
+  id: Id,
+  text: z.string().min(1),
+  /** Why this choice is right or wrong. Every distractor gets one (plan §1). */
+  why: z.string().min(1),
+});
+
+function uniqueIds(ids: string[]): boolean {
+  return new Set(ids).size === ids.length;
+}
+
+export const McqSingle = z
+  .object({
+    ...Base,
+    type: z.literal("mcq.single"),
+    stem: z.string().min(1),
+    choices: z.array(Choice).min(2),
+    answer: Id,
+  })
+  .superRefine((v, ctx) => {
+    const ids = v.choices.map((c) => c.id);
+    if (!uniqueIds(ids)) ctx.addIssue({ code: "custom", message: "duplicate choice ids", path: ["choices"] });
+    if (!ids.includes(v.answer)) ctx.addIssue({ code: "custom", message: "answer is not a choice id", path: ["answer"] });
+  });
+
+export const McqMulti = z
+  .object({
+    ...Base,
+    type: z.literal("mcq.multi"),
+    stem: z.string().min(1),
+    choices: z.array(Choice).min(3),
+    /** "Choose N": N is answers.length. */
+    answers: z.array(Id).min(2),
+  })
+  .superRefine((v, ctx) => {
+    const ids = v.choices.map((c) => c.id);
+    if (!uniqueIds(ids)) ctx.addIssue({ code: "custom", message: "duplicate choice ids", path: ["choices"] });
+    if (!uniqueIds(v.answers)) ctx.addIssue({ code: "custom", message: "duplicate answers", path: ["answers"] });
+    if (v.answers.some((a) => !ids.includes(a)))
+      ctx.addIssue({ code: "custom", message: "answer is not a choice id", path: ["answers"] });
+    if (v.answers.length >= v.choices.length)
+      ctx.addIssue({ code: "custom", message: "every choice is an answer", path: ["answers"] });
+  });
+
+export const TrueFalse = z.object({
+  ...Base,
+  type: z.literal("tf"),
+  statement: z.string().min(1),
+  answer: z.boolean(),
+});
+
+const Card = z.object({ id: Id, text: z.string().min(1) });
+
+export const Matching = z
+  .object({
+    ...Base,
+    type: z.literal("matching"),
+    prompt: z.string().min(1),
+    left: z.array(Card).min(2),
+    right: z.array(Card).min(2),
+    /** leftId -> rightId. Right may have extra distractor cards. */
+    pairs: z.record(z.string(), Id),
+  })
+  .superRefine((v, ctx) => {
+    const l = v.left.map((c) => c.id);
+    const r = v.right.map((c) => c.id);
+    if (!uniqueIds(l) || !uniqueIds(r)) ctx.addIssue({ code: "custom", message: "duplicate card ids" });
+    const keys = Object.keys(v.pairs);
+    if (keys.length !== l.length || l.some((id) => !(id in v.pairs)))
+      ctx.addIssue({ code: "custom", message: "every left card needs exactly one pair", path: ["pairs"] });
+    if (Object.values(v.pairs).some((id) => !r.includes(id)))
+      ctx.addIssue({ code: "custom", message: "pair points at an unknown right card", path: ["pairs"] });
+    if (!uniqueIds(Object.values(v.pairs)))
+      ctx.addIssue({ code: "custom", message: "two left cards share a right card", path: ["pairs"] });
+  });
+
+export const Ordering = z
+  .object({
+    ...Base,
+    type: z.literal("ordering"),
+    prompt: z.string().min(1),
+    steps: z.array(Card).min(3),
+    correctOrder: z.array(Id),
+  })
+  .superRefine((v, ctx) => {
+    const ids = v.steps.map((s) => s.id);
+    const ok =
+      uniqueIds(ids) &&
+      v.correctOrder.length === ids.length &&
+      uniqueIds(v.correctOrder) &&
+      v.correctOrder.every((id) => ids.includes(id));
+    if (!ok) ctx.addIssue({ code: "custom", message: "correctOrder must be a permutation of step ids", path: ["correctOrder"] });
+  });
+
+export const FirewallPbq = z.object({
+  ...Base,
+  type: z.literal("pbq.firewall"),
+  scenario: z.string().min(1),
+  topology: z.object({
+    zones: z.array(z.object({ name: z.string().min(1), cidr: z.string().optional() })).min(1),
+  }),
+  editor: z.object({
+    maxRules: z.number().int().min(1).max(20),
+    defaultPolicy: Action,
+  }),
+  tests: z.array(PacketTest).min(2),
+  /** One known-good ruleset; used by checkItem to prove the item is solvable. Not shown to users. */
+  referenceSolution: z.array(FirewallRule).min(1),
+  scoring: z.literal("fraction_of_tests_passed"),
+});
+
+export const Item = z.discriminatedUnion("type", [McqSingle, McqMulti, TrueFalse, Matching, Ordering, FirewallPbq]);
+export type Item = z.infer<typeof Item>;
+export type ItemType = Item["type"];
+export type ItemOf<T extends ItemType> = Extract<Item, { type: T }>;
+
+/** True/false is practice-only; the real exam has no T/F items (plan §5a). */
+export const EXAM_ELIGIBLE: Record<ItemType, boolean> = {
+  "mcq.single": true,
+  "mcq.multi": true,
+  tf: false,
+  matching: true,
+  ordering: true,
+  "pbq.firewall": true,
+};
+
+export const IS_PBQ: Record<ItemType, boolean> = {
+  "mcq.single": false,
+  "mcq.multi": false,
+  tf: false,
+  matching: true,
+  ordering: true,
+  "pbq.firewall": true,
+};
+
+export const TYPE_LABEL: Record<ItemType, string> = {
+  "mcq.single": "Multiple choice",
+  "mcq.multi": "Multiple response",
+  tf: "True / False",
+  matching: "PBQ · Matching",
+  ordering: "PBQ · Ordering",
+  "pbq.firewall": "PBQ · Firewall rules",
+};

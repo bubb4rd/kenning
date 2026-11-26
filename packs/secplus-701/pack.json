@@ -1,0 +1,219 @@
+{
+  "id": "secplus-sy0-701",
+  "version": "0.1.0",
+  "title": "Security+ (SY0-701)",
+  "license": "CC-BY-SA-4.0",
+  "certification": { "name": "CompTIA Security+", "vendor": "CompTIA" },
+  "exams": [
+    {
+      "code": "SY0-701",
+      "title": "CompTIA Security+ SY0-701",
+      "blueprint": {
+        "maxQuestions": 90,
+        "minutes": 90,
+        "scale": { "min": 100, "max": 900 },
+        "passingScore": 750,
+        "pbqFirst": true,
+        "domains": [
+          { "id": "1", "title": "General Security Concepts", "weight": 0.12 },
+          { "id": "2", "title": "Threats, Vulnerabilities, and Mitigations", "weight": 0.22 },
+          { "id": "3", "title": "Security Architecture", "weight": 0.18 },
+          { "id": "4", "title": "Security Operations", "weight": 0.28 },
+          { "id": "5", "title": "Security Program Management and Oversight", "weight": 0.2 }
+        ]
+      },
+      "objectives": [
+        { "id": "1.1", "domainId": "1", "title": "Security control types" },
+        { "id": "1.2", "domainId": "1", "title": "Fundamental security concepts" },
+        { "id": "1.3", "domainId": "1", "title": "Change management" },
+        { "id": "1.4", "domainId": "1", "title": "Cryptographic solutions" },
+        { "id": "2.1", "domainId": "2", "title": "Threat actors and motivations" },
+        { "id": "2.2", "domainId": "2", "title": "Threat vectors and attack surfaces" },
+        { "id": "2.3", "domainId": "2", "title": "Types of vulnerabilities" },
+        { "id": "2.4", "domainId": "2", "title": "Indicators of malicious activity" },
+        { "id": "2.5", "domainId": "2", "title": "Mitigation techniques" },
+        { "id": "3.1", "domainId": "3", "title": "Architecture models" },
+        { "id": "3.2", "domainId": "3", "title": "Securing enterprise infrastructure" },
+        { "id": "3.3", "domainId": "3", "title": "Protecting data" },
+        { "id": "3.4", "domainId": "3", "title": "Resilience and recovery" },
+        { "id": "4.1", "domainId": "4", "title": "Securing computing resources" },
+        { "id": "4.2", "domainId": "4", "title": "Asset management" },
+        { "id": "4.3", "domainId": "4", "title": "Vulnerability management" },
+        { "id": "4.4", "domainId": "4", "title": "Alerting and monitoring" },
+        { "id": "4.5", "domainId": "4", "title": "Enhancing enterprise security capabilities" },
+        { "id": "4.6", "domainId": "4", "title": "Identity and access management" },
+        { "id": "4.7", "domainId": "4", "title": "Automation and orchestration" },
+        { "id": "4.8", "domainId": "4", "title": "Incident response" },
+        { "id": "4.9", "domainId": "4", "title": "Data sources for investigations" },
+        { "id": "5.1", "domainId": "5", "title": "Security governance" },
+        { "id": "5.2", "domainId": "5", "title": "Risk management" },
+        { "id": "5.3", "domainId": "5", "title": "Third-party risk" },
+        { "id": "5.4", "domainId": "5", "title": "Security compliance" },
+        { "id": "5.5", "domainId": "5", "title": "Audits and assessments" },
+        { "id": "5.6", "domainId": "5", "title": "Security awareness" }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "fw-dmz-web-ssh",
+      "type": "pbq.firewall",
+      "objectives": ["4.5"],
+      "concepts": ["firewall-rules", "implicit-deny", "least-privilege"],
+      "difficulty": 0.6,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "claude-code",
+        "packVersion": "secplus-sy0-701@0.1.0",
+        "createdAt": "2026-11-26T00:00:00Z"
+      },
+      "scenario": "The public web server at 10.0.2.10 (DMZ) must be reachable by anyone over HTTPS. Only the admin subnet (10.0.9.0/24) may reach it over SSH. All other traffic to the server must be blocked, including from the internal user network (10.0.5.0/24). The default policy is deny, and rules are evaluated top-down: first match wins.",
+      "topology": {
+        "zones": [
+          { "name": "Internet" },
+          { "name": "DMZ", "cidr": "10.0.2.0/24" },
+          { "name": "Users", "cidr": "10.0.5.0/24" },
+          { "name": "Admin", "cidr": "10.0.9.0/24" }
+        ]
+      },
+      "editor": { "maxRules": 5, "defaultPolicy": "deny" },
+      "tests": [
+        { "src": "203.0.113.5", "dst": "10.0.2.10", "port": 443, "proto": "tcp", "expect": "allow" },
+        { "src": "198.51.100.7", "dst": "10.0.2.10", "port": 443, "proto": "tcp", "expect": "allow" },
+        { "src": "203.0.113.5", "dst": "10.0.2.10", "port": 80, "proto": "tcp", "expect": "deny" },
+        { "src": "10.0.9.15", "dst": "10.0.2.10", "port": 22, "proto": "tcp", "expect": "allow" },
+        { "src": "203.0.113.5", "dst": "10.0.2.10", "port": 22, "proto": "tcp", "expect": "deny" },
+        { "src": "10.0.5.20", "dst": "10.0.2.10", "port": 22, "proto": "tcp", "expect": "deny" },
+        { "src": "203.0.113.5", "dst": "10.0.2.10", "port": 3389, "proto": "tcp", "expect": "deny" }
+      ],
+      "referenceSolution": [
+        { "action": "allow", "src": "any", "dst": "10.0.2.10", "port": "443", "proto": "tcp" },
+        { "action": "allow", "src": "10.0.9.0/24", "dst": "10.0.2.10", "port": "22", "proto": "tcp" }
+      ],
+      "scoring": "fraction_of_tests_passed",
+      "explanation": "Two allow rules are enough: HTTPS (443/tcp) from any source to 10.0.2.10, and SSH (22/tcp) from 10.0.9.0/24 only. Everything else falls through to the implicit deny. A common mistake is allowing SSH from 10.0.0.0/8 or any, which exposes SSH to the user network or the internet. Least privilege means scoping each rule's source as tightly as the requirement allows."
+    },
+    {
+      "id": "mcq-bollards-category",
+      "type": "mcq.single",
+      "objectives": ["1.1"],
+      "concepts": ["control-categories"],
+      "difficulty": 0.25,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "claude-code",
+        "packVersion": "secplus-sy0-701@0.1.0",
+        "createdAt": "2026-11-26T00:00:00Z"
+      },
+      "stem": "A company installs concrete bollards in front of its data center entrance to stop vehicles from ramming the building. Which control category does this BEST represent?",
+      "choices": [
+        { "id": "a", "text": "Technical", "why": "Technical controls are implemented in hardware or software systems, such as firewalls or encryption. Bollards involve no system logic." },
+        { "id": "b", "text": "Managerial", "why": "Managerial controls are policies, risk assessments and planning. Bollards are a tangible barrier, not a policy." },
+        { "id": "c", "text": "Operational", "why": "Operational controls are carried out by people, such as guards or awareness training. Bollards work without anyone operating them." },
+        { "id": "d", "text": "Physical", "why": "Correct. Bollards are a physical barrier that prevents vehicle access, which makes them a physical (and preventive) control." }
+      ],
+      "answer": "d",
+      "explanation": "Security+ groups controls into four categories: technical, managerial, operational and physical. A barrier you can touch that restricts physical access is a physical control. Bollards are also preventive by type."
+    },
+    {
+      "id": "mcqm-something-you-have",
+      "type": "mcq.multi",
+      "objectives": ["4.6"],
+      "concepts": ["mfa", "authentication-factors"],
+      "difficulty": 0.3,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "claude-code",
+        "packVersion": "secplus-sy0-701@0.1.0",
+        "createdAt": "2026-11-26T00:00:00Z"
+      },
+      "stem": "Which TWO of the following are examples of the \"something you have\" authentication factor?",
+      "choices": [
+        { "id": "a", "text": "Hardware token that displays a one-time code", "why": "Correct. A physical token is a possession factor." },
+        { "id": "b", "text": "Six-digit PIN", "why": "A PIN is something you know." },
+        { "id": "c", "text": "Smart card", "why": "Correct. A smart card is a possession factor." },
+        { "id": "d", "text": "Fingerprint scan", "why": "Biometrics are something you are." },
+        { "id": "e", "text": "Answer to a security question", "why": "A memorized answer is something you know." }
+      ],
+      "answers": ["a", "c"],
+      "explanation": "Possession factors are objects the user carries, such as tokens, smart cards and phones running an authenticator app. True multifactor authentication combines factors from different categories: know, have, are."
+    },
+    {
+      "id": "tf-implicit-deny",
+      "type": "tf",
+      "objectives": ["4.5"],
+      "concepts": ["implicit-deny"],
+      "difficulty": 0.15,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "claude-code",
+        "packVersion": "secplus-sy0-701@0.1.0",
+        "createdAt": "2026-11-26T00:00:00Z"
+      },
+      "statement": "On a firewall with an implicit deny, traffic that matches no rule is allowed through.",
+      "answer": false,
+      "explanation": "False. Implicit deny means anything not explicitly allowed by a rule is blocked. That's why a ruleset only needs allow rules for the traffic you want."
+    },
+    {
+      "id": "ord-incident-response",
+      "type": "ordering",
+      "objectives": ["4.8"],
+      "concepts": ["incident-response-process"],
+      "difficulty": 0.4,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "claude-code",
+        "packVersion": "secplus-sy0-701@0.1.0",
+        "createdAt": "2026-11-26T00:00:00Z"
+      },
+      "prompt": "Put the phases of the incident response process in order.",
+      "steps": [
+        { "id": "containment", "text": "Containment" },
+        { "id": "preparation", "text": "Preparation" },
+        { "id": "lessons", "text": "Lessons learned" },
+        { "id": "detection", "text": "Detection" },
+        { "id": "recovery", "text": "Recovery" },
+        { "id": "analysis", "text": "Analysis" },
+        { "id": "eradication", "text": "Eradication" }
+      ],
+      "correctOrder": ["preparation", "detection", "analysis", "containment", "eradication", "recovery", "lessons"],
+      "explanation": "Prepare before anything happens, detect and analyze the incident, contain it so it can't spread, eradicate the cause, recover systems to normal operation, then capture lessons learned to improve preparation."
+    },
+    {
+      "id": "match-secure-ports",
+      "type": "matching",
+      "objectives": ["4.5"],
+      "concepts": ["secure-protocols", "ports"],
+      "difficulty": 0.35,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "claude-code",
+        "packVersion": "secplus-sy0-701@0.1.0",
+        "createdAt": "2026-11-26T00:00:00Z"
+      },
+      "prompt": "Match each secure protocol to its default port. Not every port is used.",
+      "left": [
+        { "id": "ssh", "text": "SSH" },
+        { "id": "https", "text": "HTTPS" },
+        { "id": "ldaps", "text": "LDAPS" },
+        { "id": "rdp", "text": "RDP" }
+      ],
+      "right": [
+        { "id": "p23", "text": "23" },
+        { "id": "p22", "text": "22" },
+        { "id": "p389", "text": "389" },
+        { "id": "p443", "text": "443" },
+        { "id": "p636", "text": "636" },
+        { "id": "p3389", "text": "3389" }
+      ],
+      "pairs": { "ssh": "p22", "https": "p443", "ldaps": "p636", "rdp": "p3389" },
+      "explanation": "SSH 22, HTTPS 443, LDAPS 636, RDP 3389. The distractors are the insecure counterparts: Telnet on 23 (replaced by SSH) and plain LDAP on 389 (replaced by LDAPS)."
+    }
+  ]
+}

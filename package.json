@@ -1,0 +1,12 @@
+{
+  "name": "kenning",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "dev": "pnpm --filter @kenning/desktop dev",
+    "tauri": "pnpm --filter @kenning/desktop tauri",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
