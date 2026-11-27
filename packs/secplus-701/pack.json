@@ -1,6 +1,6 @@
 {
   "id": "secplus-sy0-701",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": "Security+ (SY0-701)",
   "license": "CC-BY-SA-4.0",
   "certification": { "name": "CompTIA Security+", "vendor": "CompTIA" },
@@ -95,94 +95,128 @@
       "explanation": "Two allow rules are enough: HTTPS (443/tcp) from any source to 10.0.2.10, and SSH (22/tcp) from 10.0.9.0/24 only. Everything else falls through to the implicit deny. A common mistake is allowing SSH from 10.0.0.0/8 or any, which exposes SSH to the user network or the internet. Least privilege means scoping each rule's source as tightly as the requirement allows."
     },
     {
-      "id": "mcq-bollards-category",
-      "type": "mcq.single",
-      "objectives": ["1.1"],
-      "concepts": ["control-categories"],
-      "difficulty": 0.25,
+      "id": "fw-db-segmentation",
+      "type": "pbq.firewall",
+      "objectives": ["3.2"],
+      "concepts": ["network-segmentation", "database-firewall", "least-privilege"],
+      "difficulty": 0.65,
       "provenance": {
         "origin": "kenning_curated",
         "method": "ai_generated",
-        "provider": "claude-code",
-        "packVersion": "secplus-sy0-701@0.1.0",
-        "createdAt": "2026-11-26T00:00:00Z"
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
       },
-      "stem": "A company installs concrete bollards in front of its data center entrance to stop vehicles from ramming the building. Which control category does this BEST represent?",
-      "choices": [
-        { "id": "a", "text": "Technical", "why": "Technical controls are implemented in hardware or software systems, such as firewalls or encryption. Bollards involve no system logic." },
-        { "id": "b", "text": "Managerial", "why": "Managerial controls are policies, risk assessments and planning. Bollards are a tangible barrier, not a policy." },
-        { "id": "c", "text": "Operational", "why": "Operational controls are carried out by people, such as guards or awareness training. Bollards work without anyone operating them." },
-        { "id": "d", "text": "Physical", "why": "Correct. Bollards are a physical barrier that prevents vehicle access, which makes them a physical (and preventive) control." }
+      "scenario": "A PostgreSQL database server at 10.20.4.50 sits in the Data tier. Only application servers in 10.20.2.0/24 may connect to PostgreSQL (TCP 5432). Database administrators on 10.20.9.10 (single host) may reach the database over SSH (TCP 22) for maintenance. Direct database access from the DMZ (10.20.1.0/24) or user workstations (10.20.5.0/24) must be blocked. Default policy is deny.",
+      "topology": {
+        "zones": [
+          { "name": "DMZ", "cidr": "10.20.1.0/24" },
+          { "name": "App Tier", "cidr": "10.20.2.0/24" },
+          { "name": "Data Tier", "cidr": "10.20.4.0/24" },
+          { "name": "Users", "cidr": "10.20.5.0/24" },
+          { "name": "DBA Bastion", "cidr": "10.20.9.10/32" }
+        ]
+      },
+      "editor": { "maxRules": 5, "defaultPolicy": "deny" },
+      "tests": [
+        { "src": "10.20.2.14", "dst": "10.20.4.50", "port": 5432, "proto": "tcp", "expect": "allow" },
+        { "src": "10.20.1.8", "dst": "10.20.4.50", "port": 5432, "proto": "tcp", "expect": "deny" },
+        { "src": "10.20.5.42", "dst": "10.20.4.50", "port": 5432, "proto": "tcp", "expect": "deny" },
+        { "src": "10.20.9.10", "dst": "10.20.4.50", "port": 22, "proto": "tcp", "expect": "allow" },
+        { "src": "10.20.9.11", "dst": "10.20.4.50", "port": 22, "proto": "tcp", "expect": "deny" },
+        { "src": "10.20.2.14", "dst": "10.20.4.50", "port": 22, "proto": "tcp", "expect": "deny" }
       ],
-      "answer": "d",
-      "explanation": "Security+ groups controls into four categories: technical, managerial, operational and physical. A barrier you can touch that restricts physical access is a physical control. Bollards are also preventive by type."
+      "referenceSolution": [
+        { "action": "allow", "src": "10.20.2.0/24", "dst": "10.20.4.50", "port": "5432", "proto": "tcp" },
+        { "action": "allow", "src": "10.20.9.10/32", "dst": "10.20.4.50", "port": "22", "proto": "tcp" }
+      ],
+      "scoring": "fraction_of_tests_passed",
+      "explanation": "Segmenting the database tier limits blast radius if a DMZ web host is compromised. Allow TCP 5432 strictly from the App subnet (10.20.2.0/24) and TCP 22 strictly from the single DBA bastion host (10.20.9.10 or 10.20.9.10/32). Rely on the implicit deny to block all other sources and ports."
     },
     {
-      "id": "mcqm-something-you-have",
-      "type": "mcq.multi",
-      "objectives": ["4.6"],
-      "concepts": ["mfa", "authentication-factors"],
-      "difficulty": 0.3,
+      "id": "fw-deny-override-order",
+      "type": "pbq.firewall",
+      "objectives": ["2.5"],
+      "concepts": ["acl-ordering", "explicit-deny", "egress-filtering"],
+      "difficulty": 0.75,
       "provenance": {
         "origin": "kenning_curated",
         "method": "ai_generated",
-        "provider": "claude-code",
-        "packVersion": "secplus-sy0-701@0.1.0",
-        "createdAt": "2026-11-26T00:00:00Z"
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
       },
-      "stem": "Which TWO of the following are examples of the \"something you have\" authentication factor?",
-      "choices": [
-        { "id": "a", "text": "Hardware token that displays a one-time code", "why": "Correct. A physical token is a possession factor." },
-        { "id": "b", "text": "Six-digit PIN", "why": "A PIN is something you know." },
-        { "id": "c", "text": "Smart card", "why": "Correct. A smart card is a possession factor." },
-        { "id": "d", "text": "Fingerprint scan", "why": "Biometrics are something you are." },
-        { "id": "e", "text": "Answer to a security question", "why": "A memorized answer is something you know." }
+      "scenario": "A compromised workstation at 10.50.3.77 in the Corporate subnet (10.50.3.0/24) is attempting to reach a command-and-control server. Until the host is imaged, block ALL outbound traffic from 10.50.3.77 while still allowing the rest of 10.50.3.0/24 to reach the internet over HTTPS (TCP 443) and DNS (UDP 53). Default policy is deny, and first match wins.",
+      "topology": {
+        "zones": [
+          { "name": "Corporate", "cidr": "10.50.3.0/24" },
+          { "name": "Quarantined Host", "cidr": "10.50.3.77/32" },
+          { "name": "Internet" }
+        ]
+      },
+      "editor": { "maxRules": 5, "defaultPolicy": "deny" },
+      "tests": [
+        { "src": "10.50.3.77", "dst": "198.51.100.44", "port": 443, "proto": "tcp", "expect": "deny" },
+        { "src": "10.50.3.77", "dst": "198.51.100.44", "port": 53, "proto": "udp", "expect": "deny" },
+        { "src": "10.50.3.20", "dst": "198.51.100.44", "port": 443, "proto": "tcp", "expect": "allow" },
+        { "src": "10.50.3.20", "dst": "198.51.100.44", "port": 53, "proto": "udp", "expect": "allow" },
+        { "src": "10.50.3.20", "dst": "198.51.100.44", "port": 80, "proto": "tcp", "expect": "deny" },
+        { "src": "10.50.3.20", "dst": "198.51.100.44", "port": 23, "proto": "tcp", "expect": "deny" }
       ],
-      "answers": ["a", "c"],
-      "explanation": "Possession factors are objects the user carries, such as tokens, smart cards and phones running an authenticator app. True multifactor authentication combines factors from different categories: know, have, are."
+      "referenceSolution": [
+        { "action": "deny", "src": "10.50.3.77/32", "dst": "any", "port": "any", "proto": "any" },
+        { "action": "allow", "src": "10.50.3.0/24", "dst": "any", "port": "443", "proto": "tcp" },
+        { "action": "allow", "src": "10.50.3.0/24", "dst": "any", "port": "53", "proto": "udp" }
+      ],
+      "scoring": "fraction_of_tests_passed",
+      "explanation": "Rule ordering is critical on first-match firewalls. Because 10.50.3.77 belongs to 10.50.3.0/24, the explicit deny for 10.50.3.77 must appear ABOVE the broader allow rules for 10.50.3.0/24; otherwise the allow rule would match first and let the quarantined host through."
     },
     {
-      "id": "tf-implicit-deny",
-      "type": "tf",
-      "objectives": ["4.5"],
-      "concepts": ["implicit-deny"],
-      "difficulty": 0.15,
+      "id": "cfg-enterprise-wlan",
+      "type": "pbq.config",
+      "objectives": ["4.1"],
+      "concepts": ["wireless-security", "wpa3-enterprise", "eap-tls", "radius"],
+      "difficulty": 0.6,
       "provenance": {
         "origin": "kenning_curated",
         "method": "ai_generated",
-        "provider": "claude-code",
-        "packVersion": "secplus-sy0-701@0.1.0",
-        "createdAt": "2026-11-26T00:00:00Z"
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:50:00Z"
       },
-      "statement": "On a firewall with an implicit deny, traffic that matches no rule is allowed through.",
-      "answer": false,
-      "explanation": "False. Implicit deny means anything not explicitly allowed by a rule is blocked. That's why a ruleset only needs allow rules for the traffic you want."
-    },
-    {
-      "id": "ord-incident-response",
-      "type": "ordering",
-      "objectives": ["4.8"],
-      "concepts": ["incident-response-process"],
-      "difficulty": 0.4,
-      "provenance": {
-        "origin": "kenning_curated",
-        "method": "ai_generated",
-        "provider": "claude-code",
-        "packVersion": "secplus-sy0-701@0.1.0",
-        "createdAt": "2026-11-26T00:00:00Z"
-      },
-      "prompt": "Put the phases of the incident response process in order.",
-      "steps": [
-        { "id": "containment", "text": "Containment" },
-        { "id": "preparation", "text": "Preparation" },
-        { "id": "lessons", "text": "Lessons learned" },
-        { "id": "detection", "text": "Detection" },
-        { "id": "recovery", "text": "Recovery" },
-        { "id": "analysis", "text": "Analysis" },
-        { "id": "eradication", "text": "Eradication" }
+      "scenario": "A healthcare organization is deploying a new corporate Wi-Fi profile for managed laptops. Policy requires mutual certificate authentication against the internal RADIUS server, modern CCMP/GCMP encryption, and protection against rogue access points using protected management frames.",
+      "panelTitle": "Enterprise WLAN Controller Profile",
+      "fields": [
+        {
+          "id": "authMode",
+          "label": "WLAN Security Mode",
+          "options": ["WPA2-Personal (PSK)", "WPA3-Personal (SAE)", "WPA3-Enterprise (802.1X)", "Open + Captive Portal"],
+          "accepted": ["WPA3-Enterprise (802.1X)"],
+          "why": "Enterprise 802.1X authenticates each endpoint individually through RADIUS rather than sharing a single passphrase."
+        },
+        {
+          "id": "eapMethod",
+          "label": "EAP Authentication Method",
+          "options": ["EAP-TLS", "PEAP-MSCHAPv2", "EAP-MD5", "LEAP"],
+          "accepted": ["EAP-TLS"],
+          "why": "EAP-TLS provides mutual X.509 certificate authentication for both the RADIUS server and every managed laptop."
+        },
+        {
+          "id": "pmf",
+          "label": "Protected Management Frames (802.11w)",
+          "options": ["Disabled", "Optional", "Required"],
+          "accepted": ["Required"],
+          "why": "Mandatory PMF prevents spoofed deauthentication and disassociation frames used in evil-twin attacks."
+        },
+        {
+          "id": "radiusPort",
+          "label": "RADIUS Authentication Port (UDP)",
+          "options": ["1812", "1813", "389", "514"],
+          "accepted": ["1812"],
+          "why": "UDP 1812 is the standard RADIUS authentication port (1813 is accounting)."
+        }
       ],
-      "correctOrder": ["preparation", "detection", "analysis", "containment", "eradication", "recovery", "lessons"],
-      "explanation": "Prepare before anything happens, detect and analyze the incident, contain it so it can't spread, eradicate the cause, recover systems to normal operation, then capture lessons learned to improve preparation."
+      "explanation": "WPA3-Enterprise with EAP-TLS, required Protected Management Frames (802.11w), and RADIUS authentication on UDP 1812 delivers mutual certificate auth and strong defense against credential theft and deauth attacks."
     },
     {
       "id": "match-secure-ports",
@@ -214,6 +248,1021 @@
       ],
       "pairs": { "ssh": "p22", "https": "p443", "ldaps": "p636", "rdp": "p3389" },
       "explanation": "SSH 22, HTTPS 443, LDAPS 636, RDP 3389. The distractors are the insecure counterparts: Telnet on 23 (replaced by SSH) and plain LDAP on 389 (replaced by LDAPS)."
+    },
+    {
+      "id": "match-attack-indicators",
+      "type": "matching",
+      "objectives": ["2.4"],
+      "concepts": ["attack-indicators", "web-attacks", "network-attacks"],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "prompt": "Match each observed log or traffic indicator to the most likely attack type. Not every attack type is used.",
+      "left": [
+        { "id": "sqli", "text": "Query parameter containing ' OR '1'='1 --" },
+        { "id": "xss", "text": "Forum comment containing <script>fetch(...)</script>" },
+        { "id": "spraying", "text": "One common password tried across 400 accounts in 2 minutes" },
+        { "id": "arp", "text": "Unsolicited ARP replies mapping gateway IP to an unknown MAC" }
+      ],
+      "right": [
+        { "id": "r_sqli", "text": "SQL injection" },
+        { "id": "r_xss", "text": "Stored XSS" },
+        { "id": "r_spray", "text": "Password spraying" },
+        { "id": "r_arp", "text": "ARP poisoning (on-path)" },
+        { "id": "r_csrf", "text": "Cross-site request forgery" },
+        { "id": "r_dns", "text": "DNS amplification" }
+      ],
+      "pairs": { "sqli": "r_sqli", "xss": "r_xss", "spraying": "r_spray", "arp": "r_arp" },
+      "explanation": "Boolean tautologies in input indicate SQL injection; embedded script tags stored in comments indicate stored XSS; trying one password across many accounts avoids lockout thresholds and defines password spraying; forged ARP replies redirecting the gateway IP indicate ARP poisoning."
+    },
+    {
+      "id": "match-third-party-agreements",
+      "type": "matching",
+      "objectives": ["5.3"],
+      "concepts": ["vendor-agreements", "third-party-risk"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "prompt": "Match each business need to the appropriate agreement type.",
+      "left": [
+        { "id": "uptime", "text": "Enforce 99.95% uptime and 15-minute incident response targets" },
+        { "id": "secrets", "text": "Legally prohibit a contractor from disclosing proprietary source code" },
+        { "id": "scope", "text": "Define deliverables, milestones, and payment schedule for a specific engagement" },
+        { "id": "interconnect", "text": "Document technical security requirements for linking two organizations' networks" }
+      ],
+      "right": [
+        { "id": "r_sla", "text": "SLA (Service Level Agreement)" },
+        { "id": "r_nda", "text": "NDA (Non-Disclosure Agreement)" },
+        { "id": "r_sow", "text": "SOW (Statement of Work)" },
+        { "id": "r_isa", "text": "ISA (Interconnection Security Agreement)" },
+        { "id": "r_mou", "text": "MOU (Memorandum of Understanding)" }
+      ],
+      "pairs": { "uptime": "r_sla", "secrets": "r_nda", "scope": "r_sow", "interconnect": "r_isa" },
+      "explanation": "SLAs set measurable service metrics, NDAs protect confidential information, SOWs define project deliverables and timelines, and ISAs govern technical security controls for interconnected systems. An MOU is an informal statement of intent."
+    },
+    {
+      "id": "ord-incident-response",
+      "type": "ordering",
+      "objectives": ["4.8"],
+      "concepts": ["incident-response-process"],
+      "difficulty": 0.4,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "claude-code",
+        "packVersion": "secplus-sy0-701@0.1.0",
+        "createdAt": "2026-11-26T00:00:00Z"
+      },
+      "prompt": "Put the phases of the incident response process in order.",
+      "steps": [
+        { "id": "containment", "text": "Containment" },
+        { "id": "preparation", "text": "Preparation" },
+        { "id": "lessons", "text": "Lessons learned" },
+        { "id": "detection", "text": "Detection" },
+        { "id": "recovery", "text": "Recovery" },
+        { "id": "analysis", "text": "Analysis" },
+        { "id": "eradication", "text": "Eradication" }
+      ],
+      "correctOrder": ["preparation", "detection", "analysis", "containment", "eradication", "recovery", "lessons"],
+      "explanation": "Prepare before anything happens, detect and analyze the incident, contain it so it can't spread, eradicate the cause, recover systems to normal operation, then capture lessons learned to improve preparation."
+    },
+    {
+      "id": "ord-order-of-volatility",
+      "type": "ordering",
+      "objectives": ["4.8"],
+      "concepts": ["digital-forensics", "order-of-volatility"],
+      "difficulty": 0.55,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "prompt": "Order these forensic evidence sources from MOST volatile (collect first) to LEAST volatile (collect last).",
+      "steps": [
+        { "id": "disk", "text": "Local hard drive / SSD contents" },
+        { "id": "ram", "text": "System memory (RAM) and running processes" },
+        { "id": "archive", "text": "Offline backup tapes and archival media" },
+        { "id": "cpu", "text": "CPU registers and cache" },
+        { "id": "swap", "text": "Temporary file systems and swap space" }
+      ],
+      "correctOrder": ["cpu", "ram", "swap", "disk", "archive"],
+      "explanation": "Forensic preservation follows RFC 3227 order of volatility: collect the fastest-vanishing data first (CPU registers/cache, then RAM, then temporary/swap files, then persistent local disks, and finally remote/archival backups)."
+    },
+    {
+      "id": "ord-vuln-management",
+      "type": "ordering",
+      "objectives": ["4.3"],
+      "concepts": ["vulnerability-management-lifecycle"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "prompt": "Arrange the core stages of the vulnerability management lifecycle in logical order.",
+      "steps": [
+        { "id": "remediate", "text": "Remediation (patch, mitigate, or accept)" },
+        { "id": "identify", "text": "Identification (scanning and discovery)" },
+        { "id": "validate", "text": "Validation (rescan to verify closure)" },
+        { "id": "analyze", "text": "Analysis and prioritization (CVSS, exploitability, exposure)" },
+        { "id": "report", "text": "Reporting and metrics" }
+      ],
+      "correctOrder": ["identify", "analyze", "remediate", "validate", "report"],
+      "explanation": "First identify vulnerabilities via scans or feeds, then analyze and prioritize them by risk and exposure, apply remediation, validate with a follow-up scan that the fix worked, and report status and trends to stakeholders."
+    },
+    {
+      "id": "mcq-bollards-category",
+      "type": "mcq.single",
+      "objectives": ["1.1"],
+      "concepts": ["control-categories"],
+      "difficulty": 0.25,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "claude-code",
+        "packVersion": "secplus-sy0-701@0.1.0",
+        "createdAt": "2026-11-26T00:00:00Z"
+      },
+      "stem": "A company installs concrete bollards in front of its data center entrance to stop vehicles from ramming the building. Which control category does this BEST represent?",
+      "choices": [
+        { "id": "a", "text": "Technical", "why": "Technical controls are implemented in hardware or software systems, such as firewalls or encryption. Bollards involve no system logic." },
+        { "id": "b", "text": "Managerial", "why": "Managerial controls are policies, risk assessments and planning. Bollards are a tangible barrier, not a policy." },
+        { "id": "c", "text": "Operational", "why": "Operational controls are carried out by people, such as guards or awareness training. Bollards work without anyone operating them." },
+        { "id": "d", "text": "Physical", "why": "Correct. Bollards are a physical barrier that prevents vehicle access, which makes them a physical (and preventive) control." }
+      ],
+      "answer": "d",
+      "explanation": "Security+ groups controls into four categories: technical, managerial, operational and physical. A barrier you can touch that restricts physical access is a physical control. Bollards are also preventive by type."
+    },
+    {
+      "id": "mcq-non-repudiation",
+      "type": "mcq.single",
+      "objectives": ["1.2"],
+      "concepts": ["non-repudiation", "digital-signatures"],
+      "difficulty": 0.35,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A financial firm requires executives to sign wire-transfer authorizations with their individual PKI private keys so that no signer can later credibly deny approving a transfer. Which security property does this MOST directly enforce?",
+      "choices": [
+        { "id": "a", "text": "Confidentiality", "why": "Signing proves origin and integrity; it does not encrypt the message content." },
+        { "id": "b", "text": "Availability", "why": "Availability ensures systems stay accessible, not proof of who signed a transaction." },
+        { "id": "c", "text": "Non-repudiation", "why": "Correct. Digital signatures with a unique private key bind the signer to the action so they cannot plausibly deny it." },
+        { "id": "d", "text": "Obfuscation", "why": "Obfuscation hides structure or meaning; it provides no cryptographic proof of authorship." }
+      ],
+      "answer": "c",
+      "explanation": "Non-repudiation ensures an actor cannot falsely deny performing an action. Digital signatures created with an individual's private key provide both integrity and non-repudiation."
+    },
+    {
+      "id": "mcq-change-management-backout",
+      "type": "mcq.single",
+      "objectives": ["1.3"],
+      "concepts": ["change-management", "backout-plan"],
+      "difficulty": 0.35,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "Before approving a weekend core-router firmware upgrade, the change advisory board insists on a documented procedure to restore the previous firmware and configuration if routing fails. What is this document called?",
+      "choices": [
+        { "id": "a", "text": "Backout plan", "why": "Correct. A backout (rollback) plan defines the exact steps to revert a failed change safely." },
+        { "id": "b", "text": "Impact analysis", "why": "Impact analysis evaluates what systems and users a change could affect, rather than how to undo it." },
+        { "id": "c", "text": "Standard operating procedure", "why": "SOPs document routine day-to-day tasks, not change-specific rollback steps." },
+        { "id": "d", "text": "Gap analysis", "why": "Gap analysis compares current security posture against a target baseline or standard." }
+      ],
+      "answer": "a",
+      "explanation": "Formal change management requires approval, impact analysis, testing in a sandbox, a maintenance window, and a backout plan so failed changes can be reversed quickly."
+    },
+    {
+      "id": "mcq-crypto-ocsp-stapling",
+      "type": "mcq.single",
+      "objectives": ["1.4"],
+      "concepts": ["pki", "certificate-revocation", "ocsp-stapling"],
+      "difficulty": 0.55,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A privacy-focused web platform wants clients to verify TLS certificate revocation status without each client contacting the CA's OCSP responder directly during the handshake. Which mechanism meets this goal?",
+      "choices": [
+        { "id": "a", "text": "Certificate pinning", "why": "Pinning binds a client to a specific key or cert; it does not deliver real-time revocation status from the CA." },
+        { "id": "b", "text": "OCSP stapling", "why": "Correct. The web server fetches a time-stamped, CA-signed OCSP response and attaches it to the TLS handshake." },
+        { "id": "c", "text": "Key escrow", "why": "Key escrow stores copies of decryption keys with a trusted third party for recovery." },
+        { "id": "d", "text": "Wildcard certificates", "why": "Wildcard certs cover multiple subdomains under one domain; they do not change how revocation is checked." }
+      ],
+      "answer": "b",
+      "explanation": "OCSP stapling lets the server periodically query the CA and staple the signed revocation proof into the TLS handshake, reducing client latency and preventing the CA from tracking which sites users visit."
+    },
+    {
+      "id": "mcq-threat-actor-insider",
+      "type": "mcq.single",
+      "objectives": ["2.1"],
+      "concepts": ["threat-actors", "insider-threat"],
+      "difficulty": 0.3,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "Two days after giving notice, a senior database engineer uses valid VPN and database credentials to download the entire customer table to a personal laptop. Which threat actor type does this scenario describe?",
+      "choices": [
+        { "id": "a", "text": "Hacktivist", "why": "Hacktivists are external actors motivated by political or social causes." },
+        { "id": "b", "text": "Nation-state", "why": "Nation-state actors are well-funded government-backed groups targeting espionage or disruption." },
+        { "id": "c", "text": "Insider threat", "why": "Correct. The engineer is an authorized employee abusing legitimate internal access." },
+        { "id": "d", "text": "Shadow IT", "why": "Shadow IT refers to unapproved software or cloud services adopted by staff, not malicious data theft by an actor." }
+      ],
+      "answer": "c",
+      "explanation": "Insider threats already possess authorized access and knowledge of internal systems, making them uniquely dangerous and requiring controls such as least privilege, DLP, and prompt offboarding."
+    },
+    {
+      "id": "mcq-vector-watering-hole",
+      "type": "mcq.single",
+      "objectives": ["2.2"],
+      "concepts": ["threat-vectors", "watering-hole"],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "Attackers targeting aerospace engineers compromise an industry standards forum that the engineers visit weekly, injecting drive-by exploit code into the login page. What type of attack vector is this?",
+      "choices": [
+        { "id": "a", "text": "Watering hole", "why": "Correct. Compromising a legitimate site frequented by a specific target group is a watering hole attack." },
+        { "id": "b", "text": "Typosquatting", "why": "Typosquatting registers misspelled domains hoping users mistype URLs, rather than compromising the real site." },
+        { "id": "c", "text": "Vishing", "why": "Vishing uses voice phone calls for social engineering." },
+        { "id": "d", "text": "Pretexting", "why": "Pretexting uses a fabricated scenario in direct interaction to coax information out of a victim." }
+      ],
+      "answer": "a",
+      "explanation": "In a watering hole attack, adversaries identify websites trusted and frequently visited by their target audience and infect those sites to deliver malware indirectly."
+    },
+    {
+      "id": "mcq-vuln-race-condition",
+      "type": "mcq.single",
+      "objectives": ["2.3"],
+      "concepts": ["application-vulnerabilities", "race-condition", "toctou"],
+      "difficulty": 0.6,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A payment API checks a user's gift-card balance and then deducts the purchase amount in a separate, non-atomic database update. An attacker sends ten simultaneous requests and redeems the card ten times. Which vulnerability was exploited?",
+      "choices": [
+        { "id": "a", "text": "Buffer overflow", "why": "Buffer overflows write past allocated memory bounds, not exploit concurrent timing gaps." },
+        { "id": "b", "text": "Race condition (TOCTOU)", "why": "Correct. A time-of-check to time-of-use race condition allows concurrent requests to pass the balance check before any deduction commits." },
+        { "id": "c", "text": "Directory traversal", "why": "Directory traversal reads unauthorized files by manipulating file paths like ../../etc/passwd." },
+        { "id": "d", "text": "Insecure deserialization", "why": "Insecure deserialization executes unexpected logic when untrusted serialized objects are reconstructed." }
+      ],
+      "answer": "b",
+      "explanation": "Time-of-check to time-of-use (TOCTOU) is a classic race condition. Preventing it requires atomic transactions or database row locking so the check and deduction happen together."
+    },
+    {
+      "id": "mcq-vuln-supply-chain",
+      "type": "mcq.single",
+      "objectives": ["2.3"],
+      "concepts": ["supply-chain-vulnerability", "sbom"],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A widely used open-source logging library has a critical remote code execution flaw, and the security team needs to quickly determine which of its 40 internal applications bundle that dependency. Which artifact helps MOST?",
+      "choices": [
+        { "id": "a", "text": "Software Bill of Materials (SBOM)", "why": "Correct. An SBOM inventories every component and transitive dependency inside an application." },
+        { "id": "b", "text": "Business Impact Analysis (BIA)", "why": "A BIA evaluates downtime costs and recovery priorities, not software library versions." },
+        { "id": "c", "text": "Acceptable Use Policy (AUP)", "why": "An AUP defines permitted employee behavior on company assets." },
+        { "id": "d", "text": "Certificate Signing Request (CSR)", "why": "A CSR requests a public-key certificate from a certificate authority." }
+      ],
+      "answer": "a",
+      "explanation": "An SBOM lists all direct and transitive software packages inside a build, allowing rapid impact assessment when a supply-chain vulnerability is disclosed."
+    },
+    {
+      "id": "mcq-indicator-ransomware-c2",
+      "type": "mcq.single",
+      "objectives": ["2.4"],
+      "concepts": ["malware-indicators", "beaconing", "dns-tunneling"],
+      "difficulty": 0.6,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A SOC analyst notices a single workstation sending thousands of unusually long, high-entropy TXT subdomain queries every hour to an obscure newly registered domain. What is the MOST likely malicious activity?",
+      "choices": [
+        { "id": "a", "text": "DNS tunneling for C2 or exfiltration", "why": "Correct. Encoding payloads inside long, high-entropy DNS subdomains and TXT records is the classic signature of DNS tunneling." },
+        { "id": "b", "text": "SYN flood denial of service", "why": "A SYN flood sends rapid TCP SYN packets to exhaust connection state, not high-entropy DNS TXT queries." },
+        { "id": "c", "text": "MAC flooding", "why": "MAC flooding overwhelms a Layer 2 switch's CAM table with forged source MAC addresses." },
+        { "id": "d", "text": "Credential stuffing", "why": "Credential stuffing replays leaked username/password pairs against login endpoints." }
+      ],
+      "answer": "a",
+      "explanation": "Because DNS traffic is frequently allowed outbound through firewalls, malware abuses long base32/hex-encoded subdomains and TXT responses to tunnel C2 commands or exfiltrate data."
+    },
+    {
+      "id": "mcqm-mitigation-sqli",
+      "type": "mcq.multi",
+      "objectives": ["2.5"],
+      "concepts": ["input-validation", "parameterized-queries", "secure-coding"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A code audit uncovered SQL injection flaws in a customer portal. Which TWO mitigations BEST address the root cause and limit blast radius?",
+      "choices": [
+        { "id": "a", "text": "Use parameterized queries (prepared statements)", "why": "Correct. Parameterized queries keep user input strictly as data rather than executable SQL syntax." },
+        { "id": "b", "text": "Run the web app's database connection with least-privilege permissions", "why": "Correct. Limiting DB privileges prevents an attacker from reading unrelated tables or executing admin commands." },
+        { "id": "c", "text": "Enable HSTS on the load balancer", "why": "HSTS enforces HTTPS transport; SQL injection payloads travel cleanly inside encrypted HTTPS requests." },
+        { "id": "d", "text": "Switch from SHA-256 to AES-256 for TLS", "why": "Transport cipher selection does not prevent application-layer query manipulation." },
+        { "id": "e", "text": "Rely exclusively on client-side JavaScript validation", "why": "Attackers easily bypass browser-side validation by sending raw HTTP requests." }
+      ],
+      "answers": ["a", "b"],
+      "explanation": "Parameterized queries eliminate SQL injection at the root by separating code from data, and least-privilege database accounts reduce the impact if another flaw is found."
+    },
+    {
+      "id": "mcq-arch-shared-responsibility",
+      "type": "mcq.single",
+      "objectives": ["3.1"],
+      "concepts": ["cloud-models", "shared-responsibility"],
+      "difficulty": 0.4,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "An organization migrates its custom web application to a cloud IaaS provider using virtual machines. Under the shared responsibility model, which task remains the CUSTOMER's responsibility?",
+      "choices": [
+        { "id": "a", "text": "Physical badge access to the cloud data center", "why": "Physical security of cloud facilities is always the cloud provider's responsibility." },
+        { "id": "b", "text": "Patching the hypervisor firmware", "why": "In IaaS, the provider manages the physical host hardware and hypervisor layer." },
+        { "id": "c", "text": "Patching the guest OS and configuring firewall security groups", "why": "Correct. In IaaS, the customer manages everything from the guest operating system upward, including OS patches, network rules, and data." },
+        { "id": "d", "text": "Destroying failed physical storage drives in the rack", "why": "Physical media sanitization and disposal are handled by the cloud provider." }
+      ],
+      "answer": "c",
+      "explanation": "In Infrastructure as a Service (IaaS), the provider secures the physical infrastructure and hypervisor ('security of the cloud'), while the customer secures guest OSes, applications, IAM, and data ('security in the cloud')."
+    },
+    {
+      "id": "mcq-arch-zero-trust-planes",
+      "type": "mcq.single",
+      "objectives": ["3.1"],
+      "concepts": ["zero-trust", "control-plane", "data-plane"],
+      "difficulty": 0.6,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "In a Zero Trust architecture, which component enforces the allow/deny decision directly on the user's connection to a protected resource?",
+      "choices": [
+        { "id": "a", "text": "Policy Enforcement Point (PEP)", "why": "Correct. The PEP sits in the data plane and enables, monitors, or terminates connections based on decisions from the policy engine." },
+        { "id": "b", "text": "Certificate Authority (CA)", "why": "A CA issues identity certificates; it does not sit inline to enforce per-session access decisions." },
+        { "id": "c", "text": "Threat intelligence feed", "why": "Threat feeds provide context to the Policy Engine, rather than enforcing connections directly." },
+        { "id": "d", "text": "SIEM correlation engine", "why": "A SIEM collects and analyzes logs for alerting; it is not the inline access gatekeeper." }
+      ],
+      "answer": "a",
+      "explanation": "In NIST SP 800-207 Zero Trust Architecture, the Policy Engine/Administrator (control plane) makes access decisions, while the Policy Enforcement Point (PEP) in the data plane actually allows or blocks traffic."
+    },
+    {
+      "id": "mcq-infra-waf-vs-ids",
+      "type": "mcq.single",
+      "objectives": ["3.2"],
+      "concepts": ["waf", "reverse-proxy", "application-security"],
+      "difficulty": 0.4,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A public e-commerce API is receiving automated HTTP requests containing SQL injection and XSS payloads over TLS 1.3. Which control placed in front of the API can inspect decrypted HTTP payloads and actively block those attacks?",
+      "choices": [
+        { "id": "a", "text": "Stateless packet-filtering router", "why": "A stateless router inspects only L3/L4 headers (IPs and ports), not decrypted HTTP payloads." },
+        { "id": "b", "text": "Passive network IDS on a SPAN port", "why": "A passive IDS only alerts on copies of traffic; it cannot sit inline to block requests." },
+        { "id": "c", "text": "Web Application Firewall (WAF)", "why": "Correct. A WAF terminates or inspects HTTP/HTTPS traffic at Layer 7 and blocks web attacks like SQLi and XSS." },
+        { "id": "d", "text": "802.1X Network Access Control", "why": "802.1X authenticates devices connecting to internal switch ports or Wi-Fi, not internet HTTP API clients." }
+      ],
+      "answer": "c",
+      "explanation": "A Web Application Firewall operates at Layer 7 as an inline reverse proxy, inspecting HTTP headers, parameters, and bodies to block application-layer exploits."
+    },
+    {
+      "id": "mcq-data-tokenization",
+      "type": "mcq.single",
+      "objectives": ["3.3"],
+      "concepts": ["data-protection", "tokenization", "pci-dss"],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A retailer replaces customer credit card numbers in its analytics database with random, non-mathematical placeholder strings mapped inside an isolated vault so the analytics environment is excluded from PCI DSS scope. Which technique is this?",
+      "choices": [
+        { "id": "a", "text": "Tokenization", "why": "Correct. Tokenization substitutes sensitive values with random tokens that have no mathematical relationship to the original data." },
+        { "id": "b", "text": "Hashing", "why": "Hashing is a one-way mathematical digest; you cannot retrieve the original card number when needed for billing." },
+        { "id": "c", "text": "Symmetric encryption", "why": "Encryption uses a mathematical algorithm and key; systems holding the key or ciphertext often remain in compliance scope." },
+        { "id": "d", "text": "Steganography", "why": "Steganography hides data inside carrier files such as images or audio." }
+      ],
+      "answer": "a",
+      "explanation": "Tokenization replaces sensitive data with meaningless random tokens stored separately from the token vault, drastically shrinking PCI DSS compliance scope."
+    },
+    {
+      "id": "mcq-resilience-rpo-rto",
+      "type": "mcq.single",
+      "objectives": ["3.4"],
+      "concepts": ["disaster-recovery", "rpo", "rto"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "Executive leadership states that during an outage, the billing database may lose no more than 15 minutes of recent transactions and must be back online within 2 hours. Which metrics match these two requirements?",
+      "choices": [
+        { "id": "a", "text": "RPO = 15 minutes, RTO = 2 hours", "why": "Correct. Recovery Point Objective is max acceptable data loss (15 min); Recovery Time Objective is max acceptable downtime (2 hours)." },
+        { "id": "b", "text": "RTO = 15 minutes, RPO = 2 hours", "why": "This reverses the definitions: RTO measures downtime duration and RPO measures data-loss window." },
+        { "id": "c", "text": "MTBF = 15 minutes, MTTR = 2 hours", "why": "MTBF is average time between failures, not acceptable data loss." },
+        { "id": "d", "text": "SLE = 15 minutes, ARO = 2 hours", "why": "SLE and ARO are quantitative risk metrics (dollars and annual frequency), not recovery targets." }
+      ],
+      "answer": "a",
+      "explanation": "RPO (Recovery Point Objective) defines how far back in time data can be lost, driving backup/replication frequency. RTO (Recovery Time Objective) defines how quickly the service must be restored."
+    },
+    {
+      "id": "mcqm-resilience-backups",
+      "type": "mcq.multi",
+      "objectives": ["3.4"],
+      "concepts": ["backup-strategy", "immutable-backups", "ransomware-resilience"],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A hospital wants to ensure its backups survive a ransomware incident where attackers obtain Domain Admin privileges. Which TWO controls provide the strongest protection for backup integrity?",
+      "choices": [
+        { "id": "a", "text": "Store copies on offline or immutable (WORM) object-locked storage", "why": "Correct. Air-gapped or write-once-read-many storage prevents attackers from deleting or encrypting backups." },
+        { "id": "b", "text": "Manage the backup console with separate, non-domain-joined credentials and MFA", "why": "Correct. Isolating backup authentication prevents a Domain Admin compromise from cascading into the backup platform." },
+        { "id": "c", "text": "Configure RAID 5 on the primary file server", "why": "RAID protects against single-disk hardware failure; ransomware encrypts files cleanly across RAID arrays." },
+        { "id": "d", "text": "Store backups on a writable SMB share mounted on the domain controller", "why": "A writable domain SMB share is one of the first targets ransomware encrypts." },
+        { "id": "e", "text": "Increase backup compression level", "why": "Compression saves disk space but adds no security against deletion or encryption." }
+      ],
+      "answers": ["a", "b"],
+      "explanation": "Modern ransomware actively hunts and wipes online backups. Immutable/offline storage plus separate identity boundaries (not tied to Active Directory) ensure clean recovery."
+    },
+    {
+      "id": "mcq-securing-wireless-wpa3",
+      "type": "mcq.single",
+      "objectives": ["4.1"],
+      "concepts": ["wireless-security", "802.1x", "eap-tls"],
+      "difficulty": 0.55,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "An enterprise wants corporate laptops to authenticate to Wi-Fi using mutual X.509 certificates via RADIUS so that a stolen password alone cannot connect a rogue laptop. Which authentication method should be deployed?",
+      "choices": [
+        { "id": "a", "text": "WPA3-Personal (SAE)", "why": "WPA3-Personal uses a shared passphrase rather than per-device certificates and RADIUS." },
+        { "id": "b", "text": "WPA3-Enterprise with EAP-TLS", "why": "Correct. EAP-TLS uses client and server certificates via RADIUS for strong mutual authentication." },
+        { "id": "c", "text": "Captive portal with MAC filtering", "why": "MAC addresses are trivially spoofed and captive portals do not provide mutual certificate auth." },
+        { "id": "d", "text": "WEP with hidden SSID", "why": "WEP is cryptographically broken and hiding an SSID provides no real security." }
+      ],
+      "answer": "b",
+      "explanation": "WPA3-Enterprise with EAP-TLS is the gold standard for enterprise Wi-Fi: both the RADIUS server and each corporate endpoint authenticate with certificates, preventing password reuse and evil-twin attacks."
+    },
+    {
+      "id": "mcq-asset-sanitization",
+      "type": "mcq.single",
+      "objectives": ["4.2"],
+      "concepts": ["asset-management", "data-sanitization", "ssd-disposal"],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "An agency is decommissioning NVMe solid-state drives that held classified research data and cannot be reused. Which disposal method is MOST effective for SSDs?",
+      "choices": [
+        { "id": "a", "text": "Degaussing", "why": "Degaussing disrupts magnetic fields on spinning HDDs and tape; it has no effect on flash memory in SSDs." },
+        { "id": "b", "text": "Quick format in the operating system", "why": "A quick format only clears filesystem pointers while leaving raw data blocks intact." },
+        { "id": "c", "text": "Cryptographic erase followed by physical shredding/pulverizing", "why": "Correct. Destroying the media encryption key and physically pulverizing the flash chips ensures data cannot be recovered." },
+        { "id": "d", "text": "Deleting files and emptying the recycle bin", "why": "Standard deletion does not erase underlying flash storage cells." }
+      ],
+      "answer": "c",
+      "explanation": "Degaussing does not work on SSDs because flash memory is non-magnetic. For classified/sensitive SSDs being retired permanently, cryptographic erase plus physical destruction (shredding/pulverizing) is required."
+    },
+    {
+      "id": "mcq-vuln-credentialed-scan",
+      "type": "mcq.single",
+      "objectives": ["4.3"],
+      "concepts": ["vulnerability-scanning", "credentialed-scan"],
+      "difficulty": 0.4,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "An internal vulnerability scan missed dozens of outdated local software packages and weak registry settings on Windows servers because it only probed open network ports. What change will give accurate visibility into host-level flaws?",
+      "choices": [
+        { "id": "a", "text": "Switch to a credentialed (authenticated) scan or host agent", "why": "Correct. Authenticated scanning logs in to read installed packages, patch levels, and local configurations accurately." },
+        { "id": "b", "text": "Run the unauthenticated scan from an external cloud IP", "why": "Scanning externally sees even less of the host's internal configuration." },
+        { "id": "c", "text": "Disable SYN scanning and use UDP only", "why": "Changing port-scan protocol still cannot inspect local packages or registry settings." },
+        { "id": "d", "text": "Replace the scanner with a passive packet sniffer", "why": "Passive sniffing observes network traffic only and misses unpatched local binaries." }
+      ],
+      "answer": "a",
+      "explanation": "Non-credentialed scans simulate an external attacker and suffer from false negatives/positives on local patches. Credentialed scans (or endpoint agents) inspect local package databases and configs directly."
+    },
+    {
+      "id": "mcq-monitoring-siem-tuning",
+      "type": "mcq.single",
+      "objectives": ["4.4"],
+      "concepts": ["siem", "alert-tuning", "false-positives"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "SOC analysts are suffering from alert fatigue because an authorized nightly vulnerability scanner triggers 2,000 high-severity port-scan alerts in the SIEM every night. What is the BEST immediate action?",
+      "choices": [
+        { "id": "a", "text": "Disable all port-scan detection rules globally", "why": "Disabling the rule completely creates a blind spot for real attacker reconnaissance." },
+        { "id": "b", "text": "Tune the correlation rule to suppress alerts from the scanner's IP during its scheduled window", "why": "Correct. Scoped rule tuning eliminates known false positives while keeping detection active for unauthorized scanners and outside the window." },
+        { "id": "c", "text": "Stop ingesting firewall logs into the SIEM", "why": "Dropping firewall logs removes critical forensic and detection telemetry." },
+        { "id": "d", "text": "Cancel the nightly vulnerability scans permanently", "why": "Halting vulnerability scanning sacrifices visibility into newly exposed flaws." }
+      ],
+      "answer": "b",
+      "explanation": "Effective SIEM operations rely on continuous rule tuning: scoping exclusions tightly by source IP and maintenance window cuts noise without creating broad detection gaps."
+    },
+    {
+      "id": "mcqm-something-you-have",
+      "type": "mcq.multi",
+      "objectives": ["4.6"],
+      "concepts": ["mfa", "authentication-factors"],
+      "difficulty": 0.3,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "claude-code",
+        "packVersion": "secplus-sy0-701@0.1.0",
+        "createdAt": "2026-11-26T00:00:00Z"
+      },
+      "stem": "Which TWO of the following are examples of the \"something you have\" authentication factor?",
+      "choices": [
+        { "id": "a", "text": "Hardware token that displays a one-time code", "why": "Correct. A physical token is a possession factor." },
+        { "id": "b", "text": "Six-digit PIN", "why": "A PIN is something you know." },
+        { "id": "c", "text": "Smart card", "why": "Correct. A smart card is a possession factor." },
+        { "id": "d", "text": "Fingerprint scan", "why": "Biometrics are something you are." },
+        { "id": "e", "text": "Answer to a security question", "why": "A memorized answer is something you know." }
+      ],
+      "answers": ["a", "c"],
+      "explanation": "Possession factors are objects the user carries, such as tokens, smart cards and phones running an authenticator app. True multifactor authentication combines factors from different categories: know, have, are."
+    },
+    {
+      "id": "mcq-iam-jit-pam",
+      "type": "mcq.single",
+      "objectives": ["4.6"],
+      "concepts": ["pam", "just-in-time-access", "least-privilege"],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "To reduce the risk of standing administrative privileges in cloud production accounts, engineers must request elevated rights through a ticketed workflow that automatically revokes access after 60 minutes. Which IAM practice is this?",
+      "choices": [
+        { "id": "a", "text": "Just-in-Time (JIT) privileged access", "why": "Correct. JIT grants elevated permissions only when needed and automatically expires them." },
+        { "id": "b", "text": "Discretionary Access Control (DAC)", "why": "DAC lets resource owners freely assign permissions to other users; it does not enforce time-bound elevation." },
+        { "id": "c", "text": "Passwordless federation", "why": "Federation handles cross-domain sign-on, not temporary privilege elevation." },
+        { "id": "d", "text": "Mandatory Access Control (MAC)", "why": "MAC enforces fixed security labels/clearances rather than temporary elevation requests." }
+      ],
+      "answer": "a",
+      "explanation": "Just-in-Time (JIT) access eliminates standing admin privileges, shrinking the window an attacker could exploit if an engineer's account is compromised."
+    },
+    {
+      "id": "mcq-automation-soar",
+      "type": "mcq.single",
+      "objectives": ["4.7"],
+      "concepts": ["soar", "playbooks", "security-automation"],
+      "difficulty": 0.4,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "When the EDR flags a confirmed ransomware binary, a workflow automatically isolates the endpoint, revokes the user's SSO session, blocks the file hash across the fleet, and opens a high-priority ticket. Which technology orchestrates these cross-tool steps?",
+      "choices": [
+        { "id": "a", "text": "SOAR (Security Orchestration, Automation, and Response)", "why": "Correct. SOAR connects security tools via automated playbooks to execute repeatable response steps." },
+        { "id": "b", "text": "SCAP (Security Content Automation Protocol)", "why": "SCAP standardizes vulnerability and configuration compliance checks, not cross-tool incident containment." },
+        { "id": "c", "text": "CASB (Cloud Access Security Broker)", "why": "A CASB enforces visibility and policy over SaaS/cloud usage." },
+        { "id": "d", "text": "NAC (Network Access Control)", "why": "NAC gates network admission at the switch/Wi-Fi level; it does not orchestrate SSO revocation and ticketing." }
+      ],
+      "answer": "a",
+      "explanation": "SOAR platforms run playbooks that integrate EDR, IdP, firewall, and ticketing APIs to shrink mean time to contain (MTTC) during fast-moving attacks."
+    },
+    {
+      "id": "mcq-investigations-netflow",
+      "type": "mcq.single",
+      "objectives": ["4.9"],
+      "concepts": ["investigation-data-sources", "netflow", "pcap"],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "An investigator suspects large data exfiltration happened three weeks ago. Full packet captures are only kept for 48 hours, so the team needs lightweight metadata showing source/destination IPs, ports, byte counts, and timestamps. Which data source should they check?",
+      "choices": [
+        { "id": "a", "text": "NetFlow / IPFIX records", "why": "Correct. Flow logs summarize conversations (IPs, ports, protocols, bytes, duration) without storing bulky packet payloads, enabling weeks of retention." },
+        { "id": "b", "text": "Full PCAP archives", "why": "The scenario states full packet captures were purged after 48 hours." },
+        { "id": "c", "text": "Endpoint BIOS firmware logs", "why": "BIOS logs track boot and hardware integrity events, not network transfers." },
+        { "id": "d", "text": "Certificate Transparency logs", "why": "CT logs record publicly issued TLS certificates, not internal transfer volumes." }
+      ],
+      "answer": "a",
+      "explanation": "NetFlow/IPFIX captures session metadata (5-tuple + byte/packet counts + timestamps) at a tiny fraction of PCAP storage cost, making it ideal for spotting historical exfiltration spikes."
+    },
+    {
+      "id": "mcq-gov-data-roles",
+      "type": "mcq.single",
+      "objectives": ["5.1"],
+      "concepts": ["security-governance", "data-roles", "data-custodian"],
+      "difficulty": 0.4,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "The VP of Human Resources classifies employee payroll records as Confidential and approves who may view them, while an IT systems administrator implements the encryption, backups, and ACLs on the payroll server. What role does the IT administrator hold?",
+      "choices": [
+        { "id": "a", "text": "Data owner", "why": "The VP of HR is the data owner — the senior executive accountable for classification and access decisions." },
+        { "id": "b", "text": "Data custodian", "why": "Correct. The data custodian handles the day-to-day technical safeguards (backups, patching, permissions) set by the owner." },
+        { "id": "c", "text": "Data subject", "why": "Data subjects are the individuals (employees) whose personal information is stored." },
+        { "id": "d", "text": "External auditor", "why": "Auditors independently verify compliance rather than administer production controls." }
+      ],
+      "answer": "b",
+      "explanation": "Governance separates accountability from technical execution: the data owner decides classification and access policy, while the data custodian implements and maintains the technical controls."
+    },
+    {
+      "id": "mcq-risk-ale-calc",
+      "type": "mcq.single",
+      "objectives": ["5.2"],
+      "concepts": ["quantitative-risk", "sle", "aro", "ale"],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A server asset is valued at $200,000. A flood would cause an Exposure Factor (EF) of 50%, and historical data estimates a flood occurs once every 4 years (ARO = 0.25). What is the Annualized Loss Expectancy (ALE)?",
+      "choices": [
+        { "id": "a", "text": "$25,000", "why": "Correct. SLE = AV × EF = $200,000 × 0.50 = $100,000. ALE = SLE × ARO = $100,000 × 0.25 = $25,000." },
+        { "id": "b", "text": "$50,000", "why": "That applies ARO to the full asset value without multiplying by the 50% Exposure Factor." },
+        { "id": "c", "text": "$100,000", "why": "$100,000 is the Single Loss Expectancy (SLE), before multiplying by ARO." },
+        { "id": "d", "text": "$400,000", "why": "Multiplying by 4 instead of 0.25 treats a once-in-4-years event as happening 4 times per year." }
+      ],
+      "answer": "a",
+      "explanation": "Quantitative risk formulas: SLE = Asset Value × Exposure Factor ($200,000 × 0.5 = $100,000), and ALE = SLE × Annualized Rate of Occurrence ($100,000 × 0.25 = $25,000). A safeguard costing more than $25,000/year would not be cost-effective on loss reduction alone."
+    },
+    {
+      "id": "mcq-risk-transference",
+      "type": "mcq.single",
+      "objectives": ["5.2"],
+      "concepts": ["risk-response", "risk-transference"],
+      "difficulty": 0.35,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A mid-sized clinic purchases a cyber liability insurance policy to help cover breach notification costs and legal fees if a ransomware attack occurs. Which risk-management strategy does this represent?",
+      "choices": [
+        { "id": "a", "text": "Risk avoidance", "why": "Avoidance eliminates the risk entirely by stopping the activity." },
+        { "id": "b", "text": "Risk transference", "why": "Correct. Cyber insurance shifts part of the financial impact of an incident to a third party." },
+        { "id": "c", "text": "Risk mitigation", "why": "Mitigation lowers the likelihood or technical impact through controls like MFA or patching." },
+        { "id": "d", "text": "Risk acceptance", "why": "Acceptance acknowledges the risk and absorbs any loss without shifting or reducing it." }
+      ],
+      "answer": "b",
+      "explanation": "Insurance and contractual liability clauses transfer financial risk to another party. Note that reputational damage and regulatory accountability cannot be fully transferred."
+    },
+    {
+      "id": "mcq-third-party-right-to-audit",
+      "type": "mcq.single",
+      "objectives": ["5.3"],
+      "concepts": ["vendor-management", "right-to-audit", "due-diligence"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A bank is onboarding a payroll SaaS vendor and wants contractual authority to review the vendor's annual SOC 2 Type II report and conduct an independent security inspection if a breach occurs. Which contract clause provides this?",
+      "choices": [
+        { "id": "a", "text": "Right-to-audit clause", "why": "Correct. A right-to-audit clause grants the customer authority to inspect or request independent assurance of vendor controls." },
+        { "id": "b", "text": "Non-compete clause", "why": "Non-compete clauses restrict business competition, not security verification." },
+        { "id": "c", "text": "End-of-life notice", "why": "End-of-life notices communicate when a product stops receiving support." },
+        { "id": "d", "text": "Safe-harbor disclaimer", "why": "Safe-harbor language addresses legal protection for good-faith disclosure or compliance frameworks, not vendor inspections." }
+      ],
+      "answer": "a",
+      "explanation": "Third-party risk governance combines pre-contract due diligence (questionnaires, SOC 2 reports) with ongoing monitoring and contractual right-to-audit clauses."
+    },
+    {
+      "id": "mcq-compliance-gdpr-data-residency",
+      "type": "mcq.single",
+      "objectives": ["5.4"],
+      "concepts": ["privacy-compliance", "data-sovereignty", "gdpr"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A European customer requests deletion of all personal profile data held by a SaaS company after closing their account, citing GDPR. Which privacy right is the customer exercising, and what must the company also check before purging?",
+      "choices": [
+        { "id": "a", "text": "Right to erasure, checked against legal retention requirements", "why": "Correct. GDPR grants the right to erasure ('right to be forgotten'), subject to statutory retention obligations such as tax or legal holds." },
+        { "id": "b", "text": "Data minimization, checked against SLA uptime", "why": "Data minimization limits collection up front rather than handling user deletion requests." },
+        { "id": "c", "text": "Right to audit, checked against NDA duration", "why": "Right to audit applies to vendor contracts, not individual consumer deletion requests." },
+        { "id": "d", "text": "Data sovereignty, checked against BCP tests", "why": "Data sovereignty governs which jurisdiction's laws apply based on geographic storage location." }
+      ],
+      "answer": "a",
+      "explanation": "Privacy laws like GDPR establish individual rights (access, portability, erasure) that must be balanced with legal holds and regulatory record-retention mandates."
+    },
+    {
+      "id": "mcq-audit-pentest-roe",
+      "type": "mcq.single",
+      "objectives": ["5.5"],
+      "concepts": ["penetration-testing", "rules-of-engagement", "audits"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "Before an external penetration testing firm begins testing a company's web applications, both parties sign a document specifying in-scope IP ranges, prohibited social engineering tactics, testing hours, and emergency contacts. What is this document?",
+      "choices": [
+        { "id": "a", "text": "Rules of Engagement (RoE)", "why": "Correct. Rules of Engagement define boundaries, permitted techniques, timing, and escalation contacts before testing starts." },
+        { "id": "b", "text": "Chain of custody", "why": "Chain of custody documents handling of forensic evidence to preserve admissibility." },
+        { "id": "c", "text": "Risk register", "why": "A risk register tracks identified organizational risks, owners, and treatment plans." },
+        { "id": "d", "text": "Disaster recovery plan", "why": "A DRP outlines how to restore IT operations after a major disruption." }
+      ],
+      "answer": "a",
+      "explanation": "Clearly signed Rules of Engagement protect both the client and testers by establishing written authorization, scope boundaries, prohibited actions, and emergency stop procedures."
+    },
+    {
+      "id": "mcq-awareness-phishing-sim",
+      "type": "mcq.single",
+      "objectives": ["5.6"],
+      "concepts": ["security-awareness", "phishing-campaigns", "metrics"],
+      "difficulty": 0.35,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "After running quarterly phishing simulations, a security awareness team wants to measure whether employees are actively helping defend the organization rather than simply ignoring suspicious emails. Which metric BEST captures that?",
+      "choices": [
+        { "id": "a", "text": "Phishing report rate via the email client's report button", "why": "Correct. Tracking how quickly and frequently staff report simulated phishes measures active threat detection behavior." },
+        { "id": "b", "text": "Total number of emails blocked at the spam gateway", "why": "Gateway blocks measure technical filter volume, not employee awareness." },
+        { "id": "c", "text": "Percentage of laptops with full-disk encryption", "why": "Disk encryption is an endpoint technical control unrelated to phishing behavior." },
+        { "id": "d", "text": "Average password length across Active Directory", "why": "Password length reflects credential policy, not phishing recognition." }
+      ],
+      "answer": "a",
+      "explanation": "A strong awareness program tracks both click/submission rates (going down) and employee reporting rates + time-to-report (going up) so real campaigns are caught early."
+    },
+    {
+      "id": "mcqm-crypto-hashing-vs-encryption",
+      "type": "mcq.multi",
+      "objectives": ["1.4"],
+      "concepts": ["password-storage", "salting", "key-stretching"],
+      "difficulty": 0.55,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A developer is designing password storage for a new web service. Which TWO practices BEST protect stored password hashes if the database is leaked?",
+      "choices": [
+        { "id": "a", "text": "Use a unique random salt per user", "why": "Correct. Per-user salts defeat precomputed rainbow tables and hide identical passwords across accounts." },
+        { "id": "b", "text": "Use a slow key-stretching algorithm such as Argon2id or bcrypt", "why": "Correct. Memory-hard / iterative key stretching makes offline GPU brute-forcing dramatically slower." },
+        { "id": "c", "text": "Use plain MD5 because it is fast", "why": "Fast hashes like MD5 allow billions of offline guesses per second and are unsuitable for passwords." },
+        { "id": "d", "text": "Store passwords encrypted with Base64", "why": "Base64 is an encoding, not encryption; anyone can decode it instantly." },
+        { "id": "e", "text": "Reuse a single static application-wide salt for all accounts", "why": "A single shared salt still lets attackers see duplicate passwords and build one table for the whole database." }
+      ],
+      "answers": ["a", "b"],
+      "explanation": "Passwords should never be stored in plaintext or fast hashes. Combining a unique random salt per account with a slow, memory-hard KDF (Argon2id, scrypt, bcrypt, PBKDF2) provides strong defense against offline cracking."
+    },
+    {
+      "id": "mcqm-social-engineering-principles",
+      "type": "mcq.multi",
+      "objectives": ["2.2"],
+      "concepts": ["social-engineering", "urgency", "authority"],
+      "difficulty": 0.35,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "An attacker emails an accounts-payable clerk posing as the CFO, demanding an urgent wire transfer within 20 minutes to close a confidential acquisition and instructing the clerk not to call anyone. Which TWO social-engineering principles are being exploited?",
+      "choices": [
+        { "id": "a", "text": "Authority", "why": "Correct. Impersonating the CFO relies on deference to executive rank." },
+        { "id": "b", "text": "Urgency", "why": "Correct. The 20-minute deadline pressures the victim to skip normal verification." },
+        { "id": "c", "text": "Consensus (social proof)", "why": "Consensus claims 'everyone else is doing it'; this email isolates the victim instead." },
+        { "id": "d", "text": "Buffer overflow", "why": "Buffer overflow is a memory-corruption flaw, not a social-engineering principle." },
+        { "id": "e", "text": "Key stretching", "why": "Key stretching is a cryptographic defense for password hashing." }
+      ],
+      "answers": ["a", "b"],
+      "explanation": "Business Email Compromise (BEC) attacks routinely combine authority (impersonating an executive) with urgency (tight deadlines) to bypass out-of-band verification controls."
+    },
+    {
+      "id": "mcqm-endpoint-hardening",
+      "type": "mcq.multi",
+      "objectives": ["4.1"],
+      "concepts": ["endpoint-hardening", "application-allowlisting", "disk-encryption"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A company issues laptops to traveling field auditors who handle sensitive client records. Which TWO endpoint controls BEST protect data if a laptop is stolen and prevent unauthorized binaries from running?",
+      "choices": [
+        { "id": "a", "text": "Full-disk encryption backed by a TPM", "why": "Correct. Full-disk encryption prevents offline extraction of files if the laptop is physically stolen." },
+        { "id": "b", "text": "Application allowlisting", "why": "Correct. Allowlisting permits only approved signed executables to run, blocking unknown malware." },
+        { "id": "c", "text": "Granting local administrator rights to every auditor", "why": "Local admin rights weaken endpoint isolation and let malware disable security agents." },
+        { "id": "d", "text": "Enabling SMBv1 for file sharing", "why": "SMBv1 is deprecated and exposes hosts to wormable exploits like EternalBlue." },
+        { "id": "e", "text": "Disabling automatic screen lock", "why": "Leaving screens unlocked increases walk-up physical access risk." }
+      ],
+      "answers": ["a", "b"],
+      "explanation": "TPM-backed full-disk encryption protects data at rest on lost/stolen devices, while application allowlisting enforces default-deny execution to stop unauthorized software."
+    },
+    {
+      "id": "mcqm-audit-types",
+      "type": "mcq.multi",
+      "objectives": ["5.5"],
+      "concepts": ["compliance-attestation", "external-audit", "self-assessment"],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "stem": "A SaaS startup wants to give enterprise prospects independent assurance that its security controls operated effectively over the past 6 months, while also uncovering hidden weaknesses before the audit. Which TWO activities fit best?",
+      "choices": [
+        { "id": "a", "text": "Engage an accredited CPA firm for an external SOC 2 Type II attestation", "why": "Correct. A Type II audit independently tests control operating effectiveness over an observation period." },
+        { "id": "b", "text": "Conduct an internal pre-audit gap assessment", "why": "Correct. An internal assessment identifies control gaps ahead of time so they can be remediated before external review." },
+        { "id": "c", "text": "Rely solely on a marketing brochure claiming military-grade encryption", "why": "Unverified marketing claims provide no independent assurance." },
+        { "id": "d", "text": "Publish production firewall rules publicly on the company blog", "why": "Exposing internal network configurations increases attack surface without providing audit assurance." },
+        { "id": "e", "text": "Turn off logging during the audit period to reduce noise", "why": "Disabling logs destroys audit evidence and guarantees audit failure." }
+      ],
+      "answers": ["a", "b"],
+      "explanation": "Internal assessments help teams find and fix gaps early, while independent external attestations (like SOC 2 Type II or ISO 27001 certification) give customers verifiable proof of effectiveness over time."
+    },
+    {
+      "id": "tf-implicit-deny",
+      "type": "tf",
+      "objectives": ["4.5"],
+      "concepts": ["implicit-deny"],
+      "difficulty": 0.15,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "claude-code",
+        "packVersion": "secplus-sy0-701@0.1.0",
+        "createdAt": "2026-11-26T00:00:00Z"
+      },
+      "statement": "On a firewall with an implicit deny, traffic that matches no rule is allowed through.",
+      "answer": false,
+      "explanation": "False. Implicit deny means anything not explicitly allowed by a rule is blocked. That's why a ruleset only needs allow rules for the traffic you want."
+    },
+    {
+      "id": "tf-hashing-reversible",
+      "type": "tf",
+      "objectives": ["1.4"],
+      "concepts": ["hashing", "cryptography"],
+      "difficulty": 0.2,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "statement": "A cryptographic hash function such as SHA-256 can be reversed to recover the original input if you possess the hashing key.",
+      "answer": false,
+      "explanation": "False. Cryptographic hash functions are one-way and keyless (unlike symmetric encryption or HMAC); you verify data by recomputing the hash and comparing digests, never by decrypting it."
+    },
+    {
+      "id": "tf-raid-not-backup",
+      "type": "tf",
+      "objectives": ["3.4"],
+      "concepts": ["raid", "backups", "availability"],
+      "difficulty": 0.25,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "statement": "Configuring RAID 10 on a database server eliminates the need for offsite backups because data is mirrored across multiple disks.",
+      "answer": false,
+      "explanation": "False. RAID protects against disk failure (availability), not accidental deletion, data corruption, ransomware encryption, or site-wide disasters. Offsite/immutable backups are still essential."
+    },
+    {
+      "id": "tf-tabletop-disruption",
+      "type": "tf",
+      "objectives": ["4.8"],
+      "concepts": ["tabletop-exercise", "incident-response"],
+      "difficulty": 0.2,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T20:00:00Z"
+      },
+      "statement": "A tabletop exercise validates an incident response plan through discussion-based walkthroughs without disrupting live production systems.",
+      "answer": true,
+      "explanation": "True. Tabletop exercises gather stakeholders to walk through realistic incident scenarios verbally, uncovering gaps in roles, escalation, and playbooks at low cost and zero production downtime."
     }
   ]
 }

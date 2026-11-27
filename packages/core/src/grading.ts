@@ -9,6 +9,7 @@ export type ResponseFor<T extends ItemType> = {
   matching: { pairs: Record<string, string> };
   ordering: { order: string[] };
   "pbq.firewall": { rules: FirewallRule[] };
+  "pbq.config": { selections: Record<string, string> };
 }[T];
 
 export type Grade = {
@@ -21,6 +22,7 @@ export type Grade = {
   | { type: "matching"; perPair: Record<string, boolean> }
   | { type: "ordering"; positionCorrect: boolean[] }
   | { type: "pbq.firewall"; ruleErrors: RuleError[]; results: PacketResult[] }
+  | { type: "pbq.config"; perField: Record<string, boolean> }
 );
 
 export function grade<T extends ItemType>(item: ItemOf<T>, response: ResponseFor<T>): Grade {
@@ -78,6 +80,22 @@ function gradeAny(item: Item, response: ResponseFor<ItemType>): Grade {
         correct: passed === results.length,
         ruleErrors: [],
         results,
+      };
+    }
+    case "pbq.config": {
+      const r = response as ResponseFor<"pbq.config">;
+      const perField: Record<string, boolean> = {};
+      for (const f of item.fields) {
+        const picked = r.selections[f.id];
+        perField[f.id] = picked !== undefined && f.accepted.includes(picked);
+      }
+      const hits = Object.values(perField).filter(Boolean).length;
+      const total = item.fields.length;
+      return {
+        type: item.type,
+        score: hits / total,
+        correct: hits === total,
+        perField,
       };
     }
   }

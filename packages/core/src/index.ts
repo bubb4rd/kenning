@@ -4,3 +4,7 @@ export * from "./items.ts";
 export * from "./grading.ts";
 export * from "./pack.ts";
 export * from "./check.ts";
+export * from "./mastery.ts";
+export * from "./exam.ts";
+export * from "./fsrs.ts";
+export * from "./rulegen.ts";

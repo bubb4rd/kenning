@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { checkItem, checkPack, Item, Pack, provenanceLabel } from "../src/index.ts";
+import { buildExamSimulation, checkItem, checkPack, Item, Pack, provenanceLabel } from "../src/index.ts";
 import raw from "../../../packs/secplus-701/pack.json";
+import rawAplus from "../../../packs/aplus/pack.json";
 
 describe("secplus-701 pack", () => {
   it("parses", () => {
@@ -10,6 +11,24 @@ describe("secplus-701 pack", () => {
 
   it("passes semantic checks", () => {
     expect(checkPack(Pack.parse(raw))).toEqual([]);
+  });
+});
+
+describe("aplus multi-exam pack", () => {
+  it("parses both 220-1201 and 220-1202 and passes semantic checks", () => {
+    const r = Pack.safeParse(rawAplus);
+    expect(r.success, r.success ? "" : JSON.stringify(r.error.issues, null, 2)).toBe(true);
+    if (!r.success) return;
+    expect(r.data.exams.map((e) => e.code)).toEqual(["220-1201", "220-1202"]);
+    expect(checkPack(r.data)).toEqual([]);
+
+    const core1 = buildExamSimulation(r.data, "220-1201", { seed: 1 });
+    const core2 = buildExamSimulation(r.data, "220-1202", { seed: 1 });
+    expect(core1.itemIds.length).toBeGreaterThan(0);
+    expect(core2.itemIds.length).toBeGreaterThan(0);
+    // Core 1 and Core 2 item pools must not overlap
+    const set1 = new Set(core1.itemIds);
+    expect(core2.itemIds.every((id) => !set1.has(id))).toBe(true);
   });
 });
 

@@ -126,7 +126,49 @@ export const FirewallPbq = z.object({
   scoring: z.literal("fraction_of_tests_passed"),
 });
 
-export const Item = z.discriminatedUnion("type", [McqSingle, McqMulti, TrueFalse, Matching, Ordering, FirewallPbq]);
+export const ConfigField = z
+  .object({
+    id: Id,
+    label: z.string().min(1),
+    options: z.array(z.string().min(1)).min(2),
+    /** One or more valid settings; allows multiple correct configurations. */
+    accepted: z.array(z.string().min(1)).min(1),
+    why: z.string().min(1),
+  })
+  .superRefine((f, ctx) => {
+    if (!uniqueIds(f.options)) ctx.addIssue({ code: "custom", message: "duplicate options", path: ["options"] });
+    if (!uniqueIds(f.accepted)) ctx.addIssue({ code: "custom", message: "duplicate accepted values", path: ["accepted"] });
+    if (f.accepted.some((a) => !f.options.includes(a))) {
+      ctx.addIssue({ code: "custom", message: "accepted value is not in options", path: ["accepted"] });
+    }
+    if (f.accepted.length >= f.options.length) {
+      ctx.addIssue({ code: "custom", message: "every option is accepted", path: ["accepted"] });
+    }
+  });
+
+export const ConfigPbq = z
+  .object({
+    ...Base,
+    type: z.literal("pbq.config"),
+    scenario: z.string().min(1),
+    panelTitle: z.string().min(1),
+    fields: z.array(ConfigField).min(2),
+  })
+  .superRefine((v, ctx) => {
+    if (!uniqueIds(v.fields.map((f) => f.id))) {
+      ctx.addIssue({ code: "custom", message: "duplicate field ids", path: ["fields"] });
+    }
+  });
+
+export const Item = z.discriminatedUnion("type", [
+  McqSingle,
+  McqMulti,
+  TrueFalse,
+  Matching,
+  Ordering,
+  FirewallPbq,
+  ConfigPbq,
+]);
 export type Item = z.infer<typeof Item>;
 export type ItemType = Item["type"];
 export type ItemOf<T extends ItemType> = Extract<Item, { type: T }>;
@@ -139,6 +181,7 @@ export const EXAM_ELIGIBLE: Record<ItemType, boolean> = {
   matching: true,
   ordering: true,
   "pbq.firewall": true,
+  "pbq.config": true,
 };
 
 export const IS_PBQ: Record<ItemType, boolean> = {
@@ -148,6 +191,7 @@ export const IS_PBQ: Record<ItemType, boolean> = {
   matching: true,
   ordering: true,
   "pbq.firewall": true,
+  "pbq.config": true,
 };
 
 export const TYPE_LABEL: Record<ItemType, string> = {
@@ -157,4 +201,5 @@ export const TYPE_LABEL: Record<ItemType, string> = {
   matching: "PBQ · Matching",
   ordering: "PBQ · Ordering",
   "pbq.firewall": "PBQ · Firewall rules",
+  "pbq.config": "PBQ · Configuration",
 };
