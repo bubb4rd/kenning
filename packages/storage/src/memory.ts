@@ -1,0 +1,245 @@
+import {
+  gradeToRating,
+  isReviewDue,
+  normalizeObjectiveId,
+  scheduleReview,
+  updateMastery,
+  type ExamSession,
+  type Grade,
+  type ObjectiveMastery,
+  type Pack,
+  type ReviewCard,
+} from "@kenning/core";
+import type {
+  ItemReport,
+  ItemReportInput,
+  PackSummary,
+  RecordResponseInput,
+  Repository,
+  StoredResponse,
+} from "./repository.ts";
+
+interface Snapshot {
+  packs: Record<string, { pack: Pack; installedAt: string }>;
+  responses: StoredResponse[];
+  mastery: Record<string, ObjectiveMastery>;
+  reviews: Record<string, ReviewCard>;
+  examSessions: Record<string, ExamSession>;
+  reports: ItemReport[];
+}
+
+export interface KeyValueStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * In-memory Repository with optional key-value persistence (e.g. window.localStorage).
+ * Used in browser dev mode (`pnpm dev`) when Tauri's SQLite plugin isn't present.
+ */
+export class MemoryRepository implements Repository {
+  private state: Snapshot = {
+    packs: {},
+    responses: [],
+    mastery: {},
+    reviews: {},
+    examSessions: {},
+    reports: [],
+  };
+  private readonly store?: KeyValueStore;
+  private readonly storageKey: string;
+
+  constructor(opts?: { store?: KeyValueStore; storageKey?: string }) {
+    this.store = opts?.store;
+    this.storageKey = opts?.storageKey ?? "kenning.storage.v1";
+  }
+
+  async init(): Promise<void> {
+    if (!this.store) return;
+    const raw = this.store.getItem(this.storageKey);
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as Partial<Snapshot>;
+      this.state = {
+        packs: parsed.packs ?? {},
+        responses: parsed.responses ?? [],
+        mastery: parsed.mastery ?? {},
+        reviews: parsed.reviews ?? {},
+        examSessions: parsed.examSessions ?? {},
+        reports: parsed.reports ?? [],
+      };
+    } catch {
+      // Corrupt browser storage: start fresh rather than crashing the UI.
+    }
+  }
+
+  private persist(): void {
+    if (!this.store) return;
+    try {
+      this.store.setItem(this.storageKey, JSON.stringify(this.state));
+    } catch {
+      // Quota exceeded or disabled storage.
+    }
+  }
+
+  async upsertPack(pack: Pack): Promise<void> {
+    this.state.packs[pack.id] = { pack: structuredClone(pack), installedAt: new Date().toISOString() };
+    this.persist();
+  }
+
+  async getPack(packId: string): Promise<Pack | null> {
+    const entry = this.state.packs[packId];
+    return entry ? structuredClone(entry.pack) : null;
+  }
+
+  async listPacks(): Promise<PackSummary[]> {
+    return Object.values(this.state.packs)
+      .sort((a, b) => b.installedAt.localeCompare(a.installedAt))
+      .map(({ pack, installedAt }) => ({
+        id: pack.id,
+        version: pack.version,
+        title: pack.title,
+        license: pack.license,
+        certName: pack.certification.name,
+        certVendor: pack.certification.vendor,
+        itemCount: pack.items.length,
+        installedAt,
+      }));
+  }
+
+  async recordResponse(input: RecordResponseInput): Promise<StoredResponse> {
+    const createdAt = input.createdAt ?? new Date().toISOString();
+    const stored: StoredResponse = {
+      id: input.id ?? makeId("resp"),
+      packId: input.pack.id,
+      examCode: input.examCode,
+      examSessionId: input.examSessionId ?? null,
+      itemId: input.item.id,
+      mode: input.mode,
+      response: structuredClone(input.response),
+      grade: structuredClone(input.grade),
+      score: input.grade.score,
+      correct: input.grade.correct,
+      elapsedMs: input.elapsedMs ?? 0,
+      createdAt,
+    };
+    this.state.responses.push(stored);
+
+    const exam = input.pack.exams.find((e) => e.code === input.examCode) ?? input.pack.exams[0];
+    if (exam) {
+      for (const ref of input.item.objectives) {
+        const objId = normalizeObjectiveId(exam, ref);
+        if (!objId) continue;
+        const key = `${input.pack.id}:${exam.code}:${objId}`;
+        const existing = this.state.mastery[key] ?? null;
+        const next = updateMastery(existing, input.item.difficulty, input.grade.score, input.grade.correct);
+        this.state.mastery[key] = {
+          packId: input.pack.id,
+          examCode: exam.code,
+          objectiveId: objId,
+          score: next.score,
+          attempts: next.attempts,
+          correctCount: next.correctCount,
+          updatedAt: createdAt,
+        };
+      }
+    }
+
+    const reviewKey = `${input.pack.id}:${input.item.id}`;
+    const prevCard = this.state.reviews[reviewKey] ?? null;
+    const rating = gradeToRating(input.grade, input.elapsedMs ?? 0);
+    this.state.reviews[reviewKey] = scheduleReview(prevCard, input.pack.id, input.item.id, rating, createdAt);
+
+    this.persist();
+    return structuredClone(stored);
+  }
+
+  async listResponses(
+    packId: string,
+    opts: { itemId?: string; mode?: string; limit?: number } = {},
+  ): Promise<StoredResponse[]> {
+    let list = this.state.responses.filter((r) => r.packId === packId);
+    if (opts.itemId) list = list.filter((r) => r.itemId === opts.itemId);
+    if (opts.mode) list = list.filter((r) => r.mode === opts.mode);
+    list = [...list].reverse();
+    if (opts.limit) list = list.slice(0, opts.limit);
+    return structuredClone(list);
+  }
+
+  async getLatestGradesByItem(packId: string): Promise<Record<string, Grade>> {
+    const out: Record<string, Grade> = {};
+    for (const r of this.state.responses) {
+      if (r.packId !== packId) continue;
+      out[r.itemId] = structuredClone(r.grade);
+    }
+    return out;
+  }
+
+  async getMastery(packId: string, examCode: string): Promise<ObjectiveMastery[]> {
+    return Object.values(this.state.mastery)
+      .filter((m) => m.packId === packId && m.examCode === examCode)
+      .sort((a, b) => a.objectiveId.localeCompare(b.objectiveId))
+      .map((m) => structuredClone(m));
+  }
+
+  async listReviewSchedule(packId: string): Promise<ReviewCard[]> {
+    return Object.values(this.state.reviews)
+      .filter((c) => c.packId === packId)
+      .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+      .map((c) => structuredClone(c));
+  }
+
+  async getDueReviews(packId: string, nowIso = new Date().toISOString()): Promise<ReviewCard[]> {
+    return Object.values(this.state.reviews)
+      .filter((c) => c.packId === packId && isReviewDue(c, nowIso))
+      .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+      .map((c) => structuredClone(c));
+  }
+
+  async upsertReviewCard(card: ReviewCard): Promise<void> {
+    this.state.reviews[`${card.packId}:${card.itemId}`] = structuredClone(card);
+    this.persist();
+  }
+
+  async saveExamSession(session: ExamSession): Promise<void> {
+    this.state.examSessions[session.id] = structuredClone(session);
+    this.persist();
+  }
+
+  async getExamSession(sessionId: string): Promise<ExamSession | null> {
+    const s = this.state.examSessions[sessionId];
+    return s ? structuredClone(s) : null;
+  }
+
+  async listExamSessions(packId: string, examCode?: string): Promise<ExamSession[]> {
+    return Object.values(this.state.examSessions)
+      .filter((s) => s.packId === packId && (!examCode || s.examCode === examCode))
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+      .map((s) => structuredClone(s));
+  }
+
+  async reportItem(input: ItemReportInput): Promise<ItemReport> {
+    const report: ItemReport = {
+      id: input.id ?? makeId("rpt"),
+      packId: input.packId,
+      itemId: input.itemId,
+      reason: input.reason,
+      note: input.note,
+      createdAt: input.createdAt ?? new Date().toISOString(),
+    };
+    this.state.reports.push(report);
+    this.persist();
+    return structuredClone(report);
+  }
+
+  async listItemReports(packId: string): Promise<ItemReport[]> {
+    return this.state.reports
+      .filter((r) => r.packId === packId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((r) => structuredClone(r));
+  }
+}

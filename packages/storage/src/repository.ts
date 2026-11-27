@@ -1,0 +1,101 @@
+import type {
+  AnyResponse,
+  ExamSession,
+  Grade,
+  Item,
+  ObjectiveMastery,
+  Pack,
+  ReviewCard,
+} from "@kenning/core";
+
+/** Minimal async SQL runner satisfied by @tauri-apps/plugin-sql and test SQLite drivers. */
+export interface SqlExecutor {
+  execute(sql: string, params?: unknown[]): Promise<{ rowsAffected: number; lastInsertId?: number }>;
+  select<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+}
+
+export interface PackSummary {
+  id: string;
+  version: string;
+  title: string;
+  license: string;
+  certName: string;
+  certVendor: string;
+  itemCount: number;
+  installedAt: string;
+}
+
+export interface RecordResponseInput {
+  id?: string;
+  pack: Pack;
+  examCode: string;
+  item: Item;
+  mode: "practice" | "exam" | "drill" | "review";
+  examSessionId?: string | null;
+  response: AnyResponse;
+  grade: Grade;
+  elapsedMs?: number;
+  createdAt?: string;
+}
+
+export interface StoredResponse {
+  id: string;
+  packId: string;
+  examCode: string;
+  examSessionId: string | null;
+  itemId: string;
+  mode: "practice" | "exam" | "drill" | "review";
+  response: AnyResponse;
+  grade: Grade;
+  score: number;
+  correct: boolean;
+  elapsedMs: number;
+  createdAt: string;
+}
+
+export interface ItemReportInput {
+  id?: string;
+  packId: string;
+  itemId: string;
+  reason: "wrong_answer" | "ambiguous" | "outdated" | "typo" | "other";
+  note: string;
+  createdAt?: string;
+}
+
+export interface ItemReport {
+  id: string;
+  packId: string;
+  itemId: string;
+  reason: "wrong_answer" | "ambiguous" | "outdated" | "typo" | "other";
+  note: string;
+  createdAt: string;
+}
+
+/**
+ * Storage boundary between the UI and the database (plan §10).
+ * Desktop uses SQLite (via Tauri SQL plugin); browser dev / web can swap adapters without touching UI.
+ */
+export interface Repository {
+  init(): Promise<void>;
+
+  upsertPack(pack: Pack): Promise<void>;
+  getPack(packId: string): Promise<Pack | null>;
+  listPacks(): Promise<PackSummary[]>;
+
+  recordResponse(input: RecordResponseInput): Promise<StoredResponse>;
+  listResponses(packId: string, opts?: { itemId?: string; mode?: string; limit?: number }): Promise<StoredResponse[]>;
+  getLatestGradesByItem(packId: string): Promise<Record<string, Grade>>;
+
+  getMastery(packId: string, examCode: string): Promise<ObjectiveMastery[]>;
+
+  listReviewSchedule(packId: string): Promise<ReviewCard[]>;
+  getDueReviews(packId: string, nowIso?: string): Promise<ReviewCard[]>;
+  upsertReviewCard(card: ReviewCard): Promise<void>;
+
+  saveExamSession(session: ExamSession): Promise<void>;
+  getExamSession(sessionId: string): Promise<ExamSession | null>;
+  listExamSessions(packId: string, examCode?: string): Promise<ExamSession[]>;
+
+  reportItem(report: ItemReportInput): Promise<ItemReport>;
+  listItemReports(packId: string): Promise<ItemReport[]>;
+}

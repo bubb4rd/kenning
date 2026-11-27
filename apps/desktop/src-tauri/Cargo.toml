@@ -10,9 +10,10 @@ name = "kenning_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = "2.7.6"
+tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-tauri = "2.12.7"
+tauri = { version = "2.12.7", features = [] }
+tauri-plugin-sql = { version = "2.6.0", features = ["sqlite"] }
