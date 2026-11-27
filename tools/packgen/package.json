@@ -1,0 +1,24 @@
+{
+  "name": "@kenning/packgen",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "packgen": "./src/cli.ts"
+  },
+  "scripts": {
+    "packgen": "tsx src/cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@kenning/core": "workspace:^",
+    "tsx": "^4.19.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

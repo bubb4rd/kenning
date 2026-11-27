@@ -1,0 +1,415 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { z } from "zod";
+import {
+  checkItem,
+  ConfigPbq,
+  FirewallPbq,
+  grade,
+  Item,
+  Matching,
+  McqMulti,
+  McqSingle,
+  normalizeObjectiveId,
+  Ordering,
+  TrueFalse,
+  type ItemType,
+  type Pack,
+} from "@kenning/core";
+
+const execFileAsync = promisify(execFile);
+
+export interface StructuredRequest {
+  system: string;
+  prompt: string;
+  jsonSchema: Record<string, unknown>;
+}
+
+/** Minimal provider interface matching plan §10a. */
+export interface TextModelProvider {
+  id: string;
+  generateJson(req: StructuredRequest): Promise<unknown>;
+}
+
+const SCHEMA_BY_TYPE: Record<ItemType, z.ZodType> = {
+  "mcq.single": McqSingle,
+  "mcq.multi": McqMulti,
+  tf: TrueFalse,
+  matching: Matching,
+  ordering: Ordering,
+  "pbq.firewall": FirewallPbq,
+  "pbq.config": ConfigPbq,
+};
+
+function extractJsonBlock(text: string): unknown {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1]!.trim() : text.trim();
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start === -1 || end === -1) {
+    throw new Error("Model output did not contain a JSON object");
+  }
+  return JSON.parse(candidate.slice(start, end + 1));
+}
+
+/** Build a provider adapter for CLI usage (anthropic, openai, ollama, claude-cli). */
+export function createProvider(name: string, model?: string): TextModelProvider {
+  switch (name) {
+    case "anthropic": {
+      const apiKey = process.env.ANTHROPIC_API_KEY;
+      if (!apiKey) throw new Error("ANTHROPIC_API_KEY environment variable is required for provider=anthropic");
+      const targetModel = model ?? "claude-sonnet-4-5";
+      return {
+        id: `anthropic:${targetModel}`,
+        async generateJson(req) {
+          const res = await fetch("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-api-key": apiKey,
+              "anthropic-version": "2023-06-01",
+            },
+            body: JSON.stringify({
+              model: targetModel,
+              max_tokens: 2048,
+              system: req.system,
+              messages: [
+                {
+                  role: "user",
+                  content: `${req.prompt}\n\nRespond with a single JSON object matching this JSON Schema:\n\`\`\`json\n${JSON.stringify(req.jsonSchema)}\n\`\`\``,
+                },
+              ],
+            }),
+          });
+          if (!res.ok) throw new Error(`Anthropic API error ${res.status}: ${await res.text()}`);
+          const data = (await res.json()) as { content: Array<{ type: string; text?: string }> };
+          const text = data.content.map((c) => c.text ?? "").join("\n");
+          return extractJsonBlock(text);
+        },
+      };
+    }
+
+    case "openai": {
+      const apiKey = process.env.OPENAI_API_KEY;
+      if (!apiKey) throw new Error("OPENAI_API_KEY environment variable is required for provider=openai");
+      const targetModel = model ?? "gpt-4.1-mini";
+      return {
+        id: `openai:${targetModel}`,
+        async generateJson(req) {
+          const res = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model: targetModel,
+              response_format: { type: "json_object" },
+              messages: [
+                { role: "system", content: req.system },
+                {
+                  role: "user",
+                  content: `${req.prompt}\n\nRespond ONLY with JSON matching this schema:\n${JSON.stringify(req.jsonSchema)}`,
+                },
+              ],
+            }),
+          });
+          if (!res.ok) throw new Error(`OpenAI API error ${res.status}: ${await res.text()}`);
+          const data = (await res.json()) as { choices: Array<{ message: { content: string } }> };
+          return extractJsonBlock(data.choices[0]?.message.content ?? "");
+        },
+      };
+    }
+
+    case "ollama": {
+      const baseUrl = process.env.OLLAMA_URL ?? "http://localhost:11434";
+      const targetModel = model ?? "llama3.2";
+      return {
+        id: `ollama:${targetModel}`,
+        async generateJson(req) {
+          const res = await fetch(`${baseUrl}/api/chat`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              model: targetModel,
+              stream: false,
+              format: "json",
+              messages: [
+                { role: "system", content: req.system },
+                {
+                  role: "user",
+                  content: `${req.prompt}\n\nRespond ONLY with JSON matching this schema:\n${JSON.stringify(req.jsonSchema)}`,
+                },
+              ],
+            }),
+          });
+          if (!res.ok) throw new Error(`Ollama API error ${res.status}: ${await res.text()}`);
+          const data = (await res.json()) as { message?: { content?: string } };
+          return extractJsonBlock(data.message?.content ?? "");
+        },
+      };
+    }
+
+    case "claude-cli": {
+      // Runs user's own signed-in `claude -p` in an empty temp dir with tools disabled (plan §10a).
+      return {
+        id: "claude-cli",
+        async generateJson(req) {
+          const sandboxDir = await mkdtemp(join(tmpdir(), "kenning-packgen-"));
+          try {
+            const args = [
+              "-p",
+              `${req.system}\n\n${req.prompt}`,
+              "--output-format",
+              "json",
+              "--json-schema",
+              JSON.stringify(req.jsonSchema),
+              "--tools",
+              "",
+            ];
+            if (model) args.push("--model", model);
+            const { stdout } = await execFileAsync("claude", args, {
+              cwd: sandboxDir,
+              maxBuffer: 4 * 1024 * 1024,
+            });
+            const envelope = JSON.parse(stdout) as { structured_output?: unknown; result?: string };
+            if (envelope.structured_output !== undefined) return envelope.structured_output;
+            if (envelope.result) return extractJsonBlock(envelope.result);
+            throw new Error("claude CLI returned neither structured_output nor result");
+          } finally {
+            await rm(sandboxDir, { recursive: true, force: true });
+          }
+        },
+      };
+    }
+
+    default:
+      throw new Error(`Unknown provider "${name}". Supported: anthropic, openai, ollama, claude-cli`);
+  }
+}
+
+/** Remove answer keys and explanations before an independent cold solve (plan §9). */
+export function stripAnswerKey(item: Item): Record<string, unknown> {
+  switch (item.type) {
+    case "mcq.single":
+      return {
+        type: item.type,
+        stem: item.stem,
+        choices: item.choices.map((c) => ({ id: c.id, text: c.text })),
+      };
+    case "mcq.multi":
+      return {
+        type: item.type,
+        chooseCount: item.answers.length,
+        stem: item.stem,
+        choices: item.choices.map((c) => ({ id: c.id, text: c.text })),
+      };
+    case "tf":
+      return { type: item.type, statement: item.statement };
+    case "matching":
+      return { type: item.type, prompt: item.prompt, left: item.left, right: item.right };
+    case "ordering":
+      return { type: item.type, prompt: item.prompt, steps: item.steps };
+    case "pbq.firewall":
+      return {
+        type: item.type,
+        scenario: item.scenario,
+        topology: item.topology,
+        editor: item.editor,
+      };
+    case "pbq.config":
+      return {
+        type: item.type,
+        scenario: item.scenario,
+        panelTitle: item.panelTitle,
+        fields: item.fields.map((f) => ({ id: f.id, label: f.label, options: f.options })),
+      };
+  }
+}
+
+const SolveSchemas: Record<ItemType, z.ZodType> = {
+  "mcq.single": z.object({ choice: z.string() }),
+  "mcq.multi": z.object({ choices: z.array(z.string()) }),
+  tf: z.object({ answer: z.boolean() }),
+  matching: z.object({ pairs: z.record(z.string(), z.string()) }),
+  ordering: z.object({ order: z.array(z.string()) }),
+  "pbq.firewall": z.object({
+    rules: z.array(
+      z.object({
+        action: z.enum(["allow", "deny"]),
+        src: z.string(),
+        dst: z.string(),
+        port: z.string(),
+        proto: z.enum(["tcp", "udp", "icmp", "any"]),
+      }),
+    ),
+  }),
+  "pbq.config": z.object({ selections: z.record(z.string(), z.string()) }),
+};
+
+export interface IndependentSolveResult {
+  agreed: boolean;
+  score: number;
+  reason?: string;
+}
+
+/**
+ * Ask a model to solve an item cold without seeing the answer key (plan §9).
+ * If it disagrees with the key, flag or reject the item.
+ */
+export async function independentSolveCheck(
+  item: Item,
+  provider: TextModelProvider,
+): Promise<IndependentSolveResult> {
+  const solveSchema = SolveSchemas[item.type];
+  const raw = await provider.generateJson({
+    system: "You are an exam subject-matter expert solving a certification question cold. Return only JSON.",
+    prompt: `Solve this question accurately:\n${JSON.stringify(stripAnswerKey(item), null, 2)}`,
+    jsonSchema: z.toJSONSchema(solveSchema) as Record<string, unknown>,
+  });
+  const parsed = solveSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { agreed: false, score: 0, reason: `solver output failed schema: ${parsed.error.message}` };
+  }
+  const g = grade(item as never, parsed.data as never);
+  return {
+    agreed: g.correct,
+    score: g.score,
+    reason: g.correct ? undefined : `independent solver scored ${Math.round(g.score * 100)}% instead of 100%`,
+  };
+}
+
+export interface GenerateItemOptions {
+  objectiveId: string;
+  type: ItemType;
+  count?: number;
+  verify?: boolean;
+  maxRetries?: number;
+  now?: string;
+}
+
+export interface GeneratedOutcome {
+  items: Item[];
+  rejected: Array<{ attempt: number; reason: string }>;
+}
+
+export async function generateItems(
+  pack: Pack,
+  provider: TextModelProvider,
+  options: GenerateItemOptions,
+): Promise<GeneratedOutcome> {
+  const exam = pack.exams[0]!;
+  const objId = normalizeObjectiveId(exam, options.objectiveId);
+  if (!objId) {
+    throw new Error(`Unknown objective "${options.objectiveId}" in exam ${exam.code}`);
+  }
+  const objective = exam.objectives.find((o) => o.id === objId)!;
+  const domain = exam.blueprint.domains.find((d) => d.id === objective.domainId)!;
+  const count = options.count ?? 1;
+  const maxRetries = options.maxRetries ?? 2;
+  const itemSchema = SCHEMA_BY_TYPE[options.type];
+  const jsonSchema = z.toJSONSchema(itemSchema) as Record<string, unknown>;
+  const existingIds = new Set(pack.items.map((i) => i.id));
+  const now = options.now ?? new Date().toISOString();
+
+  const items: Item[] = [];
+  const rejected: Array<{ attempt: number; reason: string }> = [];
+
+  for (let n = 0; n < count; n++) {
+    let feedback = "";
+    let accepted: Item | null = null;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const system = [
+        "You are authoring original practice items for the Kenning study engine.",
+        "HARD RULE: Never reproduce real exam questions or brain dumps. Write original, realistic scenarios.",
+        "Every MCQ choice MUST include a clear `why` explaining why it is right or wrong.",
+        `Always set provenance.origin to "kenning_curated" and provenance.method to "ai_generated".`,
+      ].join("\n");
+
+      const prompt = [
+        `Exam: ${exam.title} (${exam.code})`,
+        `Domain ${domain.id}: ${domain.title}`,
+        `Objective ${objective.id}: ${objective.title}`,
+        `Target item type: ${options.type}`,
+        `Existing IDs to avoid: ${[...existingIds].slice(-12).join(", ") || "(none)"}`,
+        feedback ? `Previous attempt failed validation — fix these issues:\n${feedback}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      let raw: unknown;
+      try {
+        raw = await provider.generateJson({ system, prompt, jsonSchema });
+      } catch (err) {
+        feedback = err instanceof Error ? err.message : String(err);
+        rejected.push({ attempt: attempt + 1, reason: feedback });
+        continue;
+      }
+
+      // Stamp authoritative provenance fields so the model can never forge them (plan §13).
+      const stamped =
+        typeof raw === "object" && raw !== null
+          ? {
+              ...(raw as Record<string, unknown>),
+              objectives: [objId],
+              provenance: {
+                origin: "kenning_curated",
+                method: "ai_generated",
+                provider: provider.id,
+                packVersion: `${pack.id}@${pack.version}`,
+                createdAt: now,
+              },
+            }
+          : raw;
+
+      const parsed = Item.safeParse(stamped);
+      if (!parsed.success) {
+        feedback = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+        rejected.push({ attempt: attempt + 1, reason: `schema: ${feedback}` });
+        continue;
+      }
+
+      const candidate = parsed.data;
+      if (candidate.type !== options.type) {
+        feedback = `expected type ${options.type}, got ${candidate.type}`;
+        rejected.push({ attempt: attempt + 1, reason: feedback });
+        continue;
+      }
+      if (existingIds.has(candidate.id)) {
+        feedback = `duplicate id ${candidate.id}; choose a unique slug`;
+        rejected.push({ attempt: attempt + 1, reason: feedback });
+        continue;
+      }
+
+      const semantic = checkItem(candidate);
+      if (semantic.length > 0) {
+        feedback = semantic.map((s) => s.message).join("; ");
+        rejected.push({ attempt: attempt + 1, reason: `semantic: ${feedback}` });
+        continue;
+      }
+
+      if (options.verify) {
+        const solve = await independentSolveCheck(candidate, provider);
+        if (!solve.agreed) {
+          feedback = solve.reason ?? "independent solver disagreed with answer key";
+          rejected.push({ attempt: attempt + 1, reason: `verify: ${feedback}` });
+          continue;
+        }
+      }
+
+      accepted = candidate;
+      break;
+    }
+
+    if (accepted) {
+      existingIds.add(accepted.id);
+      items.push(accepted);
+    }
+  }
+
+  return { items, rejected };
+}

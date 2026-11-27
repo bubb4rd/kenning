@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "pnpm --filter @kenning/desktop dev",
     "tauri": "pnpm --filter @kenning/desktop tauri",
+    "packgen": "pnpm --filter @kenning/packgen packgen",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   }
