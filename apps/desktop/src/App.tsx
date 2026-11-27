@@ -1,89 +1,359 @@
-import { useMemo, useState } from "react";
-import { checkPack, IS_PBQ, Pack, provenanceLabel, TYPE_LABEL, type Grade, type Origin } from "@kenning/core";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  checkPack,
+  IS_PBQ,
+  isReviewDue,
+  normalizeObjectiveId,
+  Pack,
+  primaryDomainForItem,
+  provenanceLabel,
+  selectNextAdaptiveItem,
+  TYPE_LABEL,
+  type AnyResponse,
+  type ExamSession,
+  type Grade,
+  type ItemType,
+  type ObjectiveMastery,
+  type Origin,
+  type ReviewCard,
+} from "@kenning/core";
+import type { ItemReportInput, Repository } from "@kenning/storage";
 import { ItemView } from "@kenning/ui";
-import raw from "../../../packs/secplus-701/pack.json";
+import rawAplus from "../../../packs/aplus/pack.json";
+import rawSecPlus from "../../../packs/secplus-701/pack.json";
+import { ExamMode } from "./ExamMode.tsx";
+import { LibraryView } from "./LibraryView.tsx";
+import { MasteryView } from "./MasteryView.tsx";
+import { ReviewView } from "./ReviewView.tsx";
+import { openRepository, type StorageHandle } from "./storage.ts";
 
-const parsed = Pack.safeParse(raw);
+const BUNDLED_PACKS: Pack[] = [rawSecPlus, rawAplus]
+  .map((r) => Pack.safeParse(r))
+  .filter((r): r is { success: true; data: Pack } => r.success)
+  .map((r) => r.data);
 
+type AppTab = "practice" | "review" | "exam" | "mastery" | "library";
 type SourceFilter = "all" | Origin;
 
 export function App() {
-  if (!parsed.success) {
+  if (BUNDLED_PACKS.length === 0) {
     return (
       <main className="app-error">
-        <h1>Pack failed validation</h1>
-        <pre>{JSON.stringify(parsed.error.issues, null, 2)}</pre>
+        <h1>No valid packs bundled</h1>
       </main>
     );
   }
-  return <Practice pack={parsed.data} />;
+  return <Shell initialPacks={BUNDLED_PACKS} />;
 }
 
-function Practice({ pack }: { pack: Pack }) {
-  const exam = pack.exams[0]!;
-  const issues = useMemo(() => checkPack(pack), [pack]);
-  const [source, setSource] = useState<SourceFilter>("all");
-  const [results, setResults] = useState<Record<string, Grade>>({});
+function Shell({ initialPacks }: { initialPacks: Pack[] }) {
+  const [storage, setStorage] = useState<StorageHandle | null>(null);
+  const [packs, setPacks] = useState<Pack[]>(initialPacks);
+  const [activePackId, setActivePackId] = useState<string>(initialPacks[0]!.id);
+  const pack = packs.find((p) => p.id === activePackId) ?? packs[0]!;
 
-  // PBQs first, as on the real exam.
+  const [activeExamCode, setActiveExamCode] = useState<string>(pack.exams[0]!.code);
+  const exam = pack.exams.find((e) => e.code === activeExamCode) ?? pack.exams[0]!;
+
+  const issues = useMemo(() => checkPack(pack), [pack]);
+
+  const [tab, setTab] = useState<AppTab>("practice");
+  const [source, setSource] = useState<SourceFilter>("all");
+  const [objectiveFilter, setObjectiveFilter] = useState<string>("all");
+  const [results, setResults] = useState<Record<string, Grade>>({});
+  const [masteriesByExam, setMasteriesByExam] = useState<Record<string, ObjectiveMastery[]>>({});
+  const [sessions, setSessions] = useState<ExamSession[]>([]);
+  const [reviewSchedule, setReviewSchedule] = useState<ReviewCard[]>([]);
+
+  // Adaptive practice tracking
+  const [recentPractice, setRecentPractice] = useState<Array<{ id: string; type: ItemType }>>([]);
+  const [adaptiveReason, setAdaptiveReason] = useState<string | null>(null);
+
+  // Report issue UI state
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState<ItemReportInput["reason"]>("ambiguous");
+  const [reportNote, setReportNote] = useState("");
+  const [reportStatus, setReportStatus] = useState<string | null>(null);
+
+  const itemOpenedAt = useRef<number>(Date.now());
+
+  // Reset exam/filter when pack changes.
+  useEffect(() => {
+    setActiveExamCode(pack.exams[0]!.code);
+    setSource("all");
+    setObjectiveFilter("all");
+    setAdaptiveReason(null);
+  }, [pack.id]);
+
+  // Reset objective filter when exam changes.
+  useEffect(() => {
+    setObjectiveFilter("all");
+    setAdaptiveReason(null);
+  }, [exam.code]);
+
+  const refreshPackData = useCallback(async (repo: Repository, targetPack: Pack, targetExamCode: string) => {
+    const [latestGrades, latestSessions, schedule, ...examMasteries] = await Promise.all([
+      repo.getLatestGradesByItem(targetPack.id),
+      repo.listExamSessions(targetPack.id, targetExamCode),
+      repo.listReviewSchedule(targetPack.id),
+      ...targetPack.exams.map((ex) => repo.getMastery(targetPack.id, ex.code).then((m) => [ex.code, m] as const)),
+    ]);
+    setResults(latestGrades);
+    setSessions(latestSessions);
+    setReviewSchedule(schedule);
+    setMasteriesByExam(Object.fromEntries(examMasteries));
+  }, []);
+
+  // Initialize repository and seed bundled packs + load any user-installed packs.
+  useEffect(() => {
+    let cancelled = false;
+    void openRepository().then(async (handle) => {
+      for (const bundled of initialPacks) {
+        await handle.repo.upsertPack(bundled);
+      }
+      const summaries = await handle.repo.listPacks();
+      const loaded: Pack[] = [];
+      for (const s of summaries) {
+        const p = await handle.repo.getPack(s.id);
+        if (p) loaded.push(p);
+      }
+      if (cancelled) return;
+      // Keep bundled packs first in predictable order, then user-uploaded packs.
+      const bundledIds = new Set(initialPacks.map((p) => p.id));
+      const ordered = [
+        ...initialPacks.map((b) => loaded.find((l) => l.id === b.id) ?? b),
+        ...loaded.filter((l) => !bundledIds.has(l.id)),
+      ];
+      setPacks(ordered);
+      setStorage(handle);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialPacks]);
+
+  // Reload pack/exam data whenever storage, pack, or exam changes.
+  useEffect(() => {
+    if (!storage) return;
+    void refreshPackData(storage.repo, pack, exam.code);
+  }, [storage, pack, exam.code, refreshPackData]);
+
+  // Items belonging to the active exam, PBQs first.
+  const examItems = useMemo(
+    () => pack.items.filter((i) => primaryDomainForItem(exam, i) !== null),
+    [pack, exam],
+  );
+
   const items = useMemo(
     () =>
-      pack.items
+      examItems
         .filter((i) => source === "all" || i.provenance.origin === source)
+        .filter(
+          (i) =>
+            objectiveFilter === "all" ||
+            i.objectives.some((ref) => normalizeObjectiveId(exam, ref) === objectiveFilter),
+        )
         .sort((a, b) => Number(IS_PBQ[b.type]) - Number(IS_PBQ[a.type])),
-    [pack, source],
+    [examItems, exam, source, objectiveFilter],
   );
+
   const [selectedId, setSelectedId] = useState(items[0]?.id);
   const selected = items.find((i) => i.id === selectedId) ?? items[0];
-  const origins = [...new Set(pack.items.map((i) => i.provenance.origin))];
+  const origins = [...new Set(examItems.map((i) => i.provenance.origin))];
+
+  const dueCount = useMemo(() => {
+    const examItemIds = new Set(examItems.map((i) => i.id));
+    return reviewSchedule.filter((c) => examItemIds.has(c.itemId) && isReviewDue(c)).length;
+  }, [reviewSchedule, examItems]);
+
+  useEffect(() => {
+    itemOpenedAt.current = Date.now();
+    setReportOpen(false);
+    setReportNote("");
+    setReportStatus(null);
+  }, [selected?.id]);
+
+  const handlePracticeGraded = async (g: Grade, response: AnyResponse) => {
+    if (!selected) return;
+    setResults((r) => ({ ...r, [selected.id]: g }));
+    setRecentPractice((prev) => [...prev.slice(-8), { id: selected.id, type: selected.type }]);
+    if (!storage) return;
+    const elapsedMs = Math.max(0, Date.now() - itemOpenedAt.current);
+    await storage.repo.recordResponse({
+      pack,
+      examCode: exam.code,
+      item: selected,
+      mode: "practice",
+      response,
+      grade: g,
+      elapsedMs,
+    });
+    await refreshPackData(storage.repo, pack, exam.code);
+  };
+
+  const pickAdaptiveNext = () => {
+    const masteries = masteriesByExam[exam.code] ?? [];
+    const pick = selectNextAdaptiveItem(exam, items, masteries, recentPractice);
+    if (!pick) return;
+    setSelectedId(pick.item.id);
+    setAdaptiveReason(pick.reason);
+  };
+
+  const handleReportSubmit = async () => {
+    if (!storage || !selected || !reportNote.trim()) return;
+    await storage.repo.reportItem({
+      packId: pack.id,
+      itemId: selected.id,
+      reason: reportReason,
+      note: reportNote.trim(),
+    });
+    setReportNote("");
+    setReportOpen(false);
+    setReportStatus("Issue logged locally.");
+  };
+
+  const handlePackInstalled = async (installed: Pack) => {
+    setPacks((prev) => {
+      const without = prev.filter((p) => p.id !== installed.id);
+      return [...without, installed];
+    });
+    setActivePackId(installed.id);
+    setActiveExamCode(installed.exams[0]!.code);
+    setTab("practice");
+  };
 
   return (
     <div className="app">
-      <nav className="sidebar" aria-label="Items">
-        <h1>Kenning</h1>
-        <p className="pack-title">
-          {pack.title} <span>v{pack.version}</span>
-        </p>
-        <p className="exam-meta">
-          {exam.blueprint.maxQuestions} questions · {exam.blueprint.minutes} min · pass {exam.blueprint.passingScore}/
-          {exam.blueprint.scale.max}
-        </p>
+      <nav className="sidebar" aria-label="Navigation">
+        <div className="sidebar-brand">
+          <h1>Kenning</h1>
+          {storage && (
+            <span className="storage-pill" title={`Persisted with ${storage.backend}`}>
+              {storage.backend === "sqlite" ? "SQLite" : "Local"}
+            </span>
+          )}
+        </div>
 
         <label className="filter">
-          Source
-          <select value={source} onChange={(e) => setSource(e.target.value as SourceFilter)}>
-            <option value="all">All sources</option>
-            {origins.map((o) => (
-              <option key={o} value={o}>
-                {provenanceLabel({ origin: o, method: "human" }).badge}
+          Course pack
+          <select
+            aria-label="Course pack"
+            value={pack.id}
+            onChange={(e) => setActivePackId(e.target.value)}
+          >
+            {packs.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
               </option>
             ))}
           </select>
         </label>
 
-        <ul>
-          {items.map((i) => {
-            const g = results[i.id];
-            return (
-              <li key={i.id}>
-                <button
-                  type="button"
-                  aria-current={i.id === selected?.id ? "true" : undefined}
-                  onClick={() => setSelectedId(i.id)}
-                >
-                  <span className="item-type">{TYPE_LABEL[i.type]}</span>
-                  <span className="item-obj">{i.objectives.join(", ")}</span>
-                  {g && (
-                    <span className={g.correct ? "mark pass" : "mark fail"} aria-label={g.correct ? "correct" : "incorrect"}>
-                      {g.correct ? "✓" : `${Math.round(g.score * 100)}%`}
-                    </span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="license">Pack content: {pack.license}. Not affiliated with CompTIA.</p>
+        {pack.exams.length > 1 && (
+          <label className="filter">
+            Exam
+            <select
+              aria-label="Exam"
+              value={exam.code}
+              onChange={(e) => setActiveExamCode(e.target.value)}
+            >
+              {pack.exams.map((ex) => (
+                <option key={ex.code} value={ex.code}>
+                  {ex.code} · {ex.title.replace(/^CompTIA\s+/i, "")}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        <p className="exam-meta">
+          {exam.blueprint.maxQuestions} Qs · {exam.blueprint.minutes} min · pass {exam.blueprint.passingScore}/
+          {exam.blueprint.scale.max}
+        </p>
+
+        <div className="mode-tabs" role="tablist" aria-label="Study mode">
+          {(
+            [
+              ["practice", "Practice"],
+              ["review", dueCount > 0 ? `Review (${dueCount})` : "Review"],
+              ["exam", "Exam"],
+              ["mastery", "Mastery"],
+              ["library", "Packs"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              className={tab === key ? "mode-tab active" : "mode-tab"}
+              onClick={() => setTab(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "practice" && (
+          <>
+            <label className="filter">
+              Source
+              <select value={source} onChange={(e) => setSource(e.target.value as SourceFilter)}>
+                <option value="all">All sources</option>
+                {origins.map((o) => (
+                  <option key={o} value={o}>
+                    {provenanceLabel({ origin: o, method: "human" }).badge}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="filter">
+              Objective
+              <select value={objectiveFilter} onChange={(e) => setObjectiveFilter(e.target.value)}>
+                <option value="all">All objectives ({examItems.length})</option>
+                {exam.objectives.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.id} · {o.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <ul className="item-list">
+              {items.map((i) => {
+                const g = results[i.id];
+                return (
+                  <li key={i.id}>
+                    <button
+                      type="button"
+                      aria-current={i.id === selected?.id ? "true" : undefined}
+                      onClick={() => {
+                        setSelectedId(i.id);
+                        setAdaptiveReason(null);
+                      }}
+                    >
+                      <span className="item-type">{TYPE_LABEL[i.type]}</span>
+                      <span className="item-obj">{i.objectives.join(", ")}</span>
+                      {g && (
+                        <span
+                          className={g.correct ? "mark pass" : "mark fail"}
+                          aria-label={g.correct ? "correct" : "incorrect"}
+                        >
+                          {g.correct ? "✓" : `${Math.round(g.score * 100)}%`}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+
+        {tab !== "practice" && <div className="sidebar-spacer" />}
+
+        <p className="license">Pack: {pack.license}. Not affiliated with CompTIA.</p>
       </nav>
 
       <main className="content">
@@ -99,14 +369,107 @@ function Practice({ pack }: { pack: Pack }) {
             </ul>
           </div>
         )}
-        {selected ? (
-          <ItemView
-            key={selected.id}
-            item={selected}
-            onGraded={(g) => setResults((r) => ({ ...r, [selected.id]: g }))}
+
+        {tab === "practice" &&
+          (selected ? (
+            <>
+              <div className="adaptive-bar">
+                <button type="button" onClick={pickAdaptiveNext}>
+                  ✦ Adaptive next
+                </button>
+                {adaptiveReason ? (
+                  <span className="k-muted-text">Recommended: {adaptiveReason}</span>
+                ) : (
+                  <span className="k-muted-text">Picks by weakness × exam weight × format variety</span>
+                )}
+              </div>
+
+              <ItemView key={selected.id} item={selected} onGraded={(g, r) => void handlePracticeGraded(g, r)} />
+              <div className="report-bar">
+                {!reportOpen ? (
+                  <button type="button" className="report-trigger" onClick={() => setReportOpen(true)}>
+                    Report an issue with this item
+                  </button>
+                ) : (
+                  <div className="report-form">
+                    <select
+                      aria-label="Issue reason"
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value as ItemReportInput["reason"])}
+                    >
+                      <option value="wrong_answer">Wrong answer key</option>
+                      <option value="ambiguous">Ambiguous wording</option>
+                      <option value="outdated">Outdated content</option>
+                      <option value="typo">Typo</option>
+                      <option value="other">Other</option>
+                    </select>
+                    <input
+                      aria-label="Issue details"
+                      placeholder="Briefly describe the issue…"
+                      value={reportNote}
+                      onChange={(e) => setReportNote(e.target.value)}
+                    />
+                    <button type="button" disabled={!reportNote.trim()} onClick={() => void handleReportSubmit()}>
+                      Save report
+                    </button>
+                    <button type="button" onClick={() => setReportOpen(false)}>
+                      Cancel
+                    </button>
+                  </div>
+                )}
+                {reportStatus && <span className="k-muted-text">{reportStatus}</span>}
+              </div>
+            </>
+          ) : (
+            <p>No items match these filters.</p>
+          ))}
+
+        {tab === "review" && storage && (
+          <ReviewView
+            pack={pack}
+            examCode={exam.code}
+            repo={storage.repo}
+            schedule={reviewSchedule}
+            onReviewed={() => refreshPackData(storage.repo, pack, exam.code)}
           />
-        ) : (
-          <p>No items match this source.</p>
+        )}
+
+        {tab === "exam" && storage && (
+          <ExamMode
+            key={`${pack.id}-${exam.code}`}
+            pack={pack}
+            examCode={exam.code}
+            repo={storage.repo}
+            sessions={sessions}
+            onSessionsChanged={() => refreshPackData(storage.repo, pack, exam.code)}
+          />
+        )}
+
+        {tab === "mastery" && (
+          <MasteryView
+            pack={pack}
+            examCode={exam.code}
+            masteriesByExam={masteriesByExam}
+            onSelectExam={(code) => setActiveExamCode(code)}
+            onPracticeObjective={(objId) => {
+              setObjectiveFilter(objId);
+              setSource("all");
+              setTab("practice");
+            }}
+          />
+        )}
+
+        {tab === "library" && storage && (
+          <LibraryView
+            packs={packs}
+            activePackId={pack.id}
+            repo={storage.repo}
+            onSelectPack={(id) => {
+              setActivePackId(id);
+              setTab("practice");
+            }}
+            onPackInstalled={handlePackInstalled}
+          />
         )}
       </main>
     </div>

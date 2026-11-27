@@ -306,3 +306,247 @@ li small {
   border-color: var(--k-fail);
   background: var(--k-fail-bg);
 }
+.k-opt-selected {
+  border-color: var(--k-accent);
+  background: color-mix(in srgb, var(--k-accent) 10%, transparent);
+}
+.k-hint,
+.k-muted-text {
+  color: var(--k-muted);
+  font-size: 0.85rem;
+}
+.k-inline-btn {
+  margin-top: 0;
+}
+
+/* Exam Report */
+.k-report {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 980px;
+}
+.k-report-hero {
+  background: var(--k-surface);
+  border: 1px solid var(--k-border);
+  border-radius: 12px;
+  padding: 1.5rem;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr auto;
+  gap: 1.5rem;
+  align-items: center;
+}
+.k-status-pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.15rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.k-status-pill.k-pass {
+  background: var(--k-pass-bg);
+  color: var(--k-pass);
+}
+.k-status-pill.k-fail {
+  background: var(--k-fail-bg);
+  color: var(--k-fail);
+}
+.k-scaled-score {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin: 0.35rem 0;
+}
+.k-scaled-score strong {
+  font-size: 2.5rem;
+  line-height: 1.1;
+}
+.k-scaled-score span {
+  font-size: 1.1rem;
+  color: var(--k-muted);
+}
+.k-report-note {
+  margin: 0;
+  color: var(--k-muted);
+  font-size: 0.85rem;
+}
+.k-report-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+  margin: 0;
+}
+.k-report-metrics dt {
+  font-size: 0.78rem;
+  color: var(--k-muted);
+}
+.k-report-metrics dd {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.k-report-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.k-report-section {
+  background: var(--k-surface);
+  border: 1px solid var(--k-border);
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+}
+.k-report-section h2 {
+  font-size: 1rem;
+  margin: 0 0 0.75rem;
+}
+.k-report-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 1rem;
+}
+.k-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.k-table th,
+.k-table td {
+  text-align: left;
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid var(--k-border);
+}
+.k-table th {
+  font-size: 0.8rem;
+  color: var(--k-muted);
+  font-weight: 600;
+}
+.k-bar-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.k-bar {
+  flex: 1;
+  min-width: 80px;
+  height: 8px;
+  background: var(--k-bg);
+  border: 1px solid var(--k-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.k-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+.k-bar-pass {
+  background: var(--k-pass);
+}
+.k-bar-fail {
+  background: var(--k-fail);
+}
+.k-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.k-section-head h2 {
+  margin: 0;
+}
+.k-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.k-pill {
+  border-radius: 999px;
+  font-size: 0.82rem;
+  padding: 0.25rem 0.7rem;
+}
+.k-pill-active {
+  background: var(--k-accent);
+  color: var(--k-accent-text);
+  border-color: var(--k-accent);
+}
+.k-review-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+.k-q-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.82rem;
+}
+.k-chip-pass {
+  border-color: var(--k-pass);
+  background: var(--k-pass-bg);
+}
+.k-chip-fail {
+  border-color: var(--k-fail);
+  background: var(--k-fail-bg);
+}
+.k-chip-active {
+  outline: 2px solid var(--k-accent);
+  outline-offset: 1px;
+}
+.k-review-meta {
+  font-size: 0.85rem;
+  color: var(--k-muted);
+  margin: 0 0 0.75rem;
+}
+
+/* Config panel PBQ */
+.k-config-panel {
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  overflow: hidden;
+  margin-top: 0.5rem;
+}
+.k-config-title {
+  background: var(--k-bg);
+  border-bottom: 1px solid var(--k-border);
+  padding: 0.5rem 0.85rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.k-config-fields {
+  display: flex;
+  flex-direction: column;
+}
+.k-config-row {
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid var(--k-border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.k-config-row:last-child {
+  border-bottom: 0;
+}
+.k-config-row.k-pass {
+  background: var(--k-pass-bg);
+}
+.k-config-row.k-fail {
+  background: var(--k-fail-bg);
+}
+.k-config-row label {
+  display: grid;
+  grid-template-columns: minmax(160px, 240px) 1fr;
+  align-items: center;
+  gap: 0.75rem;
+}
+.k-config-row label > span {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.k-config-why {
+  color: var(--k-muted);
+  font-size: 0.82rem;
+}

@@ -12,8 +12,10 @@
   },
   "dependencies": {
     "@kenning/core": "workspace:^",
+    "@kenning/storage": "workspace:^",
     "@kenning/ui": "workspace:^",
     "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/plugin-sql": "^2.6.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -1,0 +1,166 @@
+import { useMemo, useRef, useState } from "react";
+import {
+  isReviewDue,
+  primaryDomainForItem,
+  TYPE_LABEL,
+  type AnyResponse,
+  type Grade,
+  type Pack,
+  type ReviewCard,
+} from "@kenning/core";
+import type { Repository } from "@kenning/storage";
+import { ItemView } from "@kenning/ui";
+
+function formatDue(iso: string): string {
+  const diffMs = Date.parse(iso) - Date.now();
+  if (diffMs <= 0) return "Due now";
+  const mins = Math.round(diffMs / 60_000);
+  if (mins < 60) return `In ${mins}m`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 48) return `In ${hrs}h`;
+  return `In ${Math.round(hrs / 24)}d`;
+}
+
+export function ReviewView({
+  pack,
+  examCode,
+  repo,
+  schedule,
+  onReviewed,
+}: {
+  pack: Pack;
+  examCode: string;
+  repo: Repository;
+  schedule: ReviewCard[];
+  onReviewed: () => Promise<void>;
+}) {
+  const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
+  const itemsById = useMemo(() => new Map(pack.items.map((i) => [i.id, i])), [pack]);
+
+  const examCards = useMemo(
+    () =>
+      schedule.filter((c) => {
+        const item = itemsById.get(c.itemId);
+        return item ? primaryDomainForItem(exam, item) !== null : false;
+      }),
+    [schedule, itemsById, exam],
+  );
+
+  const dueCards = useMemo(() => examCards.filter((c) => isReviewDue(c)), [examCards]);
+  const [activeItemId, setActiveItemId] = useState<string | null>(dueCards[0]?.itemId ?? null);
+  const [gradedCurrent, setGradedCurrent] = useState(false);
+  const openedAt = useRef(Date.now());
+
+  const currentCard =
+    dueCards.find((c) => c.itemId === activeItemId) ?? (gradedCurrent ? examCards.find((c) => c.itemId === activeItemId) : dueCards[0]) ?? null;
+  const currentItem = currentCard ? itemsById.get(currentCard.itemId) : null;
+
+  const handleGraded = async (g: Grade, response: AnyResponse) => {
+    if (!currentItem) return;
+    const elapsedMs = Math.max(0, Date.now() - openedAt.current);
+    await repo.recordResponse({
+      pack,
+      examCode: exam.code,
+      item: currentItem,
+      mode: "review",
+      response,
+      grade: g,
+      elapsedMs,
+    });
+    setGradedCurrent(true);
+    await onReviewed();
+  };
+
+  const goNext = () => {
+    const next = dueCards.find((c) => c.itemId !== currentCard?.itemId) ?? dueCards[0] ?? null;
+    setActiveItemId(next?.itemId ?? null);
+    setGradedCurrent(false);
+    openedAt.current = Date.now();
+  };
+
+  return (
+    <div className="review-page">
+      <header className="mastery-head">
+        <div>
+          <h2>Spaced Review (FSRS) · {exam.code}</h2>
+          <p className="k-muted-text">
+            Missed items come back quickly; mastered items stretch out over days. Every practice and exam attempt feeds this
+            queue automatically.
+          </p>
+        </div>
+        <div className="mastery-totals">
+          <span>
+            <strong>{dueCards.length}</strong> due now
+          </span>
+          <span>
+            <strong>{examCards.length}</strong> tracked cards
+          </span>
+        </div>
+      </header>
+
+      {currentItem && currentCard ? (
+        <section className="review-active">
+          <div className="review-card-meta">
+            <span>
+              Stability: <strong>{currentCard.stability}d</strong> · Reps: <strong>{currentCard.reps}</strong> · Lapses:{" "}
+              <strong>{currentCard.lapses}</strong>
+            </span>
+            {gradedCurrent && (
+              <button type="button" className="k-primary k-inline-btn" onClick={goNext}>
+                {dueCards.length > 0 ? "Next due card →" : "Finish queue"}
+              </button>
+            )}
+          </div>
+          <ItemView key={currentItem.id} item={currentItem} onGraded={(g, r) => void handleGraded(g, r)} />
+        </section>
+      ) : (
+        <section className="exam-card">
+          <h3>You're caught up!</h3>
+          <p className="k-muted-text">
+            {examCards.length === 0
+              ? "Practice or take an exam simulation first — missed and completed items will appear here on an FSRS schedule."
+              : "No cards are due right now. Upcoming scheduled reviews are listed below."}
+          </p>
+        </section>
+      )}
+
+      {examCards.length > 0 && (
+        <section className="exam-card">
+          <h3>Scheduled cards</h3>
+          <table className="k-table">
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                <th scope="col">Type</th>
+                <th scope="col">Stability</th>
+                <th scope="col">Reps / Lapses</th>
+                <th scope="col">Next due</th>
+              </tr>
+            </thead>
+            <tbody>
+              {examCards.slice(0, 20).map((c) => {
+                const it = itemsById.get(c.itemId);
+                const due = isReviewDue(c);
+                return (
+                  <tr key={c.itemId}>
+                    <td>
+                      <code>{c.itemId}</code>
+                    </td>
+                    <td>{it ? TYPE_LABEL[it.type] : "—"}</td>
+                    <td>{c.stability}d</td>
+                    <td>
+                      {c.reps} / {c.lapses}
+                    </td>
+                    <td>
+                      <span className={due ? "mark fail" : "k-muted-text"}>{formatDue(c.dueAt)}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </div>
+  );
+}
