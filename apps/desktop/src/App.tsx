@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   checkPack,
+  createItemVariant,
   IS_PBQ,
   isReviewDue,
   normalizeObjectiveId,
@@ -12,19 +13,25 @@ import {
   type AnyResponse,
   type ExamSession,
   type Grade,
+  type Item,
   type ItemType,
   type ObjectiveMastery,
   type Origin,
   type ReviewCard,
 } from "@kenning/core";
+import type { AIConfig } from "@kenning/ai";
 import type { ItemReportInput, Repository } from "@kenning/storage";
 import { ItemView } from "@kenning/ui";
 import rawAplus from "../../../packs/aplus/pack.json";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
+import { loadAIConfig, saveAIConfig } from "./aiRuntime.ts";
 import { ExamMode } from "./ExamMode.tsx";
+import { ExplainView } from "./ExplainView.tsx";
+import { ItemEditorView } from "./ItemEditorView.tsx";
 import { LibraryView } from "./LibraryView.tsx";
 import { MasteryView } from "./MasteryView.tsx";
 import { ReviewView } from "./ReviewView.tsx";
+import { SettingsView } from "./SettingsView.tsx";
 import { openRepository, type StorageHandle } from "./storage.ts";
 
 const BUNDLED_PACKS: Pack[] = [rawSecPlus, rawAplus]
@@ -32,7 +39,7 @@ const BUNDLED_PACKS: Pack[] = [rawSecPlus, rawAplus]
   .filter((r): r is { success: true; data: Pack } => r.success)
   .map((r) => r.data);
 
-type AppTab = "practice" | "review" | "exam" | "mastery" | "library";
+type AppTab = "practice" | "review" | "exam" | "explain" | "mastery" | "library" | "author" | "settings";
 type SourceFilter = "all" | Origin;
 
 export function App() {
@@ -64,10 +71,17 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const [masteriesByExam, setMasteriesByExam] = useState<Record<string, ObjectiveMastery[]>>({});
   const [sessions, setSessions] = useState<ExamSession[]>([]);
   const [reviewSchedule, setReviewSchedule] = useState<ReviewCard[]>([]);
+  const [aiConfig, setAiConfig] = useState<AIConfig>(() => loadAIConfig());
 
-  // Adaptive practice tracking
+  const updateAiConfig = (next: AIConfig) => {
+    setAiConfig(next);
+    saveAIConfig(next);
+  };
+
+  // Adaptive practice & variant tracking
   const [recentPractice, setRecentPractice] = useState<Array<{ id: string; type: ItemType }>>([]);
   const [adaptiveReason, setAdaptiveReason] = useState<string | null>(null);
+  const [variantSeed, setVariantSeed] = useState<number | null>(null);
 
   // Report issue UI state
   const [reportOpen, setReportOpen] = useState(false);
@@ -159,6 +173,10 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
   const [selectedId, setSelectedId] = useState(items[0]?.id);
   const selected = items.find((i) => i.id === selectedId) ?? items[0];
+  const renderedItem: Item | undefined = useMemo(
+    () => (selected && variantSeed !== null ? createItemVariant(selected, variantSeed) : selected),
+    [selected, variantSeed],
+  );
   const origins = [...new Set(examItems.map((i) => i.provenance.origin))];
 
   const dueCount = useMemo(() => {
@@ -168,6 +186,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
   useEffect(() => {
     itemOpenedAt.current = Date.now();
+    setVariantSeed(null);
     setReportOpen(false);
     setReportNote("");
     setReportStatus(null);
@@ -227,11 +246,18 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       <nav className="sidebar" aria-label="Navigation">
         <div className="sidebar-brand">
           <h1>Kenning</h1>
-          {storage && (
-            <span className="storage-pill" title={`Persisted with ${storage.backend}`}>
-              {storage.backend === "sqlite" ? "SQLite" : "Local"}
-            </span>
-          )}
+          <div className="brand-pills">
+            {aiConfig.noAiMode && (
+              <span className="storage-pill pill-noai" title="Global No-AI mode active">
+                No-AI
+              </span>
+            )}
+            {storage && (
+              <span className="storage-pill" title={`Persisted with ${storage.backend}`}>
+                {storage.backend === "sqlite" ? "SQLite" : "Local"}
+              </span>
+            )}
+          </div>
         </div>
 
         <label className="filter">
@@ -277,8 +303,11 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               ["practice", "Practice"],
               ["review", dueCount > 0 ? `Review (${dueCount})` : "Review"],
               ["exam", "Exam"],
+              ["explain", "Explain"],
               ["mastery", "Mastery"],
               ["library", "Packs"],
+              ["author", "Author"],
+              ["settings", "AI"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -371,12 +400,20 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         )}
 
         {tab === "practice" &&
-          (selected ? (
+          (selected && renderedItem ? (
             <>
               <div className="adaptive-bar">
                 <button type="button" onClick={pickAdaptiveNext}>
                   ✦ Adaptive next
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setVariantSeed((s) => (s === null ? Date.now() : s + 17))}
+                  title="Shuffle choices/steps or re-roll firewall IPs (No-AI variant)"
+                >
+                  ↻ New variant
+                </button>
+                {variantSeed !== null && <span className="storage-pill">Variant</span>}
                 {adaptiveReason ? (
                   <span className="k-muted-text">Recommended: {adaptiveReason}</span>
                 ) : (
@@ -384,7 +421,11 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 )}
               </div>
 
-              <ItemView key={selected.id} item={selected} onGraded={(g, r) => void handlePracticeGraded(g, r)} />
+              <ItemView
+                key={`${renderedItem.id}-${variantSeed ?? "base"}`}
+                item={renderedItem}
+                onGraded={(g, r) => void handlePracticeGraded(g, r)}
+              />
               <div className="report-bar">
                 {!reportOpen ? (
                   <button type="button" className="report-trigger" onClick={() => setReportOpen(true)}>
@@ -445,11 +486,22 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
           />
         )}
 
+        {tab === "explain" && (
+          <ExplainView
+            key={`${pack.id}-${exam.code}`}
+            pack={pack}
+            examCode={exam.code}
+            aiConfig={aiConfig}
+            onOpenSettings={() => setTab("settings")}
+          />
+        )}
+
         {tab === "mastery" && (
           <MasteryView
             pack={pack}
             examCode={exam.code}
             masteriesByExam={masteriesByExam}
+            sessions={sessions}
             onSelectExam={(code) => setActiveExamCode(code)}
             onPracticeObjective={(objId) => {
               setObjectiveFilter(objId);
@@ -463,14 +515,32 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
           <LibraryView
             packs={packs}
             activePackId={pack.id}
+            activeExamCode={exam.code}
+            aiConfig={aiConfig}
             repo={storage.repo}
             onSelectPack={(id) => {
               setActivePackId(id);
               setTab("practice");
             }}
             onPackInstalled={handlePackInstalled}
+            onOpenSettings={() => setTab("settings")}
           />
         )}
+
+        {tab === "author" && storage && (
+          <ItemEditorView
+            key={`${pack.id}-${exam.code}`}
+            pack={pack}
+            examCode={exam.code}
+            repo={storage.repo}
+            onPackUpdated={async (updated, createdId) => {
+              setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+              setSelectedId(createdId);
+            }}
+          />
+        )}
+
+        {tab === "settings" && <SettingsView config={aiConfig} onChange={updateAiConfig} />}
       </main>
     </div>
   );

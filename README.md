@@ -7,10 +7,11 @@ See [docs/product-plan.md](docs/product-plan.md) for the plan.
 ## Layout
 
 ```
-apps/desktop        Tauri 2 shell + React UI (Practice, FSRS Review, Exam Sim, Mastery, Pack Library)
-packages/core       item schemas, provenance, graders, firewall/config PBQs, mastery, FSRS, exam sim, No-AI rulegen
+apps/desktop        Tauri 2 shell + React UI (Practice, FSRS Review, Exam Sim, Mastery, Pack Library, Author, AI Settings)
+packages/core       item schemas, provenance, graders, firewall/config/log/topology PBQs, mastery, FSRS, exam sim, No-AI rulegen
 packages/storage    Repository interface, SQLite migrations & adapter, localStorage fallback
-packages/ui         item renderers (practice/exam/review), firewall & config PBQs, exam score report
+packages/ai         BYO AI provider layer (API keys, local Ollama/LM Studio, opt-in Claude/Codex CLI bridges, No-AI policy guard)
+packages/ui         item renderers (practice/exam/review), firewall/config/log/topology PBQs, exam score report
 tools/packgen       CLI: validate, stats, review, AI generation + cold-solve check, .kpack bundler
 packs/secplus-701   Security+ SY0-701 content pack (all 5 domains, 28 objectives)
 packs/aplus         CompTIA A+ two-exam content pack (220-1201 Core 1 + 220-1202 Core 2)

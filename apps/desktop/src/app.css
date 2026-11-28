@@ -579,3 +579,135 @@ body {
   padding: 0.6rem;
   resize: vertical;
 }
+.brand-pills {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+.pill-noai {
+  border-color: var(--k-pass);
+  color: var(--k-pass);
+  background: var(--k-pass-bg);
+}
+
+/* Connect AI & Manual Editor */
+.settings-page,
+.editor-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 980px;
+}
+.noai-banner-active {
+  border-color: var(--k-pass);
+}
+.provider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.provider-card {
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.provider-card p {
+  margin: 0;
+}
+.provider-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.provider-head > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+.provider-dot {
+  font-size: 0.78rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--k-border);
+}
+.dot-ok {
+  color: var(--k-pass);
+  background: var(--k-pass-bg);
+  border-color: var(--k-pass);
+}
+.dot-off {
+  color: var(--k-muted);
+}
+.provider-notice {
+  font-size: 0.82rem;
+  color: var(--k-muted);
+  border-left: 3px solid var(--k-border);
+  padding-left: 0.6rem;
+}
+.provider-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+.provider-controls input {
+  flex: 1 1 180px;
+}
+.local-pbq-toggle {
+  margin-top: 0.75rem;
+}
+.editor-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.editor-choice-row {
+  display: grid;
+  grid-template-columns: auto 1fr 1.2fr;
+  align-items: center;
+  gap: 0.5rem;
+}
+.editor-cfg-block {
+  border: 1px solid var(--k-border);
+  border-radius: 6px;
+  padding: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+/* Explain-it-Back & Readiness */
+.explain-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 980px;
+}
+.explain-concepts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.explain-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.explain-checklist {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.readiness-body p {
+  margin: 0.35rem 0 0;
+}

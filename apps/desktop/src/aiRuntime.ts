@@ -1,0 +1,98 @@
+import {
+  createProviderAdapter,
+  DEFAULT_AI_CONFIG,
+  type AIConfig,
+  type AIProvider,
+  type CliBridgeRunner,
+  type ProviderId,
+  type ProviderStatus,
+  type SecretResolver,
+} from "@kenning/ai";
+
+const CONFIG_KEY = "kenning.ai.config.v1";
+
+/** In-memory fallback for plain browser dev mode (API keys are never written to localStorage). */
+const sessionSecrets = new Map<ProviderId, string>();
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export function loadAIConfig(): AIConfig {
+  if (typeof window === "undefined") return { ...DEFAULT_AI_CONFIG };
+  try {
+    const raw = window.localStorage.getItem(CONFIG_KEY);
+    if (!raw) return { ...DEFAULT_AI_CONFIG };
+    const parsed = JSON.parse(raw) as Partial<AIConfig>;
+    return {
+      ...DEFAULT_AI_CONFIG,
+      ...parsed,
+      models: parsed.models ?? {},
+      baseUrls: parsed.baseUrls ?? {},
+      bridgeOptIn: parsed.bridgeOptIn ?? {},
+      killSwitches: parsed.killSwitches ?? {},
+    };
+  } catch {
+    return { ...DEFAULT_AI_CONFIG };
+  }
+}
+
+export function saveAIConfig(config: AIConfig): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function storeApiKey(providerId: ProviderId, secret: string): Promise<void> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("store_api_key", { providerId, secret });
+    return;
+  }
+  sessionSecrets.set(providerId, secret);
+}
+
+export async function getApiKey(providerId: ProviderId): Promise<string | null> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return (await invoke<string | null>("get_api_key", { providerId })) ?? null;
+  }
+  return sessionSecrets.get(providerId) ?? null;
+}
+
+export async function deleteApiKey(providerId: ProviderId): Promise<void> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("delete_api_key", { providerId });
+    return;
+  }
+  sessionSecrets.delete(providerId);
+}
+
+export const desktopSecrets: SecretResolver = {
+  getKey: getApiKey,
+};
+
+export function getCliBridgeRunner(): CliBridgeRunner | undefined {
+  if (!isTauriRuntime()) return undefined;
+  return {
+    async detect(provider): Promise<ProviderStatus> {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return invoke<ProviderStatus>("detect_cli_bridge", { provider });
+    },
+    async run(provider, prompt, jsonSchema): Promise<string> {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return invoke<string>("run_cli_bridge", { provider, prompt, jsonSchema });
+    },
+  };
+}
+
+export function buildProvider(providerId: ProviderId, config: AIConfig): AIProvider {
+  return createProviderAdapter(providerId, config, {
+    secrets: desktopSecrets,
+    cliBridge: getCliBridgeRunner(),
+  });
+}

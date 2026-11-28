@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 import {
+  computeReadiness,
   normalizeObjectiveId,
   summarizeDomainMastery,
+  type ExamSession,
   type ObjectiveMastery,
   type Pack,
 } from "@kenning/core";
@@ -10,18 +12,21 @@ export function MasteryView({
   pack,
   examCode,
   masteriesByExam,
+  sessions,
   onSelectExam,
   onPracticeObjective,
 }: {
   pack: Pack;
   examCode: string;
   masteriesByExam: Record<string, ObjectiveMastery[]>;
+  sessions: ExamSession[];
   onSelectExam: (examCode: string) => void;
   onPracticeObjective: (objectiveId: string) => void;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const masteries = masteriesByExam[exam.code] ?? [];
   const domainSummaries = useMemo(() => summarizeDomainMastery(exam, masteries), [exam, masteries]);
+  const readiness = useMemo(() => computeReadiness(exam, masteries, sessions), [exam, masteries, sessions]);
   const masteryByObj = useMemo(() => new Map(masteries.map((m) => [m.objectiveId, m])), [masteries]);
 
   const itemCountsByObj = useMemo(() => {
@@ -78,6 +83,33 @@ export function MasteryView({
           </span>
         </div>
       </header>
+
+      <section className="exam-card readiness-card">
+        <div className="k-section-head">
+          <h3>Exam Readiness Estimate · {exam.code}</h3>
+          <span className="k-muted-text">
+            {readiness.calibrated
+              ? `Confidence: ${Math.round(readiness.confidence * 100)}% · ${readiness.completedSims} sim(s)`
+              : "Not yet calibrated"}
+          </span>
+        </div>
+        {readiness.calibrated ? (
+          <div className="readiness-body">
+            <div className="k-scaled-score">
+              <strong>{readiness.estimatedScore}</strong>
+              <span>
+                / {readiness.scaleMax} (band {readiness.lowScore}–{readiness.highScore})
+              </span>
+            </div>
+            <p className="k-muted-text">
+              Passing threshold: {readiness.passingScore}.{" "}
+              <em>Estimate only — never a pass guarantee; band narrows as you cover more objectives and complete simulations.</em>
+            </p>
+          </div>
+        ) : (
+          <p className="k-muted-text">{readiness.reason}</p>
+        )}
+      </section>
 
       {pack.exams.length > 1 && (
         <section className="exam-card">

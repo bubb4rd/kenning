@@ -1,6 +1,12 @@
 import { useState, type ChangeEvent } from "react";
+import {
+  generateItemFromNotes,
+  type AIConfig,
+  type RuntimeGeneratableType,
+} from "@kenning/ai";
 import { buildPackFromCsv, buildPackFromNotes, checkPack, Pack } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
+import { buildProvider } from "./aiRuntime.ts";
 
 const SAMPLE_NOTES = `# Network Fundamentals
 | Term | Definition |
@@ -22,21 +28,66 @@ True: Implicit deny blocks any packet that does not match an explicit allow rule
 export function LibraryView({
   packs,
   activePackId,
+  activeExamCode,
+  aiConfig,
   repo,
   onSelectPack,
   onPackInstalled,
+  onOpenSettings,
 }: {
   packs: Pack[];
   activePackId: string;
+  activeExamCode: string;
+  aiConfig: AIConfig;
   repo: Repository;
   onSelectPack: (packId: string) => void;
   onPackInstalled: (pack: Pack) => Promise<void>;
+  onOpenSettings: () => void;
 }) {
+  const activePack = packs.find((p) => p.id === activePackId) ?? packs[0]!;
+  const activeExam = activePack.exams.find((e) => e.code === activeExamCode) ?? activePack.exams[0]!;
+
   const [sourceTitle, setSourceTitle] = useState("My Study Notes.md");
   const [notesText, setNotesText] = useState("");
   const [format, setFormat] = useState<"markdown" | "csv">("markdown");
+  const [aiType, setAiType] = useState<RuntimeGeneratableType>("mcq.single");
+  const [aiObjective, setAiObjective] = useState(activeExam.objectives[0]!.id);
+  const [aiVerify, setAiVerify] = useState(true);
+  const [aiBusy, setAiBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const canUseAi = !aiConfig.noAiMode && aiConfig.activeProviderId !== null;
+
+  const handleGenerateWithAi = async () => {
+    if (!canUseAi || !aiConfig.activeProviderId || !notesText.trim()) return;
+    setError(null);
+    setStatus(null);
+    setAiBusy(true);
+    try {
+      const provider = buildProvider(aiConfig.activeProviderId, aiConfig);
+      const { item, verified } = await generateItemFromNotes({
+        provider,
+        pack: activePack,
+        examCode: activeExam.code,
+        objectiveId: aiObjective,
+        type: aiType,
+        sourceTitle: sourceTitle.trim() || "Personal Notes",
+        notes: notesText,
+        verify: aiVerify,
+      });
+      const updated: Pack = { ...activePack, items: [...activePack.items, item] };
+      await repo.upsertPack(updated);
+      await onPackInstalled(updated);
+      setStatus(
+        `Generated "${item.id}" via ${provider.name}${verified ? " (passed independent-solve check)" : ""} — badged Personal Upload · AI-generated.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const handleGenerateNoAi = async () => {
     setError(null);
@@ -206,6 +257,70 @@ export function LibraryView({
               onClick={() => void handleGenerateNoAi()}
             >
               Generate No-AI pack
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="exam-card">
+        <div className="k-section-head">
+          <div>
+            <h3>AI Item Generator (from Notes above)</h3>
+            <p className="k-muted-text">
+              Generates a schema-validated item into <strong>{activePack.title}</strong> grounded in your pasted notes, with
+              optional cold independent-solve verification.
+            </p>
+          </div>
+          {!canUseAi && (
+            <button type="button" onClick={onOpenSettings}>
+              {aiConfig.noAiMode ? "No-AI Mode ON" : "Connect AI provider"}
+            </button>
+          )}
+        </div>
+        <div className="noai-form">
+          <div className="noai-row">
+            <label>
+              Target objective ({activeExam.code})
+              <select value={aiObjective} onChange={(e) => setAiObjective(e.target.value)} disabled={!canUseAi}>
+                {activeExam.objectives.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.id} · {o.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Item type
+              <select
+                value={aiType}
+                onChange={(e) => setAiType(e.target.value as RuntimeGeneratableType)}
+                disabled={!canUseAi}
+              >
+                <option value="mcq.single">Multiple choice</option>
+                <option value="mcq.multi">Multiple response</option>
+                <option value="tf">True / False</option>
+                <option value="matching">PBQ · Matching</option>
+                <option value="ordering">PBQ · Ordering</option>
+                <option value="pbq.config">PBQ · Configuration</option>
+              </select>
+            </label>
+          </div>
+          <label className="exam-checkbox">
+            <input type="checkbox" checked={aiVerify} onChange={(e) => setAiVerify(e.target.checked)} disabled={!canUseAi} />
+            <span>Run independent cold-solve check before saving</span>
+          </label>
+          <div>
+            <button
+              type="button"
+              className="k-primary k-inline-btn"
+              disabled={!canUseAi || !notesText.trim() || aiBusy}
+              onClick={() => void handleGenerateWithAi()}
+            >
+              {aiBusy
+                ? "Generating & validating…"
+                : canUseAi
+                  ? `Generate AI item (${aiConfig.activeProviderId})`
+                  : "Connect AI provider to enable"}
             </button>
           </div>
         </div>
