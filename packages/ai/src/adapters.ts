@@ -1,0 +1,282 @@
+import { z } from "zod";
+import {
+  assertProviderAllowed,
+  PROVIDER_CATALOG,
+  type AIConfig,
+  type AIProvider,
+  type GenerateRequest,
+  type ProviderId,
+  type ProviderStatus,
+} from "./policy.ts";
+
+export interface CliBridgeRunner {
+  detect(provider: "claude-cli" | "codex-cli"): Promise<ProviderStatus>;
+  run(provider: "claude-cli" | "codex-cli", prompt: string, jsonSchema: string): Promise<string>;
+}
+
+export interface SecretResolver {
+  getKey(providerId: ProviderId): Promise<string | null>;
+}
+
+function extractJsonObject(text: string): unknown {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1]!.trim() : text.trim();
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start === -1 || end === -1) {
+    throw new Error("Model output did not contain a JSON object");
+  }
+  return JSON.parse(candidate.slice(start, end + 1));
+}
+
+async function generateWithRetry<T>(
+  req: GenerateRequest<T>,
+  callModel: (prompt: string, jsonSchema: Record<string, unknown>) => Promise<unknown>,
+): Promise<T> {
+  const maxRetries = req.maxRetries ?? 2;
+  const jsonSchema = z.toJSONSchema(req.schema) as Record<string, unknown>;
+  let feedback = "";
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const prompt = feedback
+      ? `${req.prompt}\n\nYour previous JSON failed validation. Fix these errors and return valid JSON only:\n${feedback}`
+      : req.prompt;
+    const raw = await callModel(prompt, jsonSchema);
+    const parsed = req.schema.safeParse(raw);
+    if (parsed.success) return parsed.data;
+    feedback = parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
+  }
+
+  throw new Error(`AI output failed schema validation after ${maxRetries + 1} attempts: ${feedback}`);
+}
+
+export function createProviderAdapter(
+  providerId: ProviderId,
+  config: AIConfig,
+  deps: {
+    secrets: SecretResolver;
+    cliBridge?: CliBridgeRunner;
+    fetchImpl?: typeof fetch;
+  },
+): AIProvider {
+  const entry = PROVIDER_CATALOG.find((p) => p.id === providerId);
+  if (!entry) throw new Error(`Unknown provider: ${providerId}`);
+  const fetchFn = deps.fetchImpl ?? fetch;
+  const model = config.models[providerId] || entry.defaultModel;
+  const baseUrl = config.baseUrls[providerId] || entry.defaultBaseUrl;
+
+  if (entry.kind === "local") {
+    return {
+      id: providerId,
+      name: entry.name,
+      kind: "local",
+      capabilities: {
+        structuredOutput: providerId === "ollama",
+        vision: false,
+        maxContext: 32_000,
+        allowPbq: config.allowLocalPbq,
+      },
+      async detect() {
+        try {
+          if (providerId === "ollama") {
+            const url = `${(baseUrl ?? "http://localhost:11434").replace(/\/$/, "")}/api/tags`;
+            const res = await fetchFn(url);
+            if (!res.ok) return { available: false, detail: `HTTP ${res.status}` };
+            const data = (await res.json()) as { models?: Array<{ name: string }> };
+            const models = (data.models ?? []).map((m) => m.name);
+            return {
+              available: true,
+              detail: models.length > 0 ? `Running (${models.length} model${models.length === 1 ? "" : "s"})` : "Running (no models pulled)",
+              models,
+            };
+          } else {
+            const url = `${(baseUrl ?? "http://localhost:1234/v1").replace(/\/$/, "")}/models`;
+            const res = await fetchFn(url);
+            if (!res.ok) return { available: false, detail: `HTTP ${res.status}` };
+            const data = (await res.json()) as { data?: Array<{ id: string }> };
+            const models = (data.data ?? []).map((m) => m.id);
+            return { available: true, detail: `Running (${models.length} model${models.length === 1 ? "" : "s"})`, models };
+          }
+        } catch {
+          return { available: false, detail: "Not running on default localhost port" };
+        }
+      },
+      async generate(req) {
+        assertProviderAllowed(providerId, config);
+        return generateWithRetry(req, async (prompt, jsonSchema) => {
+          if (providerId === "ollama") {
+            const url = `${(baseUrl ?? "http://localhost:11434").replace(/\/$/, "")}/api/chat`;
+            const res = await fetchFn(url, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                model,
+                stream: false,
+                format: "json",
+                messages: [
+                  { role: "system", content: req.system },
+                  {
+                    role: "user",
+                    content: `${prompt}\n\nRespond ONLY with JSON matching this schema:\n${JSON.stringify(jsonSchema)}`,
+                  },
+                ],
+              }),
+            });
+            if (!res.ok) throw new Error(`Ollama error ${res.status}: ${await res.text()}`);
+            const data = (await res.json()) as { message?: { content?: string } };
+            return extractJsonObject(data.message?.content ?? "");
+          } else {
+            const url = `${(baseUrl ?? "http://localhost:1234/v1").replace(/\/$/, "")}/chat/completions`;
+            const res = await fetchFn(url, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                model,
+                messages: [
+                  { role: "system", content: req.system },
+                  {
+                    role: "user",
+                    content: `${prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(jsonSchema)}`,
+                  },
+                ],
+              }),
+            });
+            if (!res.ok) throw new Error(`LM Studio error ${res.status}: ${await res.text()}`);
+            const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+            return extractJsonObject(data.choices?.[0]?.message?.content ?? "");
+          }
+        });
+      },
+    };
+  }
+
+  if (entry.kind === "cli_bridge") {
+    const bridgeId = providerId as "claude-cli" | "codex-cli";
+    return {
+      id: providerId,
+      name: entry.name,
+      kind: "cli_bridge",
+      capabilities: { structuredOutput: true, vision: false, maxContext: 128_000, allowPbq: true },
+      async detect() {
+        if (!deps.cliBridge) {
+          return { available: false, detail: "Available in the Tauri desktop app (not plain browser)" };
+        }
+        return deps.cliBridge.detect(bridgeId);
+      },
+      async generate(req) {
+        assertProviderAllowed(providerId, config);
+        if (!deps.cliBridge) {
+          throw new Error("CLI bridge requires the Tauri desktop runtime.");
+        }
+        return generateWithRetry(req, async (prompt, jsonSchema) => {
+          const stdout = await deps.cliBridge!.run(bridgeId, `${req.system}\n\n${prompt}`, JSON.stringify(jsonSchema));
+          try {
+            const parsed = JSON.parse(stdout) as { structured_output?: unknown; result?: string };
+            if (parsed.structured_output !== undefined) return parsed.structured_output;
+            if (typeof parsed.result === "string") return extractJsonObject(parsed.result);
+            return parsed;
+          } catch {
+            return extractJsonObject(stdout);
+          }
+        });
+      },
+    };
+  }
+
+  // API key adapters (anthropic, openai, google, meta, openrouter)
+  return {
+    id: providerId,
+    name: entry.name,
+    kind: "api_key",
+    capabilities: { structuredOutput: true, vision: true, maxContext: 128_000, allowPbq: true },
+    async detect() {
+      const key = await deps.secrets.getKey(providerId);
+      return key
+        ? { available: true, detail: `Key configured · model ${model}` }
+        : { available: false, detail: "No API key saved" };
+    },
+    async generate(req) {
+      assertProviderAllowed(providerId, config);
+      const apiKey = await deps.secrets.getKey(providerId);
+      if (!apiKey) throw new Error(`No API key saved for ${entry.name}`);
+
+      return generateWithRetry(req, async (prompt, jsonSchema) => {
+        if (providerId === "anthropic-api") {
+          const res = await fetchFn("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-api-key": apiKey,
+              "anthropic-version": "2023-06-01",
+            },
+            body: JSON.stringify({
+              model,
+              max_tokens: 2048,
+              system: req.system,
+              messages: [
+                {
+                  role: "user",
+                  content: `${prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(jsonSchema)}`,
+                },
+              ],
+            }),
+          });
+          if (!res.ok) throw new Error(`Anthropic API error ${res.status}: ${await res.text()}`);
+          const data = (await res.json()) as { content: Array<{ text?: string }> };
+          return extractJsonObject(data.content.map((c) => c.text ?? "").join("\n"));
+        }
+
+        if (providerId === "google-api") {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const res = await fetchFn(url, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: req.system }] },
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `${prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(jsonSchema)}`,
+                    },
+                  ],
+                },
+              ],
+              generationConfig: { responseMimeType: "application/json" },
+            }),
+          });
+          if (!res.ok) throw new Error(`Gemini API error ${res.status}: ${await res.text()}`);
+          const data = (await res.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("\n") ?? "";
+          return extractJsonObject(text);
+        }
+
+        // OpenAI-compatible APIs (OpenAI, Meta Muse, OpenRouter)
+        const endpoint = `${(baseUrl ?? "https://api.openai.com/v1").replace(/\/$/, "")}/chat/completions`;
+        const res = await fetchFn(endpoint, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: req.system },
+              {
+                role: "user",
+                content: `${prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(jsonSchema)}`,
+              },
+            ],
+          }),
+        });
+        if (!res.ok) throw new Error(`${entry.name} error ${res.status}: ${await res.text()}`);
+        const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+        return extractJsonObject(data.choices?.[0]?.message?.content ?? "");
+      });
+    },
+  };
+}
