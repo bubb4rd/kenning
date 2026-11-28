@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildExamSimulation,
   buildPackFromCsv,
   buildPackFromNotes,
+  checkItem,
   checkPack,
+  computeReadiness,
+  createItemVariant,
   grade,
   gradeToRating,
   isReviewDue,
   Item,
   Pack,
   scheduleReview,
+  scoreExamSession,
   selectNextAdaptiveItem,
   type ItemOf,
+  type ObjectiveMastery,
 } from "../src/index.ts";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
 
@@ -58,6 +64,50 @@ describe("pbq.config archetype", () => {
       fields: [{ ...sampleConfig.fields[0]!, accepted: ["NotAnOption"] }, sampleConfig.fields[1]!],
     };
     expect(Item.safeParse(bad).success).toBe(false);
+  });
+});
+
+describe("pbq.log and pbq.topology archetypes", () => {
+  const secPack = Pack.parse(rawSecPlus);
+
+  it("grades pbq.log case-insensitively with per-question partial credit", () => {
+    const logItem = secPack.items.find((i) => i.type === "pbq.log")!;
+    if (logItem.type !== "pbq.log") throw new Error("missing pbq.log");
+
+    const full = grade(logItem, {
+      answers: {
+        attackType: "sql injection",
+        sourceIp: " 203.0.113.88 ",
+        endpoint: "/api/v1/orders",
+        impact: "Yes — HTTP 200 with 184,920 bytes returned",
+      },
+    });
+    expect(full).toMatchObject({ correct: true, score: 1 });
+
+    const partial = grade(logItem, {
+      answers: {
+        attackType: "SQL injection",
+        sourceIp: "198.51.100.24",
+        endpoint: "/api/v1/orders",
+        impact: "No — blocked with HTTP 403",
+      },
+    });
+    expect(partial).toMatchObject({ correct: false, score: 0.5, perQuestion: { sourceIp: false, attackType: true } });
+  });
+
+  it("grades pbq.topology per-slot with partial credit", () => {
+    const topo = secPack.items.find((i) => i.type === "pbq.topology")!;
+    if (topo.type !== "pbq.topology") throw new Error("missing pbq.topology");
+
+    const full = grade(topo, {
+      placements: { "dmz-edge": "waf", "dmz-app": "web", "int-data": "db", "mgmt-access": "jump" },
+    });
+    expect(full).toMatchObject({ correct: true, score: 1 });
+
+    const wrongDb = grade(topo, {
+      placements: { "dmz-edge": "waf", "dmz-app": "db", "int-data": "web", "mgmt-access": "jump" },
+    });
+    expect(wrongDb).toMatchObject({ correct: false, score: 0.5, perSlot: { "dmz-edge": true, "dmz-app": false } });
   });
 });
 
@@ -136,5 +186,45 @@ True: TCP is connection-oriented and guarantees ordered delivery.
     expect(stats.matching).toBe(1);
     expect(stats.mcq).toBe(3);
     expect(checkPack(pack)).toEqual([]);
+  });
+});
+
+describe("readiness estimate and No-AI variants", () => {
+  const secPack = Pack.parse(rawSecPlus);
+  const exam = secPack.exams[0]!;
+
+  it("stays uncalibrated with insufficient data and calibrates once a sim completes", () => {
+    const empty = computeReadiness(exam, [], []);
+    expect(empty.calibrated).toBe(false);
+    expect(empty.estimatedScore).toBeNull();
+
+    const sim = buildExamSimulation(secPack, exam.code, { seed: 2, maxQuestions: 10 });
+    sim.status = "completed";
+    sim.report = scoreExamSession(secPack, sim);
+    const masteries: ObjectiveMastery[] = [
+      { packId: secPack.id, examCode: exam.code, objectiveId: "4.5", score: 0.85, attempts: 6, correctCount: 5, updatedAt: "2026-11-26T00:00:00Z" },
+    ];
+    const ready = computeReadiness(exam, masteries, [sim]);
+    expect(ready.calibrated).toBe(true);
+    expect(ready.isEstimate).toBe(true);
+    expect(ready.lowScore!).toBeLessThanOrEqual(ready.estimatedScore!);
+    expect(ready.highScore!).toBeGreaterThanOrEqual(ready.estimatedScore!);
+  });
+
+  it("re-rolls firewall IPs consistently so the variant still passes checkItem", () => {
+    const fw = secPack.items.find((i) => i.type === "pbq.firewall")!;
+    if (fw.type !== "pbq.firewall") throw new Error("missing firewall");
+    const variant = createItemVariant(fw, 12345);
+    expect(variant.scenario).not.toBe(fw.scenario);
+    expect(checkItem(variant)).toEqual([]);
+    expect(grade(variant, { rules: variant.referenceSolution }).correct).toBe(true);
+  });
+
+  it("shuffles ordering steps without landing on the already-solved order", () => {
+    const ord = secPack.items.find((i) => i.type === "ordering")!;
+    if (ord.type !== "ordering") throw new Error("missing ordering");
+    const variant = createItemVariant(ord, 77);
+    expect(checkItem(variant)).toEqual([]);
+    expect(variant.steps.every((s, i) => s.id === variant.correctOrder[i])).toBe(false);
   });
 });

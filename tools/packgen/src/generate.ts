@@ -10,11 +10,13 @@ import {
   FirewallPbq,
   grade,
   Item,
+  LogPbq,
   Matching,
   McqMulti,
   McqSingle,
   normalizeObjectiveId,
   Ordering,
+  TopologyPbq,
   TrueFalse,
   type ItemType,
   type Pack,
@@ -42,6 +44,8 @@ const SCHEMA_BY_TYPE: Record<ItemType, z.ZodType> = {
   ordering: Ordering,
   "pbq.firewall": FirewallPbq,
   "pbq.config": ConfigPbq,
+  "pbq.log": LogPbq,
+  "pbq.topology": TopologyPbq,
 };
 
 function extractJsonBlock(text: string): unknown {
@@ -227,6 +231,26 @@ export function stripAnswerKey(item: Item): Record<string, unknown> {
         panelTitle: item.panelTitle,
         fields: item.fields.map((f) => ({ id: f.id, label: f.label, options: f.options })),
       };
+    case "pbq.log":
+      return {
+        type: item.type,
+        scenario: item.scenario,
+        artifactTitle: item.artifactTitle,
+        artifact: item.artifact,
+        questions: item.questions.map((q) => ({ id: q.id, prompt: q.prompt, options: q.options })),
+      };
+    case "pbq.topology":
+      return {
+        type: item.type,
+        scenario: item.scenario,
+        devices: item.devices,
+        zones: item.zones.map((z) => ({
+          id: z.id,
+          name: z.name,
+          cidr: z.cidr,
+          slots: z.slots.map((s) => ({ id: s.id, label: s.label })),
+        })),
+      };
   }
 }
 
@@ -248,6 +272,8 @@ const SolveSchemas: Record<ItemType, z.ZodType> = {
     ),
   }),
   "pbq.config": z.object({ selections: z.record(z.string(), z.string()) }),
+  "pbq.log": z.object({ answers: z.record(z.string(), z.string()) }),
+  "pbq.topology": z.object({ placements: z.record(z.string(), z.string()) }),
 };
 
 export interface IndependentSolveResult {

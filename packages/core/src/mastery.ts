@@ -1,3 +1,4 @@
+import type { ExamSession } from "./exam.ts";
 import type { Exam } from "./pack.ts";
 
 export interface ObjectiveMastery {
@@ -26,6 +27,26 @@ export interface DomainMasterySummary {
   totalAttempts: number;
   /** Average mastery across attempted objectives, or null if none attempted. */
   averageScore: number | null;
+}
+
+export interface ReadinessEstimate {
+  /** Only true once enough practice or simulation signal exists (plan §8). */
+  calibrated: boolean;
+  /** Human-readable guidance when not yet calibrated. */
+  reason?: string;
+  estimatedScore: number | null;
+  lowScore: number | null;
+  highScore: number | null;
+  passingScore: number;
+  scaleMin: number;
+  scaleMax: number;
+  /** Confidence in [0, 1] reflecting objective coverage, attempts, and exam sims. */
+  confidence: number;
+  completedSims: number;
+  totalAttempts: number;
+  coveredObjectives: number;
+  totalObjectives: number;
+  isEstimate: true;
 }
 
 const DEFAULT_PRIOR = 0.5;
@@ -83,4 +104,81 @@ export function summarizeDomainMastery(exam: Exam, masteries: ObjectiveMastery[]
       averageScore,
     };
   });
+}
+
+/**
+ * Predicted exam score from domain-weighted mastery + completed exam simulations,
+ * with a confidence band that narrows as coverage grows (plan §8).
+ * Never implies a guarantee; remains uncalibrated until enough data exists.
+ */
+export function computeReadiness(
+  exam: Exam,
+  masteries: ObjectiveMastery[],
+  examSessions: ExamSession[],
+): ReadinessEstimate {
+  const summaries = summarizeDomainMastery(exam, masteries);
+  const completedSims = examSessions.filter((s) => s.examCode === exam.code && s.status === "completed" && s.report);
+  const totalAttempts = masteries.reduce((sum, m) => sum + m.attempts, 0);
+  const coveredObjectives = masteries.filter((m) => m.attempts > 0).length;
+  const totalObjectives = exam.objectives.length;
+  const { min, max } = exam.blueprint.scale;
+  const passingScore = exam.blueprint.passingScore;
+
+  // Require at least 1 completed exam sim OR >= 10 attempts across >= 3 objectives before showing a band.
+  const hasEnoughSignal = completedSims.length >= 1 || (totalAttempts >= 10 && coveredObjectives >= 3);
+  if (!hasEnoughSignal) {
+    return {
+      calibrated: false,
+      reason: `Complete 1 exam simulation or at least 10 practice attempts across 3+ objectives to unlock your readiness band (${totalAttempts}/10 attempts, ${coveredObjectives}/3 objectives, ${completedSims.length} sims).`,
+      estimatedScore: null,
+      lowScore: null,
+      highScore: null,
+      passingScore,
+      scaleMin: min,
+      scaleMax: max,
+      confidence: 0,
+      completedSims: completedSims.length,
+      totalAttempts,
+      coveredObjectives,
+      totalObjectives,
+      isEstimate: true,
+    };
+  }
+
+  // Domain-weighted mastery (unpracticed domains use a conservative 0.45 prior).
+  const weightedMastery = summaries.reduce((sum, d) => sum + d.weight * (d.averageScore ?? 0.45), 0);
+  const recentSims = completedSims.slice(0, 3);
+  const avgSimRaw =
+    recentSims.length > 0
+      ? recentSims.reduce((s, x) => s + (x.report?.rawScore ?? 0), 0) / recentSims.length
+      : null;
+
+  // Blend mastery and actual sim performance when sims exist.
+  const blended = avgSimRaw !== null ? weightedMastery * 0.6 + avgSimRaw * 0.4 : weightedMastery;
+  const estimatedScore = Math.round(min + blended * (max - min));
+
+  const coverageRatio = totalObjectives > 0 ? coveredObjectives / totalObjectives : 0;
+  const volumeRatio = Math.min(1, totalAttempts / 60);
+  const simBonus = Math.min(0.25, completedSims.length * 0.125);
+  const confidence = Math.min(0.95, Math.max(0.2, coverageRatio * 0.45 + volumeRatio * 0.3 + simBonus));
+
+  // Wider margin when confidence is low; tightens to ~±25 points at high confidence.
+  const span = max - min;
+  const margin = Math.round(span * (0.14 * (1 - confidence) + 0.025));
+
+  return {
+    calibrated: true,
+    estimatedScore,
+    lowScore: Math.max(min, estimatedScore - margin),
+    highScore: Math.min(max, estimatedScore + margin),
+    passingScore,
+    scaleMin: min,
+    scaleMax: max,
+    confidence: Number(confidence.toFixed(2)),
+    completedSims: completedSims.length,
+    totalAttempts,
+    coveredObjectives,
+    totalObjectives,
+    isEstimate: true,
+  };
 }

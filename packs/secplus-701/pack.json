@@ -219,6 +219,124 @@
       "explanation": "WPA3-Enterprise with EAP-TLS, required Protected Management Frames (802.11w), and RADIUS authentication on UDP 1812 delivers mutual certificate auth and strong defense against credential theft and deauth attacks."
     },
     {
+      "id": "log-web-sqli-triage",
+      "type": "pbq.log",
+      "objectives": ["4.9", "2.4"],
+      "concepts": ["log-analysis", "sql-injection", "incident-triage"],
+      "difficulty": 0.65,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T21:25:00Z"
+      },
+      "scenario": "A SIEM alert fired for anomalous HTTP traffic against the customer portal (`web-prod-02`). Review the reverse-proxy access log excerpt below and identify the attack type, attacker source IP, targeted endpoint, and whether data was likely returned.",
+      "artifactTitle": "nginx-access.log (web-prod-02)",
+      "artifact": "2026-11-26T14:02:11Z 198.51.100.24 GET /assets/logo.png 200 4120 \"Mozilla/5.0\"\n2026-11-26T14:02:14Z 203.0.113.88 GET /api/v1/orders?id=1042 200 842 \"curl/8.4.0\"\n2026-11-26T14:02:16Z 203.0.113.88 GET /api/v1/orders?id=1042%27 500 198 \"curl/8.4.0\"\n2026-11-26T14:02:19Z 203.0.113.88 GET /api/v1/orders?id=1042%20UNION%20SELECT%20email,hash%20FROM%20users-- 200 184920 \"curl/8.4.0\"\n2026-11-26T14:02:23Z 198.51.100.24 POST /login 200 612 \"Mozilla/5.0\"",
+      "questions": [
+        {
+          "id": "attackType",
+          "prompt": "Attack type observed",
+          "options": ["SQL injection", "Stored XSS", "ARP poisoning", "DDoS SYN flood"],
+          "accepted": ["SQL injection"],
+          "why": "Line 3 probes with a single quote (%27 -> HTTP 500), and line 4 executes a UNION SELECT payload against the users table."
+        },
+        {
+          "id": "sourceIp",
+          "prompt": "Attacker source IP",
+          "accepted": ["203.0.113.88"],
+          "placeholder": "e.g. 192.0.2.10",
+          "why": "203.0.113.88 sent both the error-inducing quote probe and the UNION SELECT query."
+        },
+        {
+          "id": "endpoint",
+          "prompt": "Vulnerable URL path",
+          "options": ["/assets/logo.png", "/api/v1/orders", "/login", "/admin/export"],
+          "accepted": ["/api/v1/orders"],
+          "why": "The id parameter on /api/v1/orders triggered a 500 error on a quote and then returned 184 KB on UNION SELECT."
+        },
+        {
+          "id": "impact",
+          "prompt": "Did the exploit likely return sensitive data?",
+          "options": ["Yes — HTTP 200 with 184,920 bytes returned", "No — blocked with HTTP 403", "No — only HTTP 500 errors occurred"],
+          "accepted": ["Yes — HTTP 200 with 184,920 bytes returned"],
+          "why": "A normal order response was 842 bytes, while the UNION SELECT returned HTTP 200 with 184,920 bytes."
+        }
+      ],
+      "explanation": "Correlating status codes and response sizes tells the story: 203.0.113.88 probed /api/v1/orders with a quote (500 error confirming injection) and then dumped 184 KB via UNION SELECT (HTTP 200)."
+    },
+    {
+      "id": "topo-dmz-enterprise",
+      "type": "pbq.topology",
+      "objectives": ["3.2"],
+      "concepts": ["network-architecture", "dmz", "waf", "jump-server", "network-segmentation"],
+      "difficulty": 0.65,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-26T21:25:00Z"
+      },
+      "scenario": "Design the segmented enterprise network for a public web application. Place each security appliance or server into the zone slot that enforces defense in depth: inspect public HTTP traffic at the edge, isolate the database from direct internet access, and require admins to hop through a hardened management host.",
+      "devices": [
+        { "id": "waf", "text": "WAF / Reverse Proxy" },
+        { "id": "web", "text": "Public Web Server" },
+        { "id": "db", "text": "Customer SQL Database" },
+        { "id": "jump", "text": "Hardened Jump Box (Bastion)" },
+        { "id": "ids", "text": "Passive Network IDS (SPAN)" }
+      ],
+      "zones": [
+        {
+          "id": "dmz",
+          "name": "Screened Subnet (DMZ)",
+          "cidr": "10.10.2.0/24",
+          "slots": [
+            {
+              "id": "dmz-edge",
+              "label": "Inbound HTTPS inspection front-end",
+              "accepted": ["waf"],
+              "why": "The WAF / Reverse Proxy sits at the DMZ edge to inspect decrypted HTTP requests before forwarding to web servers."
+            },
+            {
+              "id": "dmz-app",
+              "label": "Internet-facing application host",
+              "accepted": ["web"],
+              "why": "Public web servers belong in the DMZ behind the WAF so a web compromise does not land directly inside the internal LAN."
+            }
+          ]
+        },
+        {
+          "id": "internal",
+          "name": "Internal Data Tier",
+          "cidr": "10.10.4.0/24",
+          "slots": [
+            {
+              "id": "int-data",
+              "label": "Protected backend data store",
+              "accepted": ["db"],
+              "why": "Databases holding customer records stay in a segmented internal tier reachable only from authorized app servers."
+            }
+          ]
+        },
+        {
+          "id": "mgmt",
+          "name": "Management Zone",
+          "cidr": "10.10.9.0/24",
+          "slots": [
+            {
+              "id": "mgmt-access",
+              "label": "Single audited admin entry point",
+              "accepted": ["jump"],
+              "why": "Administrators authenticate with MFA to a hardened jump box (bastion) before administering DMZ or Data-tier servers."
+            }
+          ]
+        }
+      ],
+      "explanation": "Defense-in-depth placement puts the WAF and public web server in the DMZ, isolates the SQL database inside the internal data tier, and funnels administrative access through a dedicated jump box in the management zone."
+    },
+    {
       "id": "match-secure-ports",
       "type": "matching",
       "objectives": ["4.5"],

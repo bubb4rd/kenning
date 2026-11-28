@@ -77,6 +77,18 @@ describe("exam simulation", () => {
             selections: Object.fromEntries(item.fields.map((f) => [f.id, f.accepted[0]!])),
           };
           break;
+        case "pbq.log":
+          session.answers[id] = {
+            answers: Object.fromEntries(item.questions.map((q) => [q.id, q.accepted[0]!])),
+          };
+          break;
+        case "pbq.topology":
+          session.answers[id] = {
+            placements: Object.fromEntries(
+              item.zones.flatMap((z) => z.slots).map((s) => [s.id, s.accepted[0]!]),
+            ),
+          };
+          break;
       }
     }
     const report = scoreExamSession(pack, session);

@@ -165,6 +165,14 @@ export function isResponseAnswered(item: Item, response: AnyResponse | undefined
       const selections = (response as ResponseFor<"pbq.config">).selections;
       return Object.values(selections).some(Boolean);
     }
+    case "pbq.log": {
+      const answers = (response as ResponseFor<"pbq.log">).answers;
+      return Object.values(answers).some((v) => v.trim() !== "");
+    }
+    case "pbq.topology": {
+      const placements = (response as ResponseFor<"pbq.topology">).placements;
+      return Object.values(placements).some(Boolean);
+    }
   }
 }
 
@@ -321,6 +329,16 @@ function emptyGradeFor(item: Item): Grade {
       const perField: Record<string, boolean> = {};
       for (const f of item.fields) perField[f.id] = false;
       return { type: "pbq.config", score: 0, correct: false, perField };
+    }
+    case "pbq.log": {
+      const perQuestion: Record<string, boolean> = {};
+      for (const q of item.questions) perQuestion[q.id] = false;
+      return { type: "pbq.log", score: 0, correct: false, perQuestion };
+    }
+    case "pbq.topology": {
+      const perSlot: Record<string, boolean> = {};
+      for (const s of item.zones.flatMap((z) => z.slots)) perSlot[s.id] = false;
+      return { type: "pbq.topology", score: 0, correct: false, perSlot };
     }
   }
 }

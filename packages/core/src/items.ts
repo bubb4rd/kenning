@@ -160,6 +160,87 @@ export const ConfigPbq = z
     }
   });
 
+export const LogQuestion = z
+  .object({
+    id: Id,
+    prompt: z.string().min(1),
+    /** Optional dropdown choices; omit for free-text entry (e.g. IP address or host). */
+    options: z.array(z.string().min(1)).min(2).optional(),
+    /** One or more accepted answers (matched trimmed, case-insensitively). */
+    accepted: z.array(z.string().min(1)).min(1),
+    placeholder: z.string().optional(),
+    why: z.string().min(1),
+  })
+  .superRefine((q, ctx) => {
+    if (q.options) {
+      if (!uniqueIds(q.options)) ctx.addIssue({ code: "custom", message: "duplicate options", path: ["options"] });
+      if (q.accepted.some((a) => !q.options!.includes(a))) {
+        ctx.addIssue({ code: "custom", message: "accepted answer is not in options", path: ["accepted"] });
+      }
+      if (q.accepted.length >= q.options.length) {
+        ctx.addIssue({ code: "custom", message: "every option is accepted", path: ["accepted"] });
+      }
+    }
+  });
+
+export const LogPbq = z
+  .object({
+    ...Base,
+    type: z.literal("pbq.log"),
+    scenario: z.string().min(1),
+    artifactTitle: z.string().min(1),
+    /** Raw log lines, headers, or alert snippet inspected by the user. */
+    artifact: z.string().min(1),
+    questions: z.array(LogQuestion).min(2),
+  })
+  .superRefine((v, ctx) => {
+    if (!uniqueIds(v.questions.map((q) => q.id))) {
+      ctx.addIssue({ code: "custom", message: "duplicate question ids", path: ["questions"] });
+    }
+  });
+
+export const TopologySlot = z.object({
+  id: Id,
+  label: z.string().min(1),
+  /** One or more valid device IDs for this slot (multiple valid placements supported). */
+  accepted: z.array(Id).min(1),
+  why: z.string().min(1),
+});
+
+export const TopologyZone = z.object({
+  id: Id,
+  name: z.string().min(1),
+  cidr: z.string().optional(),
+  slots: z.array(TopologySlot).min(1),
+});
+
+export const TopologyPbq = z
+  .object({
+    ...Base,
+    type: z.literal("pbq.topology"),
+    scenario: z.string().min(1),
+    devices: z.array(Card).min(2),
+    zones: z.array(TopologyZone).min(2),
+  })
+  .superRefine((v, ctx) => {
+    const devIds = v.devices.map((d) => d.id);
+    if (!uniqueIds(devIds)) ctx.addIssue({ code: "custom", message: "duplicate device ids", path: ["devices"] });
+    const zoneIds = v.zones.map((z) => z.id);
+    if (!uniqueIds(zoneIds)) ctx.addIssue({ code: "custom", message: "duplicate zone ids", path: ["zones"] });
+    const allSlots = v.zones.flatMap((z) => z.slots);
+    if (!uniqueIds(allSlots.map((s) => s.id))) {
+      ctx.addIssue({ code: "custom", message: "duplicate slot ids", path: ["zones"] });
+    }
+    for (const slot of allSlots) {
+      if (slot.accepted.some((id) => !devIds.includes(id))) {
+        ctx.addIssue({ code: "custom", message: `slot ${slot.id} accepts unknown device`, path: ["zones"] });
+      }
+      if (slot.accepted.length >= devIds.length) {
+        ctx.addIssue({ code: "custom", message: `slot ${slot.id} accepts every device`, path: ["zones"] });
+      }
+    }
+  });
+
 export const Item = z.discriminatedUnion("type", [
   McqSingle,
   McqMulti,
@@ -168,6 +249,8 @@ export const Item = z.discriminatedUnion("type", [
   Ordering,
   FirewallPbq,
   ConfigPbq,
+  LogPbq,
+  TopologyPbq,
 ]);
 export type Item = z.infer<typeof Item>;
 export type ItemType = Item["type"];
@@ -182,6 +265,8 @@ export const EXAM_ELIGIBLE: Record<ItemType, boolean> = {
   ordering: true,
   "pbq.firewall": true,
   "pbq.config": true,
+  "pbq.log": true,
+  "pbq.topology": true,
 };
 
 export const IS_PBQ: Record<ItemType, boolean> = {
@@ -192,6 +277,8 @@ export const IS_PBQ: Record<ItemType, boolean> = {
   ordering: true,
   "pbq.firewall": true,
   "pbq.config": true,
+  "pbq.log": true,
+  "pbq.topology": true,
 };
 
 export const TYPE_LABEL: Record<ItemType, string> = {
@@ -202,4 +289,6 @@ export const TYPE_LABEL: Record<ItemType, string> = {
   ordering: "PBQ · Ordering",
   "pbq.firewall": "PBQ · Firewall rules",
   "pbq.config": "PBQ · Configuration",
+  "pbq.log": "PBQ · Log analysis",
+  "pbq.topology": "PBQ · Topology",
 };

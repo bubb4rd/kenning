@@ -10,6 +10,8 @@ export type ResponseFor<T extends ItemType> = {
   ordering: { order: string[] };
   "pbq.firewall": { rules: FirewallRule[] };
   "pbq.config": { selections: Record<string, string> };
+  "pbq.log": { answers: Record<string, string> };
+  "pbq.topology": { placements: Record<string, string> };
 }[T];
 
 export type Grade = {
@@ -23,6 +25,8 @@ export type Grade = {
   | { type: "ordering"; positionCorrect: boolean[] }
   | { type: "pbq.firewall"; ruleErrors: RuleError[]; results: PacketResult[] }
   | { type: "pbq.config"; perField: Record<string, boolean> }
+  | { type: "pbq.log"; perQuestion: Record<string, boolean> }
+  | { type: "pbq.topology"; perSlot: Record<string, boolean> }
 );
 
 export function grade<T extends ItemType>(item: ItemOf<T>, response: ResponseFor<T>): Grade {
@@ -96,6 +100,39 @@ function gradeAny(item: Item, response: ResponseFor<ItemType>): Grade {
         score: hits / total,
         correct: hits === total,
         perField,
+      };
+    }
+    case "pbq.log": {
+      const r = response as ResponseFor<"pbq.log">;
+      const perQuestion: Record<string, boolean> = {};
+      for (const q of item.questions) {
+        const given = (r.answers[q.id] ?? "").trim().toLowerCase();
+        perQuestion[q.id] = given.length > 0 && q.accepted.some((a) => a.trim().toLowerCase() === given);
+      }
+      const hits = Object.values(perQuestion).filter(Boolean).length;
+      const total = item.questions.length;
+      return {
+        type: item.type,
+        score: hits / total,
+        correct: hits === total,
+        perQuestion,
+      };
+    }
+    case "pbq.topology": {
+      const r = response as ResponseFor<"pbq.topology">;
+      const allSlots = item.zones.flatMap((z) => z.slots);
+      const perSlot: Record<string, boolean> = {};
+      for (const slot of allSlots) {
+        const placed = r.placements[slot.id];
+        perSlot[slot.id] = placed !== undefined && slot.accepted.includes(placed);
+      }
+      const hits = Object.values(perSlot).filter(Boolean).length;
+      const total = allSlots.length;
+      return {
+        type: item.type,
+        score: hits / total,
+        correct: hits === total,
+        perSlot,
       };
     }
   }

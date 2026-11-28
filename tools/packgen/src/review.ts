@@ -80,6 +80,23 @@ export function formatItemForReview(item: Item): string {
         lines.push(`    why: ${f.why}`);
       }
       break;
+    case "pbq.log":
+      lines.push(`Scenario: ${item.scenario}`);
+      lines.push(`Artifact: ${item.artifactTitle}`);
+      for (const q of item.questions) {
+        lines.push(`  - ${q.prompt}: [${q.accepted.join(" | ")}]`);
+        lines.push(`    why: ${q.why}`);
+      }
+      break;
+    case "pbq.topology":
+      lines.push(`Scenario: ${item.scenario}`);
+      for (const z of item.zones) {
+        lines.push(`  Zone ${z.name}:`);
+        for (const s of z.slots) {
+          lines.push(`    - ${s.label}: [${s.accepted.join(" | ")}]`);
+        }
+      }
+      break;
   }
 
   lines.push(`Explanation: ${item.explanation}`);

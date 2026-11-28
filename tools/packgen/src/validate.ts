@@ -59,6 +59,8 @@ function promptTextOf(item: Item): string {
       return item.prompt;
     case "pbq.firewall":
     case "pbq.config":
+    case "pbq.log":
+    case "pbq.topology":
       return item.scenario;
   }
 }

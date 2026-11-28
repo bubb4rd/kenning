@@ -468,6 +468,47 @@
       "explanation": "Hardening mobile Windows endpoints requires BitLocker full-disk encryption, Standard User accounts for daily work, active UAC prompts, and AutoPlay disabled."
     },
     {
+      "id": "aplus-c2-log-eventviewer",
+      "type": "pbq.log",
+      "objectives": ["220-1202:3.1"],
+      "concepts": ["windows-event-viewer", "log-analysis", "account-lockout"],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "aplus-1201-1202@0.1.0",
+        "createdAt": "2026-11-26T21:25:00Z"
+      },
+      "scenario": "A user calls the help desk unable to log into their workstation. Inspect the Windows Security Event Log excerpt below to identify the locked account, the workstation generating the failed logins, and the root cause.",
+      "artifactTitle": "Windows Security Event Log (DC-01)",
+      "artifact": "14:10:02 EventID=4625 Account=j.rivera FailureReason=BadPassword SourceHost=LAPTOP-FIN-09\n14:10:05 EventID=4625 Account=j.rivera FailureReason=BadPassword SourceHost=LAPTOP-FIN-09\n14:10:09 EventID=4625 Account=j.rivera FailureReason=BadPassword SourceHost=LAPTOP-FIN-09\n14:10:12 EventID=4625 Account=j.rivera FailureReason=BadPassword SourceHost=LAPTOP-FIN-09\n14:10:15 EventID=4625 Account=j.rivera FailureReason=BadPassword SourceHost=LAPTOP-FIN-09\n14:10:15 EventID=4740 Account=j.rivera Status=AccountLockedOut CallerComputer=LAPTOP-FIN-09",
+      "questions": [
+        {
+          "id": "account",
+          "prompt": "Locked user account",
+          "accepted": ["j.rivera"],
+          "placeholder": "username",
+          "why": "Event ID 4740 records that account j.rivera was locked out."
+        },
+        {
+          "id": "host",
+          "prompt": "Source computer triggering the lockout",
+          "accepted": ["LAPTOP-FIN-09"],
+          "placeholder": "hostname",
+          "why": "Every Event 4625 failure and Event 4740 CallerComputer points to LAPTOP-FIN-09."
+        },
+        {
+          "id": "cause",
+          "prompt": "Most likely cause of repeated bad-password failures every 3 seconds",
+          "options": ["Stale cached credential or mapped drive retrying an old password", "Failed motherboard CMOS battery", "DNS MX record typo", "Swollen laptop battery"],
+          "accepted": ["Stale cached credential or mapped drive retrying an old password"],
+          "why": "Rapid automated 4625 bad-password retries from the user's own laptop typically come from Windows Credential Manager, a mapped drive, or a background service using an old password."
+        }
+      ],
+      "explanation": "Windows Event 4625 logs failed sign-ins and Event 4740 logs account lockouts. Clearing stale saved passwords in Credential Manager on LAPTOP-FIN-09 and unlocking j.rivera resolves the recurring lockout."
+    },
+    {
       "id": "aplus-c2-ord-malware-removal",
       "type": "ordering",
       "objectives": ["220-1202:2.2"],

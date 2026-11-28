@@ -213,6 +213,28 @@ function Body({
           submit={submit}
         />
       );
+    case "pbq.log":
+      return (
+        <LogBody
+          item={item}
+          mode={mode}
+          value={value as ResponseFor<"pbq.log"> | undefined}
+          onChange={onChange}
+          grade={grade as BodyProps<"pbq.log">["grade"]}
+          submit={submit}
+        />
+      );
+    case "pbq.topology":
+      return (
+        <TopologyBody
+          item={item}
+          mode={mode}
+          value={value as ResponseFor<"pbq.topology"> | undefined}
+          onChange={onChange}
+          grade={grade as BodyProps<"pbq.topology">["grade"]}
+          submit={submit}
+        />
+      );
   }
 }
 
@@ -468,6 +490,163 @@ function ConfigBody({ item, mode, value, onChange, grade, submit }: BodyProps<"p
       {mode === "practice" && !grade && (
         <CheckButton disabled={!complete} onClick={() => submit({ selections })} />
       )}
+    </div>
+  );
+}
+
+function LogBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.log">) {
+  const answers = value?.answers ?? {};
+  const locked = mode === "review" || !!grade;
+  const complete = item.questions.every((q) => (answers[q.id] ?? "").trim() !== "");
+  const logLines = item.artifact.split(/\r?\n/);
+
+  return (
+    <div className="k-log">
+      <p className="k-scenario">{item.scenario}</p>
+      <section className="k-artifact" aria-label={item.artifactTitle}>
+        <header className="k-config-title">{item.artifactTitle}</header>
+        <pre className="k-artifact-code">
+          {logLines.map((line, i) => (
+            <div key={i} className="k-log-line">
+              <span className="k-log-num">{i + 1}</span>
+              <code>{line}</code>
+            </div>
+          ))}
+        </pre>
+      </section>
+
+      <div className="k-config-fields k-log-questions">
+        {item.questions.map((q) => {
+          const ok = grade?.perQuestion[q.id];
+          return (
+            <div key={q.id} className={`k-config-row ${grade ? (ok ? "k-pass" : "k-fail") : ""}`}>
+              <label>
+                <span>{q.prompt}</span>
+                {q.options ? (
+                  <select
+                    value={answers[q.id] ?? ""}
+                    disabled={locked}
+                    onChange={(e) => onChange({ answers: { ...answers, [q.id]: e.target.value } })}
+                  >
+                    <option value="" disabled>
+                      Choose…
+                    </option>
+                    {q.options.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    value={answers[q.id] ?? ""}
+                    disabled={locked}
+                    placeholder={q.placeholder ?? "Enter value…"}
+                    onChange={(e) => onChange({ answers: { ...answers, [q.id]: e.target.value } })}
+                  />
+                )}
+              </label>
+              {grade && (
+                <small className="k-config-why">
+                  {!ok && <strong>Accepted: {q.accepted.join(" or ")}. </strong>}
+                  {q.why}
+                </small>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {mode === "practice" && !grade && <CheckButton disabled={!complete} onClick={() => submit({ answers })} />}
+    </div>
+  );
+}
+
+function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.topology">) {
+  const placements = value?.placements ?? {};
+  const locked = mode === "review" || !!grade;
+  const allSlots = item.zones.flatMap((z) => z.slots);
+  const complete = allSlots.every((s) => Boolean(placements[s.id]));
+  const deviceLabel = (id: string) => item.devices.find((d) => d.id === id)?.text ?? id;
+
+  return (
+    <div className="k-topo">
+      <p className="k-scenario">{item.scenario}</p>
+
+      <div className="k-topo-palette" aria-label="Available appliances">
+        <span className="k-muted-text">Available devices (drag onto a slot or pick from dropdown):</span>
+        <div className="k-topo-chips">
+          {item.devices.map((dev) => (
+            <span
+              key={dev.id}
+              className="k-topo-chip"
+              draggable={!locked}
+              onDragStart={(e) => e.dataTransfer.setData("text/plain", dev.id)}
+            >
+              {dev.text}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="k-topo-zones">
+        {item.zones.map((zone) => (
+          <section key={zone.id} className="k-topo-zone" aria-label={zone.name}>
+            <header className="k-topo-zone-head">
+              <strong>{zone.name}</strong>
+              {zone.cidr && <code>{zone.cidr}</code>}
+            </header>
+            <div className="k-topo-slots">
+              {zone.slots.map((slot) => {
+                const ok = grade?.perSlot[slot.id];
+                return (
+                  <div
+                    key={slot.id}
+                    className={`k-topo-slot ${grade ? (ok ? "k-pass" : "k-fail") : ""}`}
+                    onDragOver={(e) => {
+                      if (!locked) e.preventDefault();
+                    }}
+                    onDrop={(e) => {
+                      if (locked) return;
+                      e.preventDefault();
+                      const devId = e.dataTransfer.getData("text/plain");
+                      if (item.devices.some((d) => d.id === devId)) {
+                        onChange({ placements: { ...placements, [slot.id]: devId } });
+                      }
+                    }}
+                  >
+                    <label>
+                      <span>{slot.label}</span>
+                      <select
+                        value={placements[slot.id] ?? ""}
+                        disabled={locked}
+                        onChange={(e) => onChange({ placements: { ...placements, [slot.id]: e.target.value } })}
+                      >
+                        <option value="" disabled>
+                          Place appliance…
+                        </option>
+                        {item.devices.map((dev) => (
+                          <option key={dev.id} value={dev.id}>
+                            {dev.text}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {grade && (
+                      <small className="k-config-why">
+                        {!ok && <strong>Accepted: {slot.accepted.map(deviceLabel).join(" or ")}. </strong>}
+                        {slot.why}
+                      </small>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
+
+      {mode === "practice" && !grade && <CheckButton disabled={!complete} onClick={() => submit({ placements })} />}
     </div>
   );
 }

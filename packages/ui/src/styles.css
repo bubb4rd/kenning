@@ -550,3 +550,108 @@ li small {
   color: var(--k-muted);
   font-size: 0.82rem;
 }
+
+/* Log Analysis PBQ */
+.k-artifact {
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  overflow: hidden;
+  margin-bottom: 0.85rem;
+}
+.k-artifact-code {
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  background: var(--k-bg);
+  overflow-x: auto;
+  max-height: 280px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.k-log-line {
+  display: grid;
+  grid-template-columns: 2.2rem 1fr;
+  gap: 0.5rem;
+}
+.k-log-num {
+  color: var(--k-muted);
+  text-align: right;
+  user-select: none;
+}
+.k-log-questions {
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  overflow: hidden;
+}
+
+/* Topology Placement PBQ */
+.k-topo-palette {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 0.85rem;
+}
+.k-topo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.k-topo-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--k-border);
+  background: var(--k-bg);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: grab;
+}
+.k-topo-zones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+.k-topo-zone {
+  border: 1px dashed var(--k-border);
+  border-radius: var(--k-radius);
+  padding: 0.75rem;
+  background: var(--k-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.k-topo-zone-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+.k-topo-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.k-topo-slot {
+  background: var(--k-surface);
+  border: 1px solid var(--k-border);
+  border-radius: 6px;
+  padding: 0.55rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.k-topo-slot.k-pass {
+  background: var(--k-pass-bg);
+  border-color: var(--k-pass);
+}
+.k-topo-slot.k-fail {
+  background: var(--k-fail-bg);
+  border-color: var(--k-fail);
+}
+.k-topo-slot label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
