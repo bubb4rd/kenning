@@ -83,6 +83,12 @@ export function SettingsView({
         "Launches your own installed, signed-in CLI in an empty temp dir with tools disabled. Kenning never sees or stores tokens. No Google or Meta subscription bridges are offered.",
       items: PROVIDER_CATALOG.filter((p) => p.kind === "cli_bridge"),
     },
+    {
+      title: "Locked-Down ACP Agent Client (Opt-in)",
+      subtitle:
+        "Spawns your own ACP-compatible agent binary (e.g. opencode acp, goose acp) over stdio in an empty temp dir with zero filesystem or terminal capabilities advertised. Gemini CLI over ACP is excluded.",
+      items: PROVIDER_CATALOG.filter((p) => p.kind === "acp"),
+    },
   ];
 
   return (
@@ -139,7 +145,8 @@ export function SettingsView({
             {group.items.map((p) => {
               const st = statuses[p.id];
               const active = !config.noAiMode && config.activeProviderId === p.id;
-              const bridgeKey = p.id === "claude-cli" || p.id === "codex-cli" ? p.id : null;
+              const bridgeKey =
+                p.id === "claude-cli" || p.id === "codex-cli" || p.id === "acp-agent" ? p.id : null;
               const optedIn = bridgeKey ? Boolean(config.bridgeOptIn[bridgeKey]) : true;
 
               return (
@@ -230,6 +237,17 @@ export function SettingsView({
                           }
                         />
                       )}
+                    </div>
+                  )}
+
+                  {p.kind === "acp" && (
+                    <div className="provider-controls">
+                      <input
+                        aria-label="ACP agent command"
+                        placeholder="opencode acp (or goose acp)"
+                        value={config.acpCommand ?? ""}
+                        onChange={(e) => onChange({ ...config, acpCommand: e.target.value })}
+                      />
                     </div>
                   )}
 

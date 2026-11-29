@@ -4,6 +4,7 @@ import {
   IS_PBQ,
   objectivePriority,
   Pack,
+  primaryDomainForItem,
   scoreExamSession,
   summarizeDomainMastery,
   updateMastery,
@@ -14,6 +15,32 @@ import raw from "../../../packs/secplus-701/pack.json";
 const pack = Pack.parse(raw);
 
 describe("exam simulation", () => {
+  it("builds a full 90-question, 90-minute SY0-701 exam with 5 PBQs first and domain weighting", () => {
+    const session = buildExamSimulation(pack, "SY0-701", { seed: 42 });
+    const items = session.itemIds.map((id) => pack.items.find((i) => i.id === id)!);
+    expect(session.durationSeconds).toBe(90 * 60);
+    expect(items).toHaveLength(90);
+    expect(items.some((i) => i.type === "tf" || i.type === "flashcard" || i.type === "short_answer")).toBe(false);
+
+    // 5 PBQs at the start, followed by 85 standard items.
+    const pbqs = items.filter((i) => IS_PBQ[i.type]);
+    expect(pbqs).toHaveLength(5);
+    expect(items.slice(0, 5).every((i) => IS_PBQ[i.type])).toBe(true);
+    expect(items.slice(5).every((i) => !IS_PBQ[i.type])).toBe(true);
+
+    // Every Security+ domain is represented close to blueprint target (12/22/18/28/20).
+    const exam = pack.exams[0]!;
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      const domainId = primaryDomainForItem(exam, item);
+      if (domainId) counts.set(domainId, (counts.get(domainId) ?? 0) + 1);
+    }
+    for (const domain of exam.blueprint.domains) {
+      const share = (counts.get(domain.id) ?? 0) / items.length;
+      expect(Math.abs(share - domain.weight)).toBeLessThanOrEqual(0.05);
+    }
+  });
+
   it("excludes practice-only T/F items and puts PBQs first", () => {
     const session = buildExamSimulation(pack, "SY0-701", { seed: 42 });
     const items = session.itemIds.map((id) => pack.items.find((i) => i.id === id)!);

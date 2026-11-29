@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-export type ProviderKind = "api_key" | "local" | "cli_bridge";
+export type ProviderKind = "api_key" | "local" | "cli_bridge" | "acp";
 
 export type ProviderId =
   | "anthropic-api"
@@ -11,7 +11,8 @@ export type ProviderId =
   | "ollama"
   | "lmstudio"
   | "claude-cli"
-  | "codex-cli";
+  | "codex-cli"
+  | "acp-agent";
 
 export interface ProviderCapabilities {
   structuredOutput: boolean;
@@ -141,7 +142,20 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
       "Launches your own installed, signed-in Codex CLI in an empty temp directory with tools disabled. Open-source (MIT) local project.",
     notice: "This uses your ChatGPT/Codex plan limits. Usage terms are between you and OpenAI.",
   },
+  {
+    id: "acp-agent",
+    name: "ACP Agent Client (Opt-in)",
+    kind: "acp",
+    defaultModel: "default",
+    requiresOptIn: true,
+    description:
+      "Spawns your own ACP-compatible agent binary (for example: opencode acp or goose acp) over stdio in an empty temp directory with zero filesystem or terminal capabilities advertised.",
+    notice:
+      "Uses your configured agent's billing and terms. Gemini CLI over ACP is excluded — use Google Gemini (API Key) instead.",
+  },
 ];
+
+export type OptInBridgeId = "claude-cli" | "codex-cli" | "acp-agent";
 
 export interface AIConfig {
   /** Global No-AI mode: blocks all AI calls everywhere in the app (plan §10b). */
@@ -149,8 +163,10 @@ export interface AIConfig {
   activeProviderId: ProviderId | null;
   models: Partial<Record<ProviderId, string>>;
   baseUrls: Partial<Record<ProviderId, string>>;
+  /** Command line for the locked-down ACP agent client (e.g. "opencode acp"). */
+  acpCommand?: string;
   /** Explicit per-bridge opt-in flags (default false). */
-  bridgeOptIn: Partial<Record<"claude-cli" | "codex-cli", boolean>>;
+  bridgeOptIn: Partial<Record<OptInBridgeId, boolean>>;
   /** Remote kill switches that can disable a bridge without an app release (plan §10a). */
   killSwitches: Partial<Record<ProviderId, string>>;
   /** Allow PBQ generation on local models (default false). */
@@ -162,6 +178,7 @@ export const DEFAULT_AI_CONFIG: AIConfig = {
   activeProviderId: null,
   models: {},
   baseUrls: {},
+  acpCommand: "",
   bridgeOptIn: {},
   killSwitches: {},
   allowLocalPbq: false,
@@ -174,6 +191,42 @@ export class AIPolicyError extends Error {
   }
 }
 
+const DISALLOWED_ACP_METACHARS = /[;|&`$><\r\n]/;
+
+/**
+ * Validates the user-supplied ACP command (plan §10a).
+ * - Rejects empty commands and shell metacharacters.
+ * - Excludes Gemini CLI over ACP to honor Google's OAuth/CLI ToS restriction.
+ */
+export function assertAcpCommandAllowed(command: string): { bin: string; args: string[] } {
+  const trimmed = command.trim();
+  if (!trimmed) {
+    throw new AIPolicyError("Enter an ACP agent command in Settings (for example: opencode acp or goose acp).");
+  }
+  if (DISALLOWED_ACP_METACHARS.test(trimmed)) {
+    throw new AIPolicyError("ACP command cannot contain shell metacharacters (;, |, &, `, $, <, >).");
+  }
+  const parts = trimmed.split(/\s+/);
+  const bin = parts[0]!;
+  const args = parts.slice(1);
+  const base = bin
+    .split(/[\\/]/)
+    .pop()!
+    .toLowerCase()
+    .replace(/\.(exe|cmd|bat)$/i, "");
+
+  if (
+    base === "gemini" ||
+    base === "gemini-cli" ||
+    args.some((a) => a.toLowerCase().includes("gemini-cli"))
+  ) {
+    throw new AIPolicyError(
+      "Gemini CLI over ACP is excluded by Kenning policy. Use the Google Gemini (API Key) provider instead.",
+    );
+  }
+  return { bin, args };
+}
+
 export function assertProviderAllowed(providerId: ProviderId, config: AIConfig): void {
   if (config.noAiMode) {
     throw new AIPolicyError("No-AI mode is enabled. Disable No-AI mode in Settings to call an AI provider.");
@@ -182,7 +235,7 @@ export function assertProviderAllowed(providerId: ProviderId, config: AIConfig):
   if (killedReason) {
     throw new AIPolicyError(`Provider "${providerId}" is currently disabled: ${killedReason}`);
   }
-  if (providerId === "claude-cli" || providerId === "codex-cli") {
+  if (providerId === "claude-cli" || providerId === "codex-cli" || providerId === "acp-agent") {
     if (!config.bridgeOptIn[providerId]) {
       throw new AIPolicyError(
         `Provider "${providerId}" requires explicit opt-in acknowledgment in Settings before running.`,

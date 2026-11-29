@@ -5,6 +5,7 @@ import rawSecPlus from "../../../packs/secplus-701/pack.json";
 import {
   AIPolicyError,
   askTutor,
+  assertAcpCommandAllowed,
   assertProviderAllowed,
   createProviderAdapter,
   DEFAULT_AI_CONFIG,
@@ -47,6 +48,23 @@ describe("AI policy guardrails", () => {
     expect(google.notice).toMatch(/free-tier/i);
     const meta = PROVIDER_CATALOG.find((p) => p.id === "meta-api")!;
     expect(meta.notice).toMatch(/Standard mode/i);
+  });
+
+  it("enforces opt-in, No-AI mode, and Gemini CLI exclusion for the ACP client", () => {
+    expect(() => assertProviderAllowed("acp-agent", DEFAULT_AI_CONFIG)).toThrow(/opt-in/i);
+    expect(() =>
+      assertProviderAllowed("acp-agent", {
+        ...DEFAULT_AI_CONFIG,
+        noAiMode: true,
+        bridgeOptIn: { "acp-agent": true },
+      }),
+    ).toThrow(AIPolicyError);
+
+    expect(() => assertAcpCommandAllowed("gemini --acp")).toThrow(/Gemini CLI over ACP is excluded/i);
+    expect(() => assertAcpCommandAllowed("/usr/local/bin/gemini-cli acp")).toThrow(/Gemini CLI over ACP/i);
+    expect(() => assertAcpCommandAllowed("npx @google/gemini-cli --experimental-acp")).toThrow(/Gemini CLI over ACP/i);
+    expect(() => assertAcpCommandAllowed("opencode acp; rm -rf /")).toThrow(/metacharacters/i);
+    expect(assertAcpCommandAllowed("opencode acp")).toEqual({ bin: "opencode", args: ["acp"] });
   });
 });
 
@@ -95,6 +113,33 @@ describe("AI provider adapters", () => {
     expect((await adapter.detect()).available).toBe(true);
     const out = await adapter.generate({ system: "sys", prompt: "hi", schema: SampleSchema });
     expect(out).toEqual({ answer: "from-cli", score: 0.9 });
+  });
+
+  it("extracts fenced JSON and retries Zod failures over the locked-down ACP client", async () => {
+    let calls = 0;
+    const cfg = {
+      ...DEFAULT_AI_CONFIG,
+      acpCommand: "opencode acp",
+      bridgeOptIn: { "acp-agent": true },
+    };
+    const adapter = createProviderAdapter("acp-agent", cfg, {
+      secrets: { getKey: async () => null },
+      acp: {
+        detect: async (cmd) => ({ available: true, detail: `detected ${cmd}` }),
+        prompt: async () => {
+          calls++;
+          if (calls === 1) {
+            return "```json\n{\"answer\": \"missing score\"}\n```";
+          }
+          return "Here is the JSON:\n```json\n{\"answer\": \"from-acp\", \"score\": 1}\n```";
+        },
+      },
+    });
+    expect(adapter.capabilities.structuredOutput).toBe(false);
+    expect((await adapter.detect()).available).toBe(true);
+    const out = await adapter.generate({ system: "sys", prompt: "hi", schema: SampleSchema });
+    expect(out).toEqual({ answer: "from-acp", score: 1 });
+    expect(calls).toBe(2);
   });
 });
 

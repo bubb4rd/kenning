@@ -1,6 +1,7 @@
 import {
   createProviderAdapter,
   DEFAULT_AI_CONFIG,
+  type AcpClientRunner,
   type AIConfig,
   type AIProvider,
   type CliBridgeRunner,
@@ -90,9 +91,24 @@ export function getCliBridgeRunner(): CliBridgeRunner | undefined {
   };
 }
 
+export function getAcpClientRunner(): AcpClientRunner | undefined {
+  if (!isTauriRuntime()) return undefined;
+  return {
+    async detect(command): Promise<ProviderStatus> {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return invoke<ProviderStatus>("detect_acp_agent", { command });
+    },
+    async prompt(command, prompt): Promise<string> {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return invoke<string>("run_acp_agent", { command, prompt });
+    },
+  };
+}
+
 export function buildProvider(providerId: ProviderId, config: AIConfig): AIProvider {
   return createProviderAdapter(providerId, config, {
     secrets: desktopSecrets,
     cliBridge: getCliBridgeRunner(),
+    acp: getAcpClientRunner(),
   });
 }

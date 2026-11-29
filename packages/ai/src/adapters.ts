@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  AIPolicyError,
+  assertAcpCommandAllowed,
   assertProviderAllowed,
   PROVIDER_CATALOG,
   type AIConfig,
@@ -12,6 +14,11 @@ import {
 export interface CliBridgeRunner {
   detect(provider: "claude-cli" | "codex-cli"): Promise<ProviderStatus>;
   run(provider: "claude-cli" | "codex-cli", prompt: string, jsonSchema: string): Promise<string>;
+}
+
+export interface AcpClientRunner {
+  detect(command: string): Promise<ProviderStatus>;
+  prompt(command: string, prompt: string): Promise<string>;
 }
 
 export interface SecretResolver {
@@ -56,6 +63,7 @@ export function createProviderAdapter(
   deps: {
     secrets: SecretResolver;
     cliBridge?: CliBridgeRunner;
+    acp?: AcpClientRunner;
     fetchImpl?: typeof fetch;
   },
 ): AIProvider {
@@ -178,6 +186,47 @@ export function createProviderAdapter(
           } catch {
             return extractJsonObject(stdout);
           }
+        });
+      },
+    };
+  }
+
+  if (entry.kind === "acp") {
+    return {
+      id: providerId,
+      name: entry.name,
+      kind: "acp",
+      // ACP has no native outputSchema parameter; we put the schema in the prompt and retry with Zod errors (plan §10a).
+      capabilities: { structuredOutput: false, vision: false, maxContext: 128_000, allowPbq: true },
+      async detect() {
+        if (!deps.acp) {
+          return { available: false, detail: "Available in the Tauri desktop app (not plain browser)" };
+        }
+        const cmd = (config.acpCommand ?? "").trim();
+        if (!cmd) {
+          return { available: false, detail: "Enter an ACP command (e.g. opencode acp)" };
+        }
+        try {
+          assertAcpCommandAllowed(cmd);
+        } catch (err) {
+          return {
+            available: false,
+            detail: err instanceof AIPolicyError ? err.message : "Disallowed ACP command",
+          };
+        }
+        return deps.acp.detect(cmd);
+      },
+      async generate(req) {
+        assertProviderAllowed(providerId, config);
+        const cmd = (config.acpCommand ?? "").trim();
+        assertAcpCommandAllowed(cmd);
+        if (!deps.acp) {
+          throw new Error("ACP client requires the Tauri desktop runtime.");
+        }
+        return generateWithRetry(req, async (prompt, jsonSchema) => {
+          const fullPrompt = `${req.system}\n\n${prompt}\n\nRespond ONLY with a single JSON object matching this schema:\n${JSON.stringify(jsonSchema)}`;
+          const text = await deps.acp!.prompt(cmd, fullPrompt);
+          return extractJsonObject(text);
         });
       },
     };
