@@ -9,9 +9,11 @@ import {
 import {
   Button,
   CheckCircleIcon,
+  CpuIcon,
   RefreshIcon,
   StatusBadge,
   Switch,
+  WifiOffIcon,
 } from "@kenning/ui";
 import {
   buildProvider,
@@ -43,10 +45,17 @@ export function SettingsView({
         }),
       );
       setStatuses(Object.fromEntries(entries));
+      return entries;
     } finally {
       setDetecting(false);
     }
   }, [config]);
+
+  const checkNow = async () => {
+    const entries = await runDetectAll();
+    const found = entries.filter(([, st]) => st.available).map(([id]) => PROVIDER_CATALOG.find((p) => p.id === id)!.name);
+    setMessage(found.length > 0 ? `Found ${found.join(", ")}.` : "Checked. No providers are running or set up yet.");
+  };
 
   useEffect(() => {
     void runDetectAll();
@@ -74,26 +83,26 @@ export function SettingsView({
   const groups: Array<{ title: string; subtitle: string; items: ProviderCatalogEntry[] }> = [
     {
       title: "Local models",
-      subtitle: "Auto-detected on default localhost ports. Runs completely on your machine.",
+      subtitle: "Run on this computer. Nothing leaves it.",
       items: PROVIDER_CATALOG.filter((p) => p.kind === "local"),
     },
     {
-      title: "API key providers",
+      title: "Cloud APIs",
       subtitle: isTauriRuntime()
-        ? "Keys are stored securely in your OS Keychain."
-        : "In browser dev mode, keys stay in session memory only. In the Tauri desktop app, they use your OS Keychain.",
+        ? "Your key is kept in the macOS Keychain. Tutor questions are sent to the provider."
+        : "In the browser, keys stay in memory for this session only. The desktop app keeps them in the Keychain.",
       items: PROVIDER_CATALOG.filter((p) => p.kind === "api_key"),
     },
     {
-      title: "Subscription CLI bridges (opt-in)",
+      title: "Your signed-in CLI",
       subtitle:
-        "Launches your own installed, signed-in CLI in an empty temp dir with tools disabled. Kenning never sees or stores tokens.",
+        "Runs your own CLI in an empty folder with its tools turned off. Kenning never sees your login.",
       items: PROVIDER_CATALOG.filter((p) => p.kind === "cli_bridge"),
     },
     {
-      title: "Locked-down ACP agent client (opt-in)",
+      title: "ACP agent",
       subtitle:
-        "Spawns your own ACP-compatible agent binary over stdio in an empty temp dir with zero filesystem or terminal capabilities advertised.",
+        "Starts your own ACP agent in an empty folder, with no file or terminal access offered to it.",
       items: PROVIDER_CATALOG.filter((p) => p.kind === "acp"),
     },
   ];
@@ -106,23 +115,33 @@ export function SettingsView({
     });
   };
 
+  const activeEntry = config.noAiMode ? null : PROVIDER_CATALOG.find((p) => p.id === config.activeProviderId) ?? null;
+  const stateTitle = activeEntry ? `AI requests go to ${activeEntry.name}` : "Nothing leaves this computer";
+  const stateDetail = config.noAiMode
+    ? "No-AI mode is on. Kenning makes no AI network or CLI calls. Practice, exams, review and notes packs all work without it."
+    : !activeEntry
+      ? "No AI provider is connected. Connect one below to use the tutor and AI grading."
+      : activeEntry.kind === "local"
+        ? "It runs on this computer, so your answers stay here."
+        : activeEntry.kind === "api_key"
+          ? "Tutor questions and your explanations are sent to the provider over the internet."
+          : "Tutor questions go through your own signed-in tool, under your own plan.";
+
   return (
     <div className="stack-page">
       <header className="screen-head">
         <div>
-          <h1 className="screen-title">AI & privacy</h1>
-          <p className="screen-sub">
-            Curated packs, Exam Simulation, FSRS Review, Mastery, and Rule-Based Notes work offline without AI. Connect a provider only when needed.
-          </p>
+          <h1 className="screen-title">AI &amp; privacy</h1>
+          <p className="screen-sub">The tutor and AI grading are optional. Everything else runs offline.</p>
         </div>
         <Button
           variant="secondary"
           size="sm"
           icon={<RefreshIcon size={14} />}
           disabled={detecting}
-          onClick={() => void runDetectAll()}
+          onClick={() => void checkNow()}
         >
-          {detecting ? "Detecting…" : "Re-detect providers"}
+          {detecting ? "Checking…" : "Check for providers"}
         </Button>
       </header>
 
@@ -133,20 +152,17 @@ export function SettingsView({
         </div>
       )}
 
-      <section className={`sheet ${config.noAiMode ? "noai-banner-active" : ""}`}>
-        <div className="k-section-head" style={{ marginBottom: 0 }}>
-          <div>
-            <h2 className="sheet-title" style={{ margin: 0 }}>
-              No-AI mode
-            </h2>
-            <p className="k-muted-text">
-              When enabled, Kenning guarantees zero AI network or CLI calls anywhere in the app.
-            </p>
-          </div>
-          <div className="switch-row" onClick={() => toggleNoAi(!config.noAiMode)}>
-            <Switch checked={config.noAiMode} onChange={toggleNoAi} label="Toggle No-AI mode" />
-            <strong>{config.noAiMode ? "No-AI mode on" : "Allow AI providers"}</strong>
-          </div>
+      <section className={`sheet privacy-state ${activeEntry && activeEntry.kind !== "local" ? "is-sending" : ""}`}>
+        <span className="privacy-state-icon" aria-hidden="true">
+          {activeEntry ? <CpuIcon size={20} /> : <WifiOffIcon size={20} />}
+        </span>
+        <div>
+          <h2 className="sheet-title">{stateTitle}</h2>
+          <p className="k-muted-text">{stateDetail}</p>
+        </div>
+        <div className="switch-row" onClick={() => toggleNoAi(!config.noAiMode)}>
+          <Switch checked={config.noAiMode} onChange={toggleNoAi} label="No-AI mode" />
+          <strong>No-AI mode</strong>
         </div>
       </section>
 
@@ -155,7 +171,7 @@ export function SettingsView({
           <h2 className="sheet-title" style={{ marginBottom: 4 }}>
             {group.title}
           </h2>
-          <p className="k-muted-text">{group.subtitle}</p>
+          <p className="k-muted-text provider-group-sub">{group.subtitle}</p>
           <div className="provider-list">
             {group.items.map((p) => {
               const st = statuses[p.id];
@@ -165,7 +181,7 @@ export function SettingsView({
               const optedIn = bridgeKey ? Boolean(config.bridgeOptIn[bridgeKey]) : true;
 
               return (
-                <article key={p.id} className={`provider-card ${active ? "is-active" : ""}`}>
+                <article key={p.id} className={`provider-row ${active ? "is-active" : ""}`}>
                   <div className="provider-head">
                     <div className="provider-title-row">
                       <strong>{p.name}</strong>
@@ -174,17 +190,24 @@ export function SettingsView({
                         label={st ? st.detail : "Checking…"}
                       />
                     </div>
-                    <Button
-                      variant={active ? "secondary" : "primary"}
-                      size="sm"
-                      disabled={config.noAiMode || active || (Boolean(bridgeKey) && !optedIn)}
-                      onClick={() => onChange({ ...config, activeProviderId: p.id })}
-                    >
-                      {active ? "Active" : "Use provider"}
-                    </Button>
+                    {active ? (
+                      <span className="provider-in-use">
+                        <CheckCircleIcon size={14} /> In use
+                      </span>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={config.noAiMode || (Boolean(bridgeKey) && !optedIn)}
+                        title={config.noAiMode ? "Turn off No-AI mode first" : undefined}
+                        onClick={() => onChange({ ...config, activeProviderId: p.id })}
+                      >
+                        Use {p.name.replace(/\s*\(.*\)$/, "")}
+                      </Button>
+                    )}
                   </div>
 
-                  <p className="k-muted-text">{p.description}</p>
+                  <p className="k-muted-text provider-desc">{p.description}</p>
                   {p.notice && <p className="provider-notice">{p.notice}</p>}
 
                   {p.kind === "api_key" && (
@@ -299,7 +322,7 @@ export function SettingsView({
                   onChange={(v) => onChange({ ...config, allowLocalPbq: v })}
                   label="Allow local models to generate PBQs"
                 />
-                <span>Allow local models to generate PBQs (off by default for smaller models)</span>
+                <span>Let local models write PBQs (off by default; small models get them wrong)</span>
               </div>
             </div>
           )}

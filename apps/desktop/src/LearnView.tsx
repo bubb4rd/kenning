@@ -39,7 +39,15 @@ export function LearnView({
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const masteryByObj = useMemo(() => new Map(masteries.map((m) => [m.objectiveId, m])), [masteries]);
 
-  const [objectiveId, setObjectiveId] = useState(exam.objectives[0]!.id);
+  // Open on the first objective not started yet; once all are, the weakest one.
+  const [objectiveId, setObjectiveId] = useState(() => {
+    const unstarted = exam.objectives.find((o) => !(masteryByObj.get(o.id)?.attempts ?? 0));
+    if (unstarted) return unstarted.id;
+    const weakest = [...exam.objectives].sort(
+      (a, b) => (masteryByObj.get(a.id)?.score ?? 0) - (masteryByObj.get(b.id)?.score ?? 0),
+    )[0];
+    return (weakest ?? exam.objectives[0]!).id;
+  });
   const [stage, setStage] = useState<LearnStage>("walkthrough");
   const [recallIndex, setRecallIndex] = useState(0);
   const [gradedCurrent, setGradedCurrent] = useState(false);
@@ -136,51 +144,89 @@ export function LearnView({
   const recallDone = stage === "applied" || stage === "done";
   const appliedDone = stage === "done";
 
+  const startedCount = exam.objectives.filter((o) => (masteryByObj.get(o.id)?.attempts ?? 0) > 0).length;
+  const stepClass = (active: boolean, done: boolean) => (active ? "step-active" : done ? "step-done" : "");
+
   return (
     <div className="stack-page">
       <header className="screen-head">
         <div>
           <h1 className="screen-title">Learn</h1>
-          <p className="screen-sub">
-            {exam.code} · Walkthrough, recall checks, and an applied challenge per objective.
+          <p className="screen-sub tabular">
+            {startedCount} of {exam.objectives.length} objectives started
           </p>
         </div>
-        <label className="field-label">
-          <span>Objective</span>
-          <select value={objective.id} onChange={(e) => selectObjective(e.target.value)}>
-            {exam.objectives.map((o) => {
-              const m = masteryByObj.get(o.id);
-              const badge = m && m.attempts > 0 ? ` (${Math.round(m.score * 100)}%)` : " (new)";
-              return (
-                <option key={o.id} value={o.id}>
-                  {o.id} · {o.title}
-                  {badge}
-                </option>
-              );
-            })}
-          </select>
-        </label>
       </header>
 
-      <ol className="learn-stepper" aria-label="Lesson progress">
-        <li className={stage === "walkthrough" ? "step-active" : "step-done"}>
-          {walkthroughDone && <CheckCircleIcon size={15} />}
-          <span className="tabular">1. Concept walkthrough</span>
+      <div className="learn-layout">
+        <nav className="learn-rail" aria-label="Objectives">
+          {exam.blueprint.domains.map((d) => (
+            <div key={d.id} className="learn-rail-group">
+              <p className="learn-rail-domain">
+                <span className="tabular">{d.id}.0</span> {d.title}
+              </p>
+              <ul>
+                {exam.objectives
+                  .filter((o) => o.domainId === d.id)
+                  .map((o) => {
+                    const m = masteryByObj.get(o.id);
+                    const pct = m && m.attempts > 0 ? Math.round(m.score * 100) : null;
+                    const current = o.id === objective.id;
+                    return (
+                      <li key={o.id}>
+                        <button
+                          type="button"
+                          className={`learn-rail-item ${current ? "is-current" : ""}`}
+                          aria-current={current ? "true" : undefined}
+                          onClick={() => selectObjective(o.id)}
+                        >
+                          <span className="learn-rail-id tabular">{o.id}</span>
+                          <span className="learn-rail-title">{o.title}</span>
+                          <span className={`learn-rail-pct tabular ${pct === null ? "is-new" : meterTone(pct)}`}>
+                            <span
+                              className="learn-rail-meter"
+                              role="meter"
+                              aria-label="Mastery"
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-valuenow={pct ?? 0}
+                              aria-valuetext={pct === null ? "Not started" : `${pct}%`}
+                            >
+                              <span style={{ width: `${pct ?? 0}%` }} />
+                            </span>
+                            <span aria-hidden="true">{pct === null ? "New" : `${pct}%`}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div className="learn-main">
+      <ol className="learn-steps" aria-label="Lesson progress">
+        <li className={stepClass(stage === "walkthrough", walkthroughDone)}>
+          {walkthroughDone ? <CheckCircleIcon size={14} /> : <span className="learn-step-n">1</span>}
+          <span>Read</span>
         </li>
-        <li className={stage === "recall" ? "step-active" : recallDone ? "step-done" : ""}>
-          {recallDone && <CheckCircleIcon size={15} />}
-          <span className="tabular">2. Recall ({recallItems.length})</span>
+        <li className={stepClass(stage === "recall", recallDone)}>
+          {recallDone ? <CheckCircleIcon size={14} /> : <span className="learn-step-n">2</span>}
+          <span className="tabular">
+            Recall{recallItems.length > 0 ? ` (${recallItems.length})` : ""}
+          </span>
         </li>
-        <li className={stage === "applied" ? "step-active" : appliedDone ? "step-done" : ""}>
-          {appliedDone && <CheckCircleIcon size={15} />}
-          <span>3. Applied check</span>
+        <li className={stepClass(stage === "applied", appliedDone)}>
+          {appliedDone ? <CheckCircleIcon size={14} /> : <span className="learn-step-n">3</span>}
+          <span>Apply</span>
         </li>
       </ol>
 
       {stage === "walkthrough" && (
         <section className="sheet">
           <h2 className="sheet-title">
-            <span className="tabular">{objective.id}</span> · {objective.title}
+            <span className="tabular">{objective.id}</span> {objective.title}
           </h2>
           {concepts.length > 0 && (
             <div className="concept-row">
@@ -192,7 +238,7 @@ export function LearnView({
             </div>
           )}
           <div className="learn-notes">
-            <strong>Core takeaways</strong>
+            <strong>What to know</strong>
             {takeaways.length > 0 ? (
               <ul className="learn-notes-list">
                 {takeaways.map((t, i) => (
@@ -209,7 +255,7 @@ export function LearnView({
             disabled={recallItems.length === 0 && !appliedItem}
             onClick={advanceFromWalkthrough}
           >
-            Start recall check
+            {recallItems.length > 0 ? "Check what you recall" : "Try the applied question"}
           </Button>
         </section>
       )}
@@ -218,7 +264,7 @@ export function LearnView({
         <section className="stage-active">
           <div className="stage-meta-bar">
             <span className="tabular">
-              Recall {recallIndex + 1} of {recallItems.length} ·{" "}
+              Recall {recallIndex + 1} of {recallItems.length},{" "}
               <strong>{TYPE_LABEL[recallItems[recallIndex]!.type]}</strong>
             </span>
             {gradedCurrent && (
@@ -239,7 +285,7 @@ export function LearnView({
         <section className="stage-active">
           <div className="stage-meta-bar">
             <span>
-              Applied challenge · <strong>{TYPE_LABEL[appliedItem.type]}</strong>
+              Applied question, <strong>{TYPE_LABEL[appliedItem.type]}</strong>
             </span>
             {gradedCurrent && (
               <Button variant="primary" size="sm" icon={<CheckCircleIcon size={14} />} onClick={() => setStage("done")}>
@@ -258,12 +304,11 @@ export function LearnView({
       {stage === "done" && (
         <section className="sheet">
           <h2 className="sheet-title">
-            Lesson complete · {objective.id} {objective.title}
+            <span className="tabular">{objective.id}</span> {objective.title}: done
           </h2>
           <p className="k-muted-text" style={{ marginBottom: 16 }}>
-            Completed <span className="tabular">{sessionScores.length}</span> check
-            {sessionScores.length === 1 ? "" : "s"}
-            {avgScore !== null ? ` · Session average ${avgScore}%` : ""}. Mastery and FSRS schedules updated.
+            <span className="tabular">{sessionScores.length}</span> check{sessionScores.length === 1 ? "" : "s"} answered
+            {avgScore !== null ? `, ${avgScore}% on average` : ""}. Missed items will come back in Review.
           </p>
           <div className="form-actions">
             <Button variant="secondary" icon={<RefreshIcon size={14} />} onClick={() => selectObjective(objective.id)}>
@@ -281,6 +326,12 @@ export function LearnView({
           </div>
         </section>
       )}
+        </div>
+      </div>
     </div>
   );
+}
+
+function meterTone(pct: number): string {
+  return pct >= 75 ? "is-good" : pct >= 55 ? "is-mid" : "is-low";
 }

@@ -404,44 +404,51 @@ pre code {
 
 .k-segmented {
   display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-stone);
+  align-items: stretch;
+  gap: 18px;
+  border-bottom: 1px solid var(--border-hairline);
 }
 
 .k-seg-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 1px;
+  margin-bottom: -1px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   background: transparent;
   box-shadow: none;
   color: var(--ink-secondary);
   font-size: var(--type-small);
   font-weight: 500;
+  transition: color var(--dur-fast) var(--ease-studio), border-color var(--dur-fast) var(--ease-studio);
+}
+
+.k-segmented-sm {
+  gap: 14px;
 }
 
 .k-segmented-sm .k-seg-btn {
-  height: 24px;
-  padding: 0 8px;
+  height: 28px;
   font-size: var(--type-micro);
 }
 
 .k-seg-btn:hover:not(:disabled) {
-  background: rgba(20, 20, 19, 0.04);
   color: var(--ink-primary);
 }
 
+.k-seg-btn:focus-visible {
+  outline: 2px solid var(--accent-cobalt);
+  outline-offset: 2px;
+}
+
 .k-seg-btn.is-on {
-  background: var(--bg-surface);
   color: var(--ink-primary);
-  box-shadow: var(--shadow-raised);
+  font-weight: 600;
+  border-bottom-color: var(--ink-primary);
 }
 
 .k-seg-btn.is-on svg {
@@ -1251,6 +1258,7 @@ tr.k-fail,
   width: 100%;
   border-collapse: collapse;
   font-size: var(--type-body);
+  font-variant-numeric: tabular-nums;
 }
 
 .k-table th,

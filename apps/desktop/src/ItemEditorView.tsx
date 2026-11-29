@@ -1,7 +1,45 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { checkItem, Item, type Pack } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
-import { Button, CheckCircleIcon, PlusIcon } from "@kenning/ui";
+import { AlertCircleIcon, Button, CheckCircleIcon, ItemView, PlusIcon } from "@kenning/ui";
+
+const FIELD_NAMES: Record<string, string> = {
+  stem: "Question",
+  statement: "Statement",
+  prompt: "Prompt",
+  scenario: "Scenario",
+  choices: "Choices",
+  answer: "Correct answer",
+  answers: "Correct answers",
+  left: "Matching pairs",
+  right: "Matching pairs",
+  pairs: "Matching pairs",
+  steps: "Steps",
+  correctOrder: "Steps",
+  fields: "Setting fields",
+  panelTitle: "Panel title",
+  explanation: "Explanation",
+};
+
+const FIELD_ORDER = Object.keys(FIELD_NAMES);
+
+function describeIssue(path: PropertyKey[], message: string): string {
+  const field = FIELD_NAMES[String(path[0] ?? "")] ?? "This question";
+  if (/is not a choice id/i.test(message)) return "Mark a filled-in choice as correct";
+  // Nested parts name the row: choices[1].why becomes "Choice B: say why it's right or wrong".
+  if (path[0] === "choices" && typeof path[1] === "number" && path[2] === "why") {
+    return `Choice ${String.fromCharCode(65 + path[1])}: say why it's right or wrong`;
+  }
+  if (path[0] === "fields" && typeof path[1] === "number" && path.length > 2) {
+    return `Setting field ${path[1] + 1}: ${String(path[2])} is missing`;
+  }
+  if (/at least 1 character|too_small.*string|>=1 characters/i.test(message) || /Too small: expected string/i.test(message)) {
+    return `${field} is empty`;
+  }
+  const min = message.match(/(?:at least|>=)\s*(\d+)/);
+  if (min && /array|element|item/i.test(message)) return `${field}: add at least ${min[1]}`;
+  return `${field}: ${message.charAt(0).toLowerCase()}${message.slice(1)}`;
+}
 
 type EditableType = "mcq.single" | "mcq.multi" | "tf" | "matching" | "ordering" | "pbq.config";
 
@@ -63,9 +101,9 @@ export function ItemEditorView({
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
-  const buildCandidate = (): unknown => {
+  const buildCandidate = (idOverride?: string): unknown => {
     const now = new Date().toISOString();
-    const id = `manual-${type.replace(".", "-")}-${slugify(stem)}-${Date.now().toString(36).slice(-4)}`;
+    const id = idOverride ?? `manual-${type.replace(".", "-")}-${slugify(stem)}-${Date.now().toString(36).slice(-4)}`;
     const base = {
       id,
       objectives: [qualifyObj(objectiveId)],
@@ -178,13 +216,32 @@ export function ItemEditorView({
     setExplanation("");
   };
 
+  // Validate as the author types, so the save button is never a surprise.
+  const preview = useMemo(() => {
+    const candidate = buildCandidate("preview");
+    const parsed = Item.safeParse(candidate);
+    if (!parsed.success) {
+      // Follow the form's order, top to bottom.
+      const rank = (p: PropertyKey[]) => {
+        const i = FIELD_ORDER.indexOf(String(p[0] ?? ""));
+        return i === -1 ? FIELD_ORDER.length : i;
+      };
+      const issues = [...parsed.error.issues].sort((a, b) => rank(a.path) - rank(b.path));
+      const problems = [...new Set(issues.map((i) => describeIssue(i.path, i.message)))];
+      return { item: null, problems };
+    }
+    return { item: parsed.data, problems: checkItem(parsed.data).map((i) => i.message) };
+    // buildCandidate reads every field below; listing them keeps the preview in step.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type, objectiveId, difficulty, stem, explanation, choices, singleAnswer, multiAnswers, tfAnswer, pairs, stepsText, panelTitle, configFields]);
+
   return (
     <div className="stack-page">
       <header className="screen-head">
         <div>
-          <h1 className="screen-title">Author item</h1>
+          <h1 className="screen-title">Write a question</h1>
           <p className="screen-sub">
-            {pack.title}: write schema-validated questions offline as personal human-authored items.
+            Adds to {pack.title}, marked as written by you. The preview shows it the way a learner will.
           </p>
         </div>
       </header>
@@ -201,6 +258,7 @@ export function ItemEditorView({
         </div>
       )}
 
+      <div className="author-layout">
       <section className="sheet form-stack">
         <div className="form-grid-2">
           <label className="field-label">
@@ -208,10 +266,10 @@ export function ItemEditorView({
             <select value={type} onChange={(e) => setType(e.target.value as EditableType)}>
               <option value="mcq.single">Multiple choice (single answer)</option>
               <option value="mcq.multi">Multiple response (Choose 2+)</option>
-              <option value="tf">True / False (practice-only)</option>
-              <option value="matching">PBQ · Matching</option>
-              <option value="ordering">PBQ · Ordering</option>
-              <option value="pbq.config">PBQ · Configuration panel</option>
+              <option value="tf">True / False (practice only)</option>
+              <option value="matching">PBQ: Matching</option>
+              <option value="ordering">PBQ: Ordering</option>
+              <option value="pbq.config">PBQ: Configuration panel</option>
             </select>
           </label>
 
@@ -220,7 +278,7 @@ export function ItemEditorView({
             <select value={objectiveId} onChange={(e) => setObjectiveId(e.target.value)}>
               {exam.objectives.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.id} · {o.title}
+                  {o.id} {o.title}
                 </option>
               ))}
             </select>
@@ -240,7 +298,7 @@ export function ItemEditorView({
         </div>
 
         <label className="field-label">
-          <span>{type === "tf" ? "Statement" : type.startsWith("pbq") ? "Scenario" : "Question stem / prompt"}</span>
+          <span>{type === "tf" ? "Statement" : type.startsWith("pbq") ? "Scenario" : "Question"}</span>
           <textarea
             rows={3}
             value={stem}
@@ -251,7 +309,7 @@ export function ItemEditorView({
 
         {(type === "mcq.single" || type === "mcq.multi") && (
           <div className="editor-choices">
-            <strong>Choices & per-choice explanations</strong>
+            <strong>Choices, with why each is right or wrong</strong>
             {choices.map((c, idx) => (
               <div key={c.id} className="editor-choice-row">
                 {type === "mcq.single" ? (
@@ -419,11 +477,43 @@ export function ItemEditorView({
         </label>
 
         <div className="form-actions">
-          <Button variant="primary" icon={<CheckCircleIcon size={14} />} onClick={() => void handleSave()}>
-            Validate & save item
+          <Button
+            variant="primary"
+            icon={<CheckCircleIcon size={14} />}
+            disabled={preview.problems.length > 0}
+            onClick={() => void handleSave()}
+          >
+            Save question
           </Button>
         </div>
       </section>
+
+      <aside className="author-preview" aria-label="Learner preview">
+        <div className={`author-check ${preview.problems.length === 0 ? "is-ready" : ""}`} role="status">
+          {preview.problems.length === 0 ? (
+            <p>
+              <CheckCircleIcon size={14} /> Ready to save
+            </p>
+          ) : (
+            <>
+              <p>
+                <AlertCircleIcon size={14} /> Still needed
+              </p>
+              <ul>
+                {preview.problems.slice(0, 6).map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+        {preview.item ? (
+          <ItemView key={JSON.stringify(preview.item)} item={preview.item} onGraded={() => undefined} />
+        ) : (
+          <p className="author-preview-empty">The preview appears once the question has the parts above.</p>
+        )}
+      </aside>
+      </div>
     </div>
   );
 }

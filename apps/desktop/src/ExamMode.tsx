@@ -210,8 +210,9 @@ export function ExamMode({
         <header className="screen-head">
           <div>
             <h1 className="screen-title">Exam simulation</h1>
-            <p className="screen-sub">
-              {exam.title} ({exam.code}) · PBQs first, timed, no feedback until submission, full domain score report.
+            <p className="screen-sub tabular">
+              {exam.blueprint.maxQuestions} questions in {exam.blueprint.minutes} minutes, pass at{" "}
+              {exam.blueprint.passingScore} of {exam.blueprint.scale.max}. PBQs first, graded when you submit.
             </p>
           </div>
         </header>
@@ -221,7 +222,7 @@ export function ExamMode({
             <div>
               <strong>Exam in progress</strong>
               <p className="k-muted-text tabular">
-                Started {formatDate(inProgressSessions[0]!.startedAt)} · {inProgressSessions[0]!.itemIds.length} questions ·{" "}
+                Started {formatDate(inProgressSessions[0]!.startedAt)}, {inProgressSessions[0]!.itemIds.length} questions,{" "}
                 {formatClock(inProgressSessions[0]!.remainingSeconds)} left
               </p>
             </div>
@@ -232,27 +233,7 @@ export function ExamMode({
         )}
 
         <section className="sheet">
-          <h2 className="sheet-title">Configure simulation</h2>
-          <dl className="exam-blueprint-meta">
-            <div>
-              <dt>Exam-eligible bank</dt>
-              <dd className="tabular">
-                {availableCount} items ({pbqCount} PBQs)
-              </dd>
-            </div>
-            <div>
-              <dt>Blueprint format</dt>
-              <dd className="tabular">
-                Up to {exam.blueprint.maxQuestions} Qs · {exam.blueprint.minutes} min
-              </dd>
-            </div>
-            <div>
-              <dt>Passing score</dt>
-              <dd className="tabular">
-                {exam.blueprint.passingScore} / {exam.blueprint.scale.max} (est.)
-              </dd>
-            </div>
-          </dl>
+          <h2 className="sheet-title">New simulation</h2>
 
           <div className="exam-options">
             <div className="form-grid-2">
@@ -260,11 +241,11 @@ export function ExamMode({
                 <span>Length</span>
                 <select value={questionPreset} onChange={(e) => setQuestionPreset(e.target.value as "full" | "20" | "10")}>
                   <option value="full">
-                    Full available ({Math.min(availableCount, exam.blueprint.maxQuestions)} questions · {exam.blueprint.minutes}{" "}
+                    Full length ({Math.min(availableCount, exam.blueprint.maxQuestions)} questions, {exam.blueprint.minutes}{" "}
                     min)
                   </option>
-                  {availableCount >= 20 && <option value="20">20-question mini sim</option>}
-                  {availableCount >= 10 && <option value="10">10-question quick sim</option>}
+                  {availableCount >= 20 && <option value="20">20 questions</option>}
+                  {availableCount >= 10 && <option value="10">10 questions</option>}
                 </select>
               </label>
 
@@ -280,11 +261,15 @@ export function ExamMode({
                 </select>
               </label>
             </div>
+            <p className="k-muted-text tabular exam-bank-note">
+              Drawn from {availableCount} eligible questions, {pbqCount} of them PBQs, weighted by the exam&apos;s domain
+              blueprint.
+            </p>
 
             <div className="switch-row" onClick={() => setStrict((v) => !v)}>
               <Switch checked={strict} onChange={setStrict} label="Strict mode" />
               <span>
-                <strong>Strict mode</strong> — disables pausing to match testing-center conditions
+                <strong>Strict mode</strong>: no pausing, as at a testing center
               </span>
             </div>
           </div>
@@ -302,49 +287,67 @@ export function ExamMode({
         <section className="sheet">
           <h2 className="sheet-title">Past simulations</h2>
           {sessions.length === 0 ? (
-            <p className="k-muted-text">No simulations yet. Complete one to see domain scores and history.</p>
+            <p className="k-muted-text">None yet. Each finished simulation shows its score by domain here.</p>
           ) : (
-            <table className="k-table">
+            <table className="k-table exam-history">
               <thead>
                 <tr>
-                  <th scope="col">Started</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">Taken</th>
                   <th scope="col">Questions</th>
-                  <th scope="col">Est. score</th>
-                  <th scope="col">Action</th>
+                  <th scope="col">
+                    Estimated score <span className="k-muted-text">(pass {exam.blueprint.passingScore})</span>
+                  </th>
+                  <th scope="col">
+                    <span className="sr-only">Action</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {sessions.map((s) => (
-                  <tr key={s.id}>
-                    <td className="tabular">{formatDate(s.startedAt)}</td>
-                    <td>
-                      {s.status === "completed" ? (
-                        <StatusBadge
-                          status={s.report?.passed ? "correct" : "incorrect"}
-                          label={s.report?.passed ? "Pass (est.)" : "Below pass"}
-                        />
-                      ) : (
-                        <StatusBadge status="learning" label={`In progress (${formatClock(s.remainingSeconds)})`} />
-                      )}
-                    </td>
-                    <td className="tabular">{s.itemIds.length}</td>
-                    <td className="tabular">
-                      {s.report ? (
-                        <strong>
-                          {s.report.estimatedScaledScore} / {s.report.scaleMax}
-                        </strong>
-                      ) : (
-                        "–"
-                      )}
-                    </td>
-                    <td>
-                      <Button variant="secondary" size="sm" onClick={() => openSession(s)}>
-                        {s.status === "completed" ? "View report" : "Resume"}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+                {sessions.map((s) => {
+                  const min = exam.blueprint.scale.min;
+                  const span = exam.blueprint.scale.max - min;
+                  const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - min) / span) * 100))}%`;
+                  return (
+                    <tr key={s.id}>
+                      <td className="tabular">{formatDate(s.startedAt)}</td>
+                      <td className="tabular">{s.itemIds.length}</td>
+                      <td>
+                        {s.report ? (
+                          <div className="exam-score-cell">
+                            <span
+                              className="exam-score-track"
+                              role="meter"
+                              aria-label="Estimated score"
+                              aria-valuemin={exam.blueprint.scale.min}
+                              aria-valuemax={exam.blueprint.scale.max}
+                              aria-valuenow={s.report.estimatedScaledScore}
+                              aria-valuetext={`${s.report.estimatedScaledScore}, pass mark ${exam.blueprint.passingScore}`}
+                            >
+                              <span
+                                className={`exam-score-fill ${s.report.passed ? "is-pass" : "is-below"}`}
+                                style={{ width: pos(s.report.estimatedScaledScore) }}
+                              />
+                              <span className="exam-score-pass" style={{ left: pos(exam.blueprint.passingScore) }} />
+                            </span>
+                            <strong className="tabular">{s.report.estimatedScaledScore}</strong>
+                            <span className={`exam-score-delta tabular ${s.report.passed ? "is-good" : "is-low"}`}>
+                              {s.report.passed
+                                ? "Pass"
+                                : `${exam.blueprint.passingScore - s.report.estimatedScaledScore} short`}
+                            </span>
+                          </div>
+                        ) : (
+                          <StatusBadge status="learning" label={`In progress, ${formatClock(s.remainingSeconds)} left`} />
+                        )}
+                      </td>
+                      <td className="exam-history-action">
+                        <Button variant="secondary" size="sm" onClick={() => openSession(s)}>
+                          {s.status === "completed" ? "View report" : "Resume"}
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}

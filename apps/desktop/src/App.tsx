@@ -5,6 +5,7 @@ import {
   IS_PBQ,
   isNoAiPack,
   isReviewDue,
+  itemPrompt,
   normalizeObjectiveId,
   Pack,
   primaryDomainForItem,
@@ -106,6 +107,13 @@ const NAV_ITEMS: NavEntry[] = [
   { id: "author", label: "Author", Icon: PencilIcon, key: "9" },
   { id: "settings", label: "AI & privacy", Icon: GearIcon, key: "0" },
 ];
+
+const TAB_IDS = new Set<string>(NAV_ITEMS.map((n) => n.id));
+
+function tabFromHash(): AppTab | null {
+  const id = window.location.hash.replace(/^#\/?/, "");
+  return TAB_IDS.has(id) ? (id as AppTab) : null;
+}
 
 export function App() {
   if (BUNDLED_PACKS.length === 0) {
@@ -249,7 +257,25 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
   const issues = useMemo(() => checkPack(pack), [pack]);
 
-  const [tab, setTab] = useState<AppTab>("practice");
+  const [tab, setTabState] = useState<AppTab>(() => tabFromHash() ?? "practice");
+  const setTab = useCallback((next: AppTab) => {
+    setTabState(next);
+    if (tabFromHash() !== next) window.history.pushState(null, "", `#/${next}`);
+  }, []);
+
+  // Keep the screen addressable: back/forward and pasted #/screen links work.
+  useEffect(() => {
+    const onHash = () => {
+      const t = tabFromHash();
+      if (t) setTabState(t);
+    };
+    window.addEventListener("hashchange", onHash);
+    window.addEventListener("popstate", onHash);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("popstate", onHash);
+    };
+  }, []);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -313,7 +339,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [setTab]);
 
   const refreshPackData = useCallback(async (repo: Repository, targetPack: Pack, targetExamCode: string) => {
     const [latestGrades, latestSessions, schedule, ...examMasteries] = await Promise.all([
@@ -334,6 +360,13 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     void openRepository().then(async (handle) => {
       for (const bundled of initialPacks) {
         await handle.repo.upsertPack(bundled);
+      }
+      if (import.meta.env.DEV && handle.backend === "localStorage" && new URLSearchParams(window.location.search).has("demo")) {
+        const existing = await handle.repo.listResponses(initialPacks[0]!.id, { limit: 1 });
+        if (existing.length === 0) {
+          const { seedDemoHistory } = await import("./devSeed.ts");
+          await seedDemoHistory(handle.repo, initialPacks[0]!);
+        }
       }
       const summaries = await handle.repo.listPacks();
       const loaded: Pack[] = [];
@@ -684,8 +717,10 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     <h1 className="screen-title">Practice</h1>
                     <p className="screen-sub">
                       {adaptiveReason
-                        ? `Recommended: ${adaptiveReason}`
-                        : `${items.length} item${items.length === 1 ? "" : "s"} in ${exam.code} · immediate grading and explanations`}
+                        ? `Picked for you: ${adaptiveReason}`
+                        : `Question ${Math.max(1, items.findIndex((i) => i.id === selected?.id) + 1)} of ${items.length}${
+                            objectiveFilter === "all" ? "" : `, objective ${objectiveFilter}`
+                          }`}
                     </p>
                   </div>
                   <div className="head-actions">
@@ -776,8 +811,8 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     <div className="rail-head">
                       <div>
                         <span className="rail-title">Questions</span>
-                        <div className="k-muted-text tabular" style={{ fontSize: "0.72rem" }}>
-                          {items.filter((i) => results[i.id]?.correct).length}/{items.length} solved
+                        <div className="rail-sub tabular">
+                          {items.filter((i) => results[i.id]?.correct).length} of {items.length} solved
                         </div>
                       </div>
                       <MasteryRing
@@ -814,7 +849,10 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                       </label>
                     </div>
 
-                    <ul className="item-list">
+                    <ul
+                      className="item-list"
+                      data-tells-ok="clipped-text each row previews the question's opening; the full question opens beside it on click"
+                    >
                       {items.map((i, idx) => {
                         const g = results[i.id];
                         const isCurrent = i.id === selected?.id;
@@ -831,8 +869,13 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                             >
                               <span className="queue-idx tabular">{idx + 1}</span>
                               <span className="queue-body">
-                                <span className="queue-type">{TYPE_LABEL[i.type]}</span>
-                                <span className="queue-obj tabular">{i.objectives.join(", ")}</span>
+                                <span className="queue-type">
+                                  {TYPE_LABEL[i.type]}
+                                  <span className="queue-obj tabular">{i.objectives.join(", ")}</span>
+                                </span>
+                                <span className="queue-prompt" title={itemPrompt(i)}>
+                                  {itemPrompt(i)}
+                                </span>
                               </span>
                               {g && (
                                 <span
@@ -880,6 +923,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 repo={storage.repo}
                 schedule={reviewSchedule}
                 onReviewed={() => refreshPackData(storage.repo, pack, exam.code)}
+                onStartPractice={() => setTab("practice")}
               />
             )}
 

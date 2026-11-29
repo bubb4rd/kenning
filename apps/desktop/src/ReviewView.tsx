@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import {
   createItemVariant,
   isReviewDue,
+  itemPrompt,
   primaryDomainForItem,
   TYPE_LABEL,
   type AnyResponse,
@@ -10,7 +11,7 @@ import {
   type ReviewCard,
 } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
-import { Button, CheckCircleIcon, ChevronRightIcon, ItemView, StatusBadge } from "@kenning/ui";
+import { Button, CheckCircleIcon, ChevronRightIcon, ClipboardCheckIcon, ItemView, StatusBadge } from "@kenning/ui";
 
 function formatDue(iso: string): string {
   const diffMs = Date.parse(iso) - Date.now();
@@ -22,18 +23,42 @@ function formatDue(iso: string): string {
   return `In ${Math.round(hrs / 24)}d`;
 }
 
+function describeCard(card: ReviewCard): string {
+  const seen = card.reps + card.lapses;
+  const missed = card.lapses === 0 ? "never missed" : `missed ${card.lapses === 1 ? "once" : `${card.lapses} times`}`;
+  const gap = card.stability < 1 ? "remembered for under a day" : `remembered for about ${Math.round(card.stability)} days`;
+  return `Seen ${seen === 1 ? "once" : `${seen} times`}, ${missed}, ${gap}`;
+}
+
+/** Cards due on each of the next 7 days; day 0 also holds everything overdue. */
+function weekForecast(cards: ReviewCard[]): Array<{ label: string; count: number }> {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(start.getTime() + i * 86_400_000);
+    return { label: i === 0 ? "Today" : d.toLocaleDateString(undefined, { weekday: "short" }), count: 0 };
+  });
+  for (const c of cards) {
+    const idx = Math.max(0, Math.floor((Date.parse(c.dueAt) - start.getTime()) / 86_400_000));
+    if (idx < 7) days[idx]!.count++;
+  }
+  return days;
+}
+
 export function ReviewView({
   pack,
   examCode,
   repo,
   schedule,
   onReviewed,
+  onStartPractice,
 }: {
   pack: Pack;
   examCode: string;
   repo: Repository;
   schedule: ReviewCard[];
   onReviewed: () => Promise<void>;
+  onStartPractice: () => void;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const itemsById = useMemo(() => new Map(pack.items.map((i) => [i.id, i])), [pack]);
@@ -50,6 +75,7 @@ export function ReviewView({
   const dueCards = useMemo(() => examCards.filter((c) => isReviewDue(c)), [examCards]);
   const [activeItemId, setActiveItemId] = useState<string | null>(dueCards[0]?.itemId ?? null);
   const [gradedCurrent, setGradedCurrent] = useState(false);
+  const [reviewedCount, setReviewedCount] = useState(0);
   const openedAt = useRef(Date.now());
 
   const currentCard =
@@ -84,6 +110,7 @@ export function ReviewView({
       elapsedMs,
     });
     setGradedCurrent(true);
+    setReviewedCount((n) => n + 1);
     await onReviewed();
   };
 
@@ -94,44 +121,62 @@ export function ReviewView({
     openedAt.current = Date.now();
   };
 
+  const forecast = useMemo(() => weekForecast(examCards), [examCards]);
+  const forecastMax = Math.max(1, ...forecast.map((d) => d.count));
+  const upcoming = useMemo(
+    () => [...examCards].sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt)).slice(0, 12),
+    [examCards],
+  );
+  const nextDue = upcoming.find((c) => !isReviewDue(c));
+  const sessionTotal = reviewedCount + dueCards.length;
+
   return (
     <div className="stack-page">
       <header className="screen-head">
         <div>
-          <h1 className="screen-title">Spaced review</h1>
-          <p className="screen-sub">
-            {exam.code} · FSRS scheduling brings back missed items quickly and spaces mastered ones further apart.
+          <h1 className="screen-title">Review</h1>
+          <p className="screen-sub tabular">
+            {examCards.length === 0
+              ? "Questions you answer in Practice, Learn and Drill are scheduled here"
+              : dueCards.length > 0
+                ? `${dueCards.length} card${dueCards.length === 1 ? "" : "s"} due now, ${examCards.length} scheduled in all`
+                : `Nothing due. ${examCards.length} cards scheduled`}
           </p>
-        </div>
-        <div className="head-stats tabular">
-          <span>
-            <strong>{dueCards.length}</strong> due now
-          </span>
-          <span>
-            <strong>{examCards.length}</strong> tracked
-          </span>
         </div>
       </header>
 
+      {sessionTotal > 0 && (
+        <div className="review-progress">
+          <div
+            className="review-progress-track"
+            role="progressbar"
+            aria-label="Cards reviewed this session"
+            aria-valuemin={0}
+            aria-valuemax={sessionTotal}
+            aria-valuenow={reviewedCount}
+          >
+            <span style={{ width: `${(reviewedCount / sessionTotal) * 100}%` }} />
+          </div>
+          <span className="tabular">
+            {reviewedCount} reviewed, {dueCards.length} to go
+          </span>
+        </div>
+      )}
+
       {renderedItem && currentCard ? (
         <section className="stage-active">
-          <div className="stage-meta-bar">
-            <span className="tabular" style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <span>
-                Stability <strong>{currentCard.stability}d</strong> · Reps <strong>{currentCard.reps}</strong> · Lapses{" "}
-                <strong>{currentCard.lapses}</strong>
-              </span>
-              {isVariantRequeue && (
-                <StatusBadge
-                  status="learning"
-                  label="Variant · re-queued after miss"
-                  title="Missed applied items return as shuffled or re-parameterized variants"
-                />
-              )}
-            </span>
+          <div className="stage-line">
+            <span>{describeCard(currentCard)}</span>
+            {isVariantRequeue && (
+              <StatusBadge
+                status="learning"
+                label="Variant"
+                title="Missed applied questions come back with shuffled choices or new values"
+              />
+            )}
             {gradedCurrent && (
               <Button variant="primary" size="sm" icon={<ChevronRightIcon size={14} />} onClick={goNext}>
-                {dueCards.length > 0 ? "Next due card" : "Finish queue"}
+                {dueCards.length > 0 ? "Next card" : "Finish"}
               </Button>
             )}
           </div>
@@ -141,52 +186,72 @@ export function ReviewView({
             onGraded={(g, r) => void handleGraded(g, r)}
           />
         </section>
-      ) : (
-        <section className="sheet">
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-            <CheckCircleIcon size={18} />
-            <h2 className="sheet-title" style={{ margin: 0 }}>
-              You are caught up
-            </h2>
-          </div>
+      ) : examCards.length === 0 ? (
+        <section className="sheet review-empty">
+          <h2 className="sheet-title">Nothing to review yet</h2>
           <p className="k-muted-text">
-            {examCards.length === 0
-              ? "Practice or complete an exam simulation first. Every graded attempt feeds your FSRS review queue automatically."
-              : "No cards are due right now. Upcoming scheduled reviews appear below."}
+            Every question you answer gets a review date. Ones you miss come back within a day; ones you know drift
+            further out.
+          </p>
+          <Button variant="primary" icon={<ClipboardCheckIcon size={14} />} onClick={onStartPractice}>
+            Answer questions in Practice
+          </Button>
+        </section>
+      ) : (
+        <section className="sheet review-empty">
+          <h2 className="sheet-title">
+            <CheckCircleIcon size={18} /> All caught up
+          </h2>
+          <p className="k-muted-text tabular">
+            {nextDue ? `The next card is due ${formatDue(nextDue.dueAt).toLowerCase()}.` : "No cards are scheduled."}
           </p>
         </section>
       )}
 
       {examCards.length > 0 && (
         <section className="sheet">
-          <h2 className="sheet-title">Scheduled cards</h2>
-          <table className="k-table">
+          <div className="k-section-head">
+            <h2 className="sheet-title" style={{ margin: 0 }}>
+              Coming up
+            </h2>
+          </div>
+          <div className="review-forecast" role="img" aria-label={forecast.map((d) => `${d.label} ${d.count}`).join(", ")}>
+            {forecast.map((d) => (
+              <div key={d.label} className="review-forecast-day">
+                <span className="review-forecast-n tabular">{d.count}</span>
+                <span className="review-forecast-bar">
+                  <span style={{ height: `${(d.count / forecastMax) * 100}%` }} />
+                </span>
+                <span className="review-forecast-label">{d.label}</span>
+              </div>
+            ))}
+          </div>
+          <table
+            className="k-table review-table"
+            data-tells-ok="clipped-text one line per card keeps the schedule scannable; the full question shows on hover and when it comes due"
+          >
             <thead>
               <tr>
-                <th scope="col">Item</th>
-                <th scope="col">Type</th>
-                <th scope="col">Stability</th>
-                <th scope="col">Reps / Lapses</th>
-                <th scope="col">Next due</th>
+                <th scope="col">Question</th>
+                <th scope="col">Format</th>
+                <th scope="col">Missed</th>
+                <th scope="col">Due</th>
               </tr>
             </thead>
             <tbody>
-              {examCards.slice(0, 20).map((c) => {
+              {upcoming.map((c) => {
                 const it = itemsById.get(c.itemId);
                 const due = isReviewDue(c);
                 return (
                   <tr key={c.itemId}>
-                    <td>
-                      <code>{c.itemId}</code>
+                    <td className="review-q" title={it ? itemPrompt(it) : undefined}>
+                      {it ? itemPrompt(it) : c.itemId}
                     </td>
                     <td>{it ? TYPE_LABEL[it.type] : "–"}</td>
-                    <td className="tabular">{c.stability}d</td>
-                    <td className="tabular">
-                      {c.reps} / {c.lapses}
-                    </td>
+                    <td className="tabular">{c.lapses}</td>
                     <td>
                       {due ? (
-                        <StatusBadge status="due" label="Due now" />
+                        <StatusBadge status="due" label="Now" />
                       ) : (
                         <span className="k-muted-text tabular">{formatDue(c.dueAt)}</span>
                       )}
