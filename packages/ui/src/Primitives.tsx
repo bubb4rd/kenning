@@ -202,10 +202,12 @@ export function Switch({
   checked,
   onChange,
   label,
+  disabled = false,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
   label: string;
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -213,8 +215,13 @@ export function Switch({
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       className={`k-switch ${checked ? "is-on" : ""}`}
-      onClick={() => onChange(!checked)}
+      onClick={(e) => {
+        // Rows that wrap a switch also toggle on click; don't let one press count twice.
+        e.stopPropagation();
+        onChange(!checked);
+      }}
     >
       <span className="k-switch-knob" />
     </button>

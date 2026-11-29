@@ -252,21 +252,8 @@ export function LibraryView({
         <div>
           <h1 className="screen-title">Packs</h1>
           <p className="screen-sub">
-            Switch certifications, import verified <code>.kpack</code> bundles, or build offline packs from Markdown and CSV notes.
+            {packs.length} installed. Studying {activePack.title}.
           </p>
-        </div>
-        <div className="library-import-row">
-          <input
-            aria-label="Shared by friend (optional)"
-            placeholder="Shared by friend (optional)"
-            value={sharedBy}
-            onChange={(e) => setSharedBy(e.target.value)}
-          />
-          <label className="file-upload-btn">
-            <UploadIcon size={14} />
-            <span>Import file</span>
-            <input type="file" accept=".kpack,.json,.md,.txt,.csv,.tsv" onChange={(e) => void handleFileUpload(e)} />
-          </label>
         </div>
       </header>
 
@@ -283,52 +270,62 @@ export function LibraryView({
       )}
 
       <section className="sheet">
-        <div className="k-section-head">
-          <h2 className="sheet-title" style={{ margin: 0 }}>
-            Installed packs ({packs.length})
-          </h2>
-        </div>
-        <div className="pack-cards">
+        <h2 className="sheet-title">Installed</h2>
+        <ul className="pack-rows">
           {packs.map((p) => {
             const active = p.id === activePackId;
             const noAiVerified = isNoAiPack(p);
             const emblem = emblemForPack(p.id, p.title);
             return (
-              <article key={p.id} className={`pack-card ${active ? "pack-card-active" : ""}`}>
-                <div className="pack-card-head">
-                  <EmblemName kind={emblem} name={p.title} code={`v${p.version}`} />
+              <li key={p.id} className={`pack-row ${active ? "is-active" : ""}`}>
+                <EmblemName kind={emblem} name={p.title} code={`v${p.version}`} />
+                <span className="pack-row-meta tabular">
+                  {p.exams.map((e) => e.code).join(" + ")}, {p.items.length} questions
+                </span>
+                <span className="pack-row-badges">
                   {noAiVerified && (
                     <StatusBadge status="noai" label="No-AI" title="Zero AI-generated items in this pack" />
                   )}
-                </div>
-                <p className="k-muted-text tabular">
-                  {p.certification.vendor} ({p.exams.map((e) => e.code).join(", ")}), {p.items.length} items
-                </p>
-                <div className="pack-card-foot">
-                  <span className="k-muted-text">{p.license}</span>
-                  <div className="pack-card-actions">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={<DownloadIcon size={13} />}
-                      onClick={() => void handleExportKpack(p)}
-                      title="Export verified .kpack bundle"
-                    >
-                      Export
+                </span>
+                <span className="pack-row-actions">
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    icon={<DownloadIcon size={13} />}
+                    onClick={() => void handleExportKpack(p)}
+                    title="Export as a verified .kpack file"
+                  >
+                    Export
+                  </Button>
+                  {active ? (
+                    <span className="pack-row-current">
+                      <CheckCircleIcon size={14} /> Studying
+                    </span>
+                  ) : (
+                    <Button variant="secondary" size="sm" onClick={() => onSelectPack(p.id)}>
+                      Study this pack
                     </Button>
-                    <Button
-                      variant={active ? "secondary" : "primary"}
-                      size="sm"
-                      disabled={active}
-                      onClick={() => onSelectPack(p.id)}
-                    >
-                      {active ? "Active" : "Open pack"}
-                    </Button>
-                  </div>
-                </div>
-              </article>
+                  )}
+                </span>
+              </li>
             );
           })}
+        </ul>
+        <div className="pack-import">
+          <label className="file-upload-btn">
+            <UploadIcon size={14} />
+            <span>Import a pack or notes file</span>
+            <input type="file" accept=".kpack,.json,.md,.txt,.csv,.tsv" onChange={(e) => void handleFileUpload(e)} />
+          </label>
+          <label className="pack-import-from">
+            <span>Shared by</span>
+            <input
+              placeholder="Name (optional)"
+              value={sharedBy}
+              onChange={(e) => setSharedBy(e.target.value)}
+            />
+          </label>
+          <span className="k-muted-text">.kpack files are checked against their SHA-256 before install.</span>
         </div>
       </section>
 
@@ -336,10 +333,10 @@ export function LibraryView({
         <div className="k-section-head">
           <div>
             <h2 className="sheet-title" style={{ margin: 0 }}>
-              No-AI personal notes generator
+              Make a pack from your notes
             </h2>
             <p className="k-muted-text">
-              Deterministic rules convert Markdown headings, tables, lists, numbered steps, and CSV/TSV decks into practice items locally.
+              Headings, tables, lists, numbered steps and CSV decks become questions on this machine. No AI involved.
             </p>
           </div>
           <Button
@@ -416,15 +413,15 @@ export function LibraryView({
         <div className="k-section-head">
           <div>
             <h2 className="sheet-title" style={{ margin: 0 }}>
-              Reported items · {activePack.title} ({reports.length})
+              Reported questions ({reports.length})
             </h2>
             <p className="k-muted-text">
-              Issues flagged during Practice appear here so you can inspect or retire bad questions locally.
+              Questions you flagged in {activePack.title}. Open one to check it, or retire it from the pack.
             </p>
           </div>
         </div>
         {reports.length === 0 ? (
-          <p className="k-muted-text">No issues reported in this pack.</p>
+          <p className="k-muted-text">None flagged.</p>
         ) : (
           <table className="k-table">
             <thead>
@@ -446,7 +443,7 @@ export function LibraryView({
                     <td>{r.reason.replace("_", " ")}</td>
                     <td>{r.note}</td>
                     <td>
-                      <div className="pack-card-actions">
+                      <div className="row-actions">
                         <Button variant="secondary" size="sm" disabled={!exists} onClick={() => onOpenItem(r.itemId)}>
                           Open
                         </Button>
@@ -472,10 +469,11 @@ export function LibraryView({
         <div className="k-section-head">
           <div>
             <h2 className="sheet-title" style={{ margin: 0 }}>
-              AI item generator
+              Generate a question with AI
             </h2>
             <p className="k-muted-text">
-              Generates a schema-validated item into <strong>{activePack.title}</strong> grounded in the notes above.
+              Writes one question into <strong>{activePack.title}</strong> from the notes above, checked against the item
+              schema.
             </p>
           </div>
           {!canUseAi && (
@@ -512,9 +510,9 @@ export function LibraryView({
               </select>
             </label>
           </div>
-          <div className="switch-row" onClick={() => canUseAi && setAiVerify((v) => !v)}>
-            <Switch checked={aiVerify} onChange={(v) => canUseAi && setAiVerify(v)} label="Cold-solve verification" />
-            <span>Run independent cold-solve check before saving</span>
+          <div className={`switch-row ${canUseAi ? "" : "is-disabled"}`} onClick={() => canUseAi && setAiVerify((v) => !v)}>
+            <Switch checked={aiVerify} onChange={setAiVerify} disabled={!canUseAi} label="Cold-solve verification" />
+            <span>Solve it again without the answer key before saving</span>
           </div>
           <div className="form-actions">
             <Button

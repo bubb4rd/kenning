@@ -7,14 +7,9 @@ import {
   type ObjectiveMastery,
   type Pack,
 } from "@kenning/core";
-import {
-  BarStrip,
-  Button,
-  MasteryRing,
-  PlayIcon,
-  ScoreRing,
-  StatusBadge,
-} from "@kenning/ui";
+import { BarStrip, Button, PlayIcon, ScoreRing, StatusBadge } from "@kenning/ui";
+
+const TARGET = 0.75;
 
 export function MasteryView({
   pack,
@@ -77,61 +72,57 @@ export function MasteryView({
     ? exam.blueprint.domains.filter((d) => d.id === selectedDomainId)
     : exam.blueprint.domains;
 
+  // Where the most exam points are being lost: blueprint weight times the gap to the target.
+  const fixFirst = useMemo(() => {
+    const ranked = domainSummaries
+      .map((d) => ({ ...d, loss: d.weight * Math.max(0, TARGET - (d.averageScore ?? 0)) }))
+      .filter((d) => d.loss > 0)
+      .sort((a, b) => b.loss - a.loss);
+    const top = ranked[0];
+    if (!top) return null;
+    const objective = exam.objectives
+      .filter((o) => o.domainId === top.domainId && (itemCountsByObj.get(o.id) ?? 0) > 0)
+      .map((o) => ({ o, score: masteryByObj.get(o.id)?.attempts ? masteryByObj.get(o.id)!.score : 0 }))
+      .sort((a, b) => a.score - b.score)[0];
+    return { domain: top, objective: objective?.o ?? null };
+  }, [domainSummaries, exam.objectives, itemCountsByObj, masteryByObj]);
+
+  const calibrated = readiness.calibrated && readiness.estimatedScore !== null;
+  const gap = calibrated ? readiness.passingScore - readiness.estimatedScore! : null;
+
   return (
     <div className="stack-page">
       <header className="screen-head">
         <div>
           <h1 className="screen-title">Mastery</h1>
-          <p className="screen-sub">
-            {exam.code}: Exam readiness and domain mastery across practice, FSRS review, and simulations.
+          <p className="screen-sub tabular">
+            {!calibrated
+              ? `${attemptedObjectives} of ${exam.objectives.length} objectives started. Not enough answers yet to estimate a score.`
+              : gap! > 0
+                ? `Estimated ${readiness.estimatedScore}, ${gap} short of ${readiness.passingScore}.`
+                : `Estimated ${readiness.estimatedScore}, at or above the ${readiness.passingScore} pass mark.`}
           </p>
-        </div>
-        <div className="head-stats tabular">
-          <span>
-            <strong>{attemptedObjectives}</strong> / {exam.objectives.length} objectives
-          </span>
-          <span>
-            <strong>{totalAttempts}</strong> attempts
-          </span>
         </div>
       </header>
 
       <div className="mastery-hero-grid">
         <section className="sheet readiness-sheet">
-          <div className="readiness-sheet-head">
-            <h2 className="sheet-title" style={{ margin: 0 }}>
-              Readiness
-            </h2>
-            <StatusBadge
-              status={
-                readiness.calibrated && readiness.estimatedScore !== null
-                  ? readiness.estimatedScore >= readiness.passingScore
-                    ? "correct"
-                    : "partial"
-                  : "unanswered"
-              }
-              label={
-                readiness.calibrated && readiness.estimatedScore !== null
-                  ? `${Math.round(readiness.confidence * 100)}% conf.`
-                  : "Uncalibrated"
-              }
-            />
-          </div>
+          <h2 className="sheet-title readiness-title">Readiness</h2>
 
-          {readiness.calibrated && readiness.estimatedScore !== null ? (
+          {calibrated ? (
             <>
               <ScoreRing
-                score={readiness.estimatedScore}
+                score={readiness.estimatedScore!}
                 low={readiness.lowScore ?? undefined}
                 high={readiness.highScore ?? undefined}
-                min={100}
+                min={readiness.scaleMin}
                 max={readiness.scaleMax}
                 pass={readiness.passingScore}
                 size={212}
               />
               <p className="readiness-foot tabular">
-                {readiness.completedSims} sim{readiness.completedSims === 1 ? "" : "s"}, passing{" "}
-                {readiness.passingScore}/{readiness.scaleMax}. Estimate narrows as coverage grows.
+                From {readiness.completedSims} simulation{readiness.completedSims === 1 ? "" : "s"} and {totalAttempts}{" "}
+                answers. The range narrows as you cover more objectives.
               </p>
             </>
           ) : (
@@ -149,41 +140,80 @@ export function MasteryView({
         <section className="sheet domain-map-sheet">
           <div className="k-section-head" style={{ marginBottom: 0 }}>
             <h2 className="sheet-title" style={{ margin: 0 }}>
-              Exam domain map
+              By domain
             </h2>
-            {selectedDomainId && (
-              <Button variant="quiet" size="sm" onClick={() => setSelectedDomainId(null)}>
-                Show all domains
-              </Button>
-            )}
+            <span className="domain-legend k-muted-text">
+              <span className="domain-legend-tick" aria-hidden="true" /> {Math.round(TARGET * 100)}% target
+            </span>
           </div>
 
-          <div className="domain-tile-grid">
+          <ul className="domain-rows">
             {domainSummaries.map((d) => {
               const pct = d.averageScore === null ? null : Math.round(d.averageScore * 100);
-              const tone = pct === null ? "cobalt" : pct >= 75 ? "emerald" : pct >= 55 ? "amber" : "rose";
+              const tone = pct === null ? "" : pct >= 75 ? "is-good" : pct >= 55 ? "is-mid" : "is-low";
               const isSelected = selectedDomainId === d.domainId;
+              const isFix = fixFirst?.domain.domainId === d.domainId;
               return (
-                <button
-                  key={d.domainId}
-                  type="button"
-                  className={`domain-tile ${isSelected ? "is-selected" : ""}`}
-                  onClick={() => setSelectedDomainId(isSelected ? null : d.domainId)}
-                >
-                  <div className="domain-tile-top">
-                    <span className="domain-weight tabular">
-                      {d.domainId}.0 ({Math.round(d.weight * 100)}%)
+                <li key={d.domainId}>
+                  <button
+                    type="button"
+                    className={`domain-row ${isSelected ? "is-selected" : ""}`}
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedDomainId(isSelected ? null : d.domainId)}
+                  >
+                    <span className="domain-row-name">
+                      <span className="tabular domain-row-id">{d.domainId}.0</span> {d.title}
+                      {isFix && <span className="domain-row-fix">Fix first</span>}
                     </span>
-                    <MasteryRing value={d.averageScore ?? 0} size={36} stroke={4} tone={tone} />
-                  </div>
-                  <span className="domain-tile-name">{d.title}</span>
-                  <span className="domain-tile-meta tabular">
-                    {d.attemptedObjectives}/{d.objectiveCount} objectives, {d.totalAttempts} attempts
-                  </span>
-                </button>
+                    <span className="domain-row-weight tabular">{Math.round(d.weight * 100)}% of exam</span>
+                    <span
+                      className="domain-row-bar"
+                      role="meter"
+                      aria-label={`${d.title} mastery`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={pct ?? 0}
+                      aria-valuetext={pct === null ? "Not started" : `${pct}%, target ${Math.round(TARGET * 100)}%`}
+                    >
+                      <span className={`domain-row-fill ${tone}`} style={{ width: `${pct ?? 0}%` }} />
+                      <span className="domain-row-target" style={{ left: `${TARGET * 100}%` }} />
+                    </span>
+                    <span className={`domain-row-pct tabular ${tone}`}>{pct === null ? "–" : `${pct}%`}</span>
+                  </button>
+                </li>
               );
             })}
-          </div>
+          </ul>
+
+          {fixFirst && (
+            <div className="fix-first">
+              <p>
+                <strong>
+                  {fixFirst.domain.domainId}.0 {fixFirst.domain.title}
+                </strong>{" "}
+                is {Math.round(fixFirst.domain.weight * 100)}% of the exam
+                {fixFirst.domain.averageScore === null
+                  ? " and you haven't started it."
+                  : ` and you're at ${Math.round(fixFirst.domain.averageScore * 100)}%.`}
+                {fixFirst.objective && (
+                  <>
+                    {" "}
+                    Weakest objective: <span className="tabular">{fixFirst.objective.id}</span> {fixFirst.objective.title}.
+                  </>
+                )}
+              </p>
+              {fixFirst.objective && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={<PlayIcon size={12} />}
+                  onClick={() => onPracticeObjective(fixFirst.objective!.id)}
+                >
+                  Practice {fixFirst.objective.id}
+                </Button>
+              )}
+            </div>
+          )}
         </section>
       </div>
 
@@ -208,7 +238,7 @@ export function MasteryView({
               >
                 <strong className="tabular">{ce.code}</strong>
                 <span className="k-muted-text tabular">
-                  {ce.attemptedCount}/{ce.totalObjectives} objectives · Avg {ce.avgPct === null ? "–" : `${ce.avgPct}%`}
+                  {ce.attemptedCount}/{ce.totalObjectives} objectives, avg {ce.avgPct === null ? "–" : `${ce.avgPct}%`}
                 </span>
                 <StatusBadge
                   status={ce.ready ? "correct" : "due"}

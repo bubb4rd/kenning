@@ -47,6 +47,7 @@ export function DrillView({
   const [rep, setRep] = useState(0);
   const [graded, setGraded] = useState(false);
   const [stats, setStats] = useState({ total: 0, correct: 0, streak: 0 });
+  const [trail, setTrail] = useState<boolean[]>([]);
   const openedAt = useRef(Date.now());
 
   const pool = useMemo(() => {
@@ -64,6 +65,8 @@ export function DrillView({
 
   const resetDrill = () => {
     setRep(0);
+    setTrail([]);
+    setStats({ total: 0, correct: 0, streak: 0 });
     setGraded(false);
     openedAt.current = Date.now();
   };
@@ -81,6 +84,7 @@ export function DrillView({
       elapsedMs,
     });
     setGraded(true);
+    setTrail((t) => [...t, g.correct].slice(-20));
     setStats((s) => ({
       total: s.total + 1,
       correct: s.correct + (g.correct ? 1 : 0),
@@ -97,105 +101,94 @@ export function DrillView({
 
   const accuracy = stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : null;
 
+  const focusLabel =
+    mode === "type"
+      ? TYPE_LABEL[selectedType]
+      : `${selectedObjective} ${exam.objectives.find((o) => o.id === selectedObjective)?.title ?? ""}`;
+
   return (
     <div className="stack-page">
       <header className="screen-head">
         <div>
           <h1 className="screen-title">Drill</h1>
-          <p className="screen-sub">
-            {exam.code} · Repeat one PBQ archetype or objective back-to-back with automatic variants.
+          <p className="screen-sub tabular">
+            {focusLabel}, {pool.length} question{pool.length === 1 ? "" : "s"} in rotation
           </p>
-        </div>
-        <div className="head-stats tabular">
-          <span>
-            <strong>{stats.total}</strong> reps
-          </span>
-          <span>
-            <strong>{accuracy === null ? "–" : `${accuracy}%`}</strong> accuracy
-          </span>
-          <span>
-            <strong>{stats.streak}</strong> streak
-          </span>
         </div>
       </header>
 
-      <section className="sheet drill-controls">
-        <div>
-          <Segmented
-            label="Drill focus"
-            value={mode}
-            onChange={(next) => {
-              setMode(next);
+      <div className="drill-bar">
+        <Segmented
+          label="Drill by"
+          value={mode}
+          onChange={(next) => {
+            setMode(next);
+            resetDrill();
+          }}
+          options={[
+            { value: "type", label: "Format", icon: <LayersIcon size={14} /> },
+            { value: "objective", label: "Objective", icon: <TargetIcon size={14} /> },
+          ]}
+        />
+        {mode === "type" ? (
+          <select
+            aria-label="Question format"
+            value={selectedType}
+            onChange={(e) => {
+              setSelectedType(e.target.value as ItemType);
               resetDrill();
             }}
-            options={[
-              { value: "type", label: "By format / PBQ", icon: <LayersIcon size={14} /> },
-              { value: "objective", label: "By objective", icon: <TargetIcon size={14} /> },
-            ]}
-          />
+          >
+            {availableTypes.map((t) => (
+              <option key={t} value={t}>
+                {TYPE_LABEL[t]} ({examItems.filter((i) => i.type === t).length})
+              </option>
+            ))}
+          </select>
+        ) : (
+          <select
+            aria-label="Objective"
+            value={selectedObjective}
+            onChange={(e) => {
+              setSelectedObjective(e.target.value);
+              resetDrill();
+            }}
+          >
+            {exam.objectives.map((o) => {
+              const cnt = examItems.filter((i) =>
+                i.objectives.some((ref) => normalizeObjectiveId(exam, ref) === o.id),
+              ).length;
+              return (
+                <option key={o.id} value={o.id}>
+                  {o.id} {o.title} ({cnt})
+                </option>
+              );
+            })}
+          </select>
+        )}
+        <div className="switch-row drill-variant" onClick={() => setAutoVariant((v) => !v)}>
+          <Switch checked={autoVariant} onChange={setAutoVariant} label="New variant on each repeat" />
+          <span>New variant on each repeat</span>
         </div>
-
-        <div className="form-grid-2">
-          {mode === "type" ? (
-            <label className="field-label">
-              <span>Item type / PBQ archetype</span>
-              <select
-                value={selectedType}
-                onChange={(e) => {
-                  setSelectedType(e.target.value as ItemType);
-                  resetDrill();
-                }}
-              >
-                {availableTypes.map((t) => (
-                  <option key={t} value={t}>
-                    {TYPE_LABEL[t]} ({examItems.filter((i) => i.type === t).length})
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <label className="field-label">
-              <span>Objective</span>
-              <select
-                value={selectedObjective}
-                onChange={(e) => {
-                  setSelectedObjective(e.target.value);
-                  resetDrill();
-                }}
-              >
-                {exam.objectives.map((o) => {
-                  const cnt = examItems.filter((i) =>
-                    i.objectives.some((ref) => normalizeObjectiveId(exam, ref) === o.id),
-                  ).length;
-                  return (
-                    <option key={o.id} value={o.id}>
-                      {o.id} · {o.title} ({cnt})
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-          )}
-
-          <div className="field-label" style={{ justifyContent: "flex-end" }}>
-            <span>Variants</span>
-            <div className="switch-row" onClick={() => setAutoVariant((v) => !v)}>
-              <Switch checked={autoVariant} onChange={setAutoVariant} label="Auto-variant on repeat reps" />
-              <span>Shuffle choices and re-roll firewall subnets on repeat reps</span>
-            </div>
-          </div>
-        </div>
-      </section>
+      </div>
 
       {currentItem ? (
         <section className="stage-active">
-          <div className="stage-meta-bar">
-            <span className="tabular" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-              <span>
-                Rep #{rep + 1} · Pool <strong>{pool.length}</strong>
-              </span>
-              {autoVariant && rep > 0 && <StatusBadge status="info" label="Variant" />}
+          <div className="stage-line">
+            <span className="drill-rep-count tabular">
+              Rep <strong>{rep + 1}</strong>
             </span>
+            <span className="drill-trail" aria-label={`${stats.correct} of ${stats.total} right`}>
+              {trail.map((ok, i) => (
+                <span key={i} className={`drill-trail-mark ${ok ? "is-right" : "is-wrong"}`} />
+              ))}
+            </span>
+            <span className="drill-score tabular">
+              {stats.total === 0
+                ? "No reps yet"
+                : `${stats.correct} of ${stats.total} right${stats.streak > 1 ? `, ${stats.streak} in a row` : ""}`}
+            </span>
+            {autoVariant && rep > 0 && <StatusBadge status="info" label="Variant" />}
             <Button
               variant={graded ? "primary" : "secondary"}
               size="sm"
@@ -213,7 +206,7 @@ export function DrillView({
         </section>
       ) : (
         <section className="sheet">
-          <p className="k-muted-text">No items in this drill selection.</p>
+          <p className="k-muted-text">No questions match this drill. Pick another format or objective.</p>
         </section>
       )}
     </div>

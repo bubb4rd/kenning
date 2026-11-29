@@ -85,78 +85,95 @@ export function ExplainView({
   const coveredCount = referenceFacts.filter((_, i) => checkedFacts[i]).length;
   const selfScorePct = Math.round((coveredCount / Math.max(1, referenceFacts.length)) * 100);
 
+  const draftLower = draft.toLowerCase();
+  const wordCount = draft.trim() ? draft.trim().split(/\s+/).length : 0;
+  const termUse = concepts.map((c) => {
+    const words = c.toLowerCase().split(/[-_\s]+/).filter(Boolean);
+    return { term: c.replace(/[-_]+/g, " "), used: words.length > 0 && words.every((w) => draftLower.includes(w)) };
+  });
+  const usedTerms = termUse.filter((t) => t.used).length;
+
   return (
     <div className="stack-page">
       <header className="screen-head">
         <div>
           <h1 className="screen-title">Explain it back</h1>
-          <p className="screen-sub">
-            {exam.code} · Teach the objective in your own words from memory, then check with the offline fact list or a connected AI tutor.
-          </p>
+          <p className="screen-sub">Explain an objective from memory, then check it against the pack&apos;s facts.</p>
         </div>
       </header>
 
-      <section className="sheet form-stack">
-        <label className="field-label">
-          <span>Objective to explain</span>
-          <select value={objective.id} onChange={(e) => resetForObjective(e.target.value)}>
-            {exam.objectives.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.id} · {o.title}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="explain-layout">
+        <section className="sheet form-stack">
+          <label className="field-label">
+            <span>Objective</span>
+            <select value={objective.id} onChange={(e) => resetForObjective(e.target.value)}>
+              {exam.objectives.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.id} {o.title}
+                </option>
+              ))}
+            </select>
+          </label>
 
-        {concepts.length > 0 && (
-          <div className="concept-row">
-            <span className="k-muted-text">Key concepts:</span>
-            {concepts.map((c) => (
-              <span key={c} className="concept-tag">
-                {c}
-              </span>
-            ))}
-          </div>
-        )}
+          <label className="field-label">
+            <span>
+              Explain <strong>{objective.title}</strong> to a teammate
+            </span>
+            <textarea
+              rows={11}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="What it is, why it matters, where people trip up, and one real example."
+            />
+          </label>
 
-        <label className="field-label">
-          <span>
-            Explain <strong>{objective.title}</strong> as if teaching a teammate
-          </span>
-          <textarea
-            rows={6}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Write what this concept does, why it matters, common pitfalls, and a concrete example…"
-          />
-        </label>
-
-        <div className="form-actions">
-          <Button
-            variant="primary"
-            icon={<CheckCircleIcon size={14} />}
-            disabled={!draft.trim()}
-            onClick={() => setChecklistOpen(true)}
-          >
-            Self-grade with fact checklist
-          </Button>
-
-          {canUseAi ? (
+          <div className="form-actions">
             <Button
-              variant="secondary"
-              icon={<CpuIcon size={14} />}
-              disabled={!draft.trim() || aiLoading}
-              onClick={() => void handleGradeWithAi()}
+              variant="primary"
+              icon={<CheckCircleIcon size={14} />}
+              disabled={!draft.trim()}
+              onClick={() => setChecklistOpen(true)}
             >
-              {aiLoading ? "Grading with AI…" : `Grade with AI (${aiConfig.activeProviderId})`}
+              Check against facts
             </Button>
-          ) : (
-            <Button variant="secondary" icon={<GearIcon size={14} />} onClick={onOpenSettings}>
-              {aiConfig.noAiMode ? "No-AI mode active (Settings)" : "Connect AI for tutor grading"}
-            </Button>
-          )}
-        </div>
-      </section>
+
+            {canUseAi ? (
+              <Button
+                variant="secondary"
+                icon={<CpuIcon size={14} />}
+                disabled={!draft.trim() || aiLoading}
+                onClick={() => void handleGradeWithAi()}
+              >
+                {aiLoading ? "Grading…" : `Grade with ${aiConfig.activeProviderId}`}
+              </Button>
+            ) : (
+              <Button variant="quiet" icon={<GearIcon size={14} />} onClick={onOpenSettings}>
+                {aiConfig.noAiMode ? "AI grading is off (No-AI mode)" : "Connect an AI tutor"}
+              </Button>
+            )}
+            <span className="explain-count tabular">
+              {wordCount} word{wordCount === 1 ? "" : "s"}
+            </span>
+          </div>
+        </section>
+
+        {termUse.length > 0 && (
+          <aside className="explain-terms" aria-label="Key terms">
+            <p className="explain-terms-head tabular">
+              <strong>Key terms</strong> {usedTerms} of {termUse.length} used
+            </p>
+            <ul>
+              {termUse.map((t) => (
+                <li key={t.term} className={t.used ? "is-used" : ""}>
+                  {t.used ? <CheckCircleIcon size={14} /> : <span className="explain-term-dot" aria-hidden="true" />}
+                  <span>{t.term}</span>
+                  <span className="sr-only">{t.used ? "used" : "not used yet"}</span>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        )}
+      </div>
 
       {aiError && (
         <div className="pack-issues" role="alert">
@@ -172,11 +189,11 @@ export function ExplainView({
             </h2>
             <StatusBadge
               status={selfScorePct >= 75 ? "correct" : selfScorePct > 0 ? "partial" : "unanswered"}
-              label={`${coveredCount}/${referenceFacts.length} · ${selfScorePct}%`}
+              label={`${coveredCount} of ${referenceFacts.length}, ${selfScorePct}%`}
             />
           </div>
           <p className="k-muted-text" style={{ marginBottom: 12 }}>
-            Tick each point you covered accurately in your explanation.
+            Tick each fact your explanation got right.
           </p>
           <ul className="explain-checklist">
             {referenceFacts.map((fact, idx) => (
@@ -203,7 +220,7 @@ export function ExplainView({
             </h2>
             <StatusBadge
               status={aiFeedback.score >= 0.75 ? "correct" : "partial"}
-              label={`${Math.round(aiFeedback.score * 100)}% · ${aiConfig.activeProviderId}`}
+              label={`${Math.round(aiFeedback.score * 100)}%, ${aiConfig.activeProviderId}`}
             />
           </div>
           <p>{aiFeedback.summary}</p>
@@ -227,8 +244,8 @@ export function ExplainView({
               </ul>
             </div>
           )}
-          <p className="provider-notice">
-            <strong>Follow-up question:</strong> {aiFeedback.followUpQuestion}
+          <p>
+            <strong>Try next:</strong> {aiFeedback.followUpQuestion}
           </p>
         </section>
       )}
