@@ -12,6 +12,16 @@ import {
   type ResponseFor,
 } from "@kenning/core";
 import { EMPTY_RULE, FirewallEditor } from "./FirewallEditor.tsx";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  GripIcon,
+  RefreshIcon,
+  TerminalIcon,
+  XCircleIcon,
+} from "./Icons.tsx";
 import { ProvenanceBadge } from "./ProvenanceBadge.tsx";
 
 export type ItemViewMode = "practice" | "exam" | "review";
@@ -86,7 +96,9 @@ export function ItemView({
         <span id={`item-${item.id}-type`} className="k-type">
           {TYPE_LABEL[item.type]}
         </span>
-        {mode !== "exam" && <span className="k-objectives">Objective {item.objectives.join(", ")}</span>}
+        {mode !== "exam" && (
+          <span className="k-objectives tabular">Objective {item.objectives.join(", ")}</span>
+        )}
         <ProvenanceBadge provenance={item.provenance} />
       </header>
 
@@ -102,19 +114,25 @@ export function ItemView({
 
       {activeGrade && (
         <section className={`k-feedback ${activeGrade.correct ? "k-correct" : "k-incorrect"}`} aria-live="polite">
-          <h3>
-            {activeGrade.correct
-              ? "Correct"
-              : unansweredInReview
-                ? "Unanswered · 0%"
-                : `Not quite: ${Math.round(activeGrade.score * 100)}%`}
-          </h3>
-          <p>{item.explanation}</p>
-          {mode === "practice" && (
-            <button type="button" className="k-secondary" onClick={retry}>
-              Try again
-            </button>
-          )}
+          <div className="k-feedback-head">
+            <span className="k-feedback-title">
+              {activeGrade.correct ? <CheckCircleIcon size={16} /> : <XCircleIcon size={16} />}
+              <span>
+                {activeGrade.correct
+                  ? "Correct"
+                  : unansweredInReview
+                    ? "Unanswered · 0%"
+                    : `Not quite · ${Math.round(activeGrade.score * 100)}%`}
+              </span>
+            </span>
+            {mode === "practice" && (
+              <button type="button" className="k-btn k-btn-secondary k-btn-sm" onClick={retry}>
+                <RefreshIcon size={13} />
+                <span>Try again</span>
+              </button>
+            )}
+          </div>
+          <p className="k-feedback-copy">{item.explanation}</p>
         </section>
       )}
     </article>
@@ -283,13 +301,18 @@ function Body({
   }
 }
 
-function CheckButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+function CheckFooter({ disabled, onClick, hint }: { disabled: boolean; onClick: () => void; hint?: string }) {
   return (
-    <button type="button" className="k-primary" disabled={disabled} onClick={onClick}>
-      Check answer
-    </button>
+    <div className="k-item-foot">
+      {hint ? <span className="k-muted-text">{hint}</span> : <span />}
+      <button type="button" className="k-btn k-btn-primary" disabled={disabled} onClick={onClick}>
+        <span>Check answer</span>
+      </button>
+    </div>
   );
 }
+
+const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
 function McqSingleBody({ item, mode, value, onChange, grade, submit }: BodyProps<"mcq.single">) {
   const choice = value?.choice ?? null;
@@ -297,20 +320,36 @@ function McqSingleBody({ item, mode, value, onChange, grade, submit }: BodyProps
   return (
     <fieldset className="k-choices" disabled={locked}>
       <legend className="k-stem">{item.stem}</legend>
-      {item.choices.map((c) => (
-        <label key={c.id} className={choiceClass(grade, c.id === item.answer, c.id === choice)}>
-          <input
-            type="radio"
-            name={`${mode}-${item.id}`}
-            checked={choice === c.id}
-            onChange={() => onChange({ choice: c.id })}
-          />
-          <span>{c.text}</span>
-          {grade && <small className="k-why">{c.why}</small>}
-        </label>
-      ))}
+      <div className="k-choice-list">
+        {item.choices.map((c, idx) => {
+          const isAnswer = c.id === item.answer;
+          const isPicked = c.id === choice;
+          const cls = choiceClass(grade, isAnswer, isPicked);
+          const keyLabel = LETTERS[idx] ?? String(idx + 1);
+          return (
+            <label key={c.id} className={cls} style={{ ["--i" as string]: idx }}>
+              <input
+                type="radio"
+                className="k-sr"
+                name={`${mode}-${item.id}`}
+                checked={isPicked}
+                onChange={() => onChange({ choice: c.id })}
+              />
+              <span className="k-choice-key tabular" aria-hidden="true">
+                {keyLabel}
+              </span>
+              <span className="k-choice-body">
+                <span className="k-choice-text">{c.text}</span>
+                {grade && c.why && <small className="k-why">{c.why}</small>}
+              </span>
+              {grade && isAnswer && <span className="k-choice-verdict is-right">Correct</span>}
+              {grade && isPicked && !isAnswer && <span className="k-choice-verdict is-wrong">Your pick</span>}
+            </label>
+          );
+        })}
+      </div>
       {mode === "practice" && !grade && (
-        <CheckButton disabled={!choice} onClick={() => submit({ choice: choice! })} />
+        <CheckFooter disabled={!choice} onClick={() => submit({ choice: choice! })} />
       )}
     </fieldset>
   );
@@ -326,23 +365,39 @@ function McqMultiBody({ item, mode, value, onChange, grade, submit }: BodyProps<
   };
   return (
     <fieldset className="k-choices" disabled={locked}>
-      <legend className="k-stem">
-        {item.stem} <em>(Choose {n}.)</em>
-      </legend>
-      {item.choices.map((c) => (
-        <label key={c.id} className={choiceClass(grade, item.answers.includes(c.id), picked.includes(c.id))}>
-          <input type="checkbox" checked={picked.includes(c.id)} onChange={() => toggle(c.id)} />
-          <span>{c.text}</span>
-          {grade && <small className="k-why">{c.why}</small>}
-        </label>
-      ))}
+      <legend className="k-stem">{item.stem}</legend>
+      <p className="k-stem-hint tabular">
+        Select {n} answers ({picked.length}/{n} chosen)
+      </p>
+      <div className="k-choice-list">
+        {item.choices.map((c, idx) => {
+          const isAnswer = item.answers.includes(c.id);
+          const isPicked = picked.includes(c.id);
+          const cls = `${choiceClass(grade, isAnswer, isPicked)} is-multi`;
+          return (
+            <label key={c.id} className={cls} style={{ ["--i" as string]: idx }}>
+              <input type="checkbox" className="k-sr" checked={isPicked} onChange={() => toggle(c.id)} />
+              <span className="k-choice-key" aria-hidden="true">
+                {isPicked || (grade && isAnswer) ? <CheckIcon size={13} /> : LETTERS[idx] ?? idx + 1}
+              </span>
+              <span className="k-choice-body">
+                <span className="k-choice-text">{c.text}</span>
+                {grade && c.why && <small className="k-why">{c.why}</small>}
+              </span>
+              {grade && isAnswer && isPicked && <span className="k-choice-verdict is-right">Correct</span>}
+              {grade && isAnswer && !isPicked && <span className="k-choice-verdict is-right">Missed</span>}
+              {grade && !isAnswer && isPicked && <span className="k-choice-verdict is-wrong">Wrong</span>}
+            </label>
+          );
+        })}
+      </div>
       {mode === "exam" && picked.length > 0 && picked.length !== n && (
-        <p className="k-hint">
+        <p className="k-hint tabular">
           Selected {picked.length} of {n} required choices.
         </p>
       )}
       {mode === "practice" && !grade && (
-        <CheckButton disabled={picked.length !== n} onClick={() => submit({ choices: picked })} />
+        <CheckFooter disabled={picked.length !== n} onClick={() => submit({ choices: picked })} />
       )}
     </fieldset>
   );
@@ -356,12 +411,12 @@ function TrueFalseBody({ item, mode, value, onChange, grade, submit }: BodyProps
       <p className="k-stem">{item.statement}</p>
       <div className="k-tf-buttons">
         {[true, false].map((v) => {
-          let cls = "k-opt";
+          let cls = "k-choice k-tf-opt";
           if (grade) {
-            if (v === item.answer) cls = "k-opt k-opt-right";
-            else if (picked === v) cls = "k-opt k-opt-wrong";
+            if (v === item.answer) cls += " k-opt-right";
+            else if (picked === v) cls += " k-opt-wrong";
           } else if (picked === v) {
-            cls = "k-opt k-opt-selected";
+            cls += " k-opt-selected";
           }
           return (
             <button
@@ -374,7 +429,8 @@ function TrueFalseBody({ item, mode, value, onChange, grade, submit }: BodyProps
                 else onChange({ answer: v });
               }}
             >
-              {v ? "True" : "False"}
+              <span className="k-choice-key">{v ? "T" : "F"}</span>
+              <span className="k-choice-text">{v ? "True" : "False"}</span>
             </button>
           );
         })}
@@ -387,42 +443,46 @@ function FlashcardBody({ item, mode, value, grade, submit }: BodyProps<"flashcar
   const [revealed, setRevealed] = useState(mode === "review" || !!grade);
   const locked = mode === "review" || !!grade;
   const picked = value?.confidence;
-  const ratings: Array<{ id: ResponseFor<"flashcard">["confidence"]; label: string }> = [
-    { id: "again", label: "Again (missed)" },
-    { id: "hard", label: "Hard" },
-    { id: "good", label: "Good" },
-    { id: "easy", label: "Easy" },
+  const ratings: Array<{ id: ResponseFor<"flashcard">["confidence"]; label: string; kbd: string; tone: string }> = [
+    { id: "again", label: "Again", kbd: "1", tone: "rose" },
+    { id: "hard", label: "Hard", kbd: "2", tone: "amber" },
+    { id: "good", label: "Good", kbd: "3", tone: "cobalt" },
+    { id: "easy", label: "Easy", kbd: "4", tone: "emerald" },
   ];
 
   return (
     <div className="k-flashcard">
       <div className="k-card-face k-card-front">
-        <span className="k-muted-text">Prompt</span>
+        <span className="k-face-label">Prompt</span>
         <p className="k-stem">{item.front}</p>
       </div>
       {revealed ? (
         <div className="k-card-face k-card-back">
-          <span className="k-muted-text">Answer</span>
-          <p>{item.back}</p>
+          <span className="k-face-label">Answer</span>
+          <p className="k-card-answer">{item.back}</p>
           {!locked && (
             <div className="k-rating-row">
               {ratings.map((r) => (
                 <button
                   key={r.id}
                   type="button"
-                  className={picked === r.id ? "k-opt k-opt-selected" : "k-opt"}
+                  className={`k-grade-key k-grade-${r.tone} ${picked === r.id ? "is-picked" : ""}`}
                   onClick={() => submit({ confidence: r.id })}
                 >
-                  {r.label}
+                  <kbd className="k-keycap k-keycap-sm">{r.kbd}</kbd>
+                  <span>{r.label}</span>
                 </button>
               ))}
             </div>
           )}
         </div>
       ) : (
-        <button type="button" className="k-primary" onClick={() => setRevealed(true)}>
-          Reveal answer
-        </button>
+        <div className="k-item-foot">
+          <span className="k-muted-text">Recall the answer before revealing</span>
+          <button type="button" className="k-btn k-btn-primary" onClick={() => setRevealed(true)}>
+            Reveal answer
+          </button>
+        </div>
       )}
     </div>
   );
@@ -450,7 +510,7 @@ function ShortAnswerBody({ item, mode, value, onChange, grade, submit }: BodyPro
           onChange={(e) => onChange({ text: e.target.value })}
         />
         {mode === "practice" && !grade && (
-          <button type="submit" className="k-primary k-inline-btn" disabled={!text.trim()}>
+          <button type="submit" className="k-btn k-btn-primary" disabled={!text.trim()}>
             Check answer
           </button>
         )}
@@ -478,14 +538,14 @@ function MatchingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
           return (
             <li key={l.id} className={grade ? (ok ? "k-pass" : "k-fail") : undefined}>
               <label>
-                <span>{l.text}</span>
+                <span className="k-match-term">{l.text}</span>
                 <select
                   value={pairs[l.id] ?? ""}
                   disabled={locked}
                   onChange={(e) => onChange({ pairs: { ...pairs, [l.id]: e.target.value } })}
                 >
                   <option value="" disabled>
-                    Choose…
+                    Choose match…
                   </option>
                   {item.right.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -494,13 +554,13 @@ function MatchingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                   ))}
                 </select>
               </label>
-              {grade && !ok && <small>Correct: {rightText(item.pairs[l.id]!)}</small>}
+              {grade && !ok && <small className="k-row-verdict">Correct: {rightText(item.pairs[l.id]!)}</small>}
             </li>
           );
         })}
       </ul>
       {mode === "practice" && !grade && (
-        <CheckButton disabled={!complete} onClick={() => submit({ pairs })} />
+        <CheckFooter disabled={!complete} onClick={() => submit({ pairs })} />
       )}
     </div>
   );
@@ -510,44 +570,84 @@ function OrderingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
   const defaultOrder = item.steps.map((s) => s.id);
   const order = value?.order ?? defaultOrder;
   const locked = mode === "review" || !!grade;
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
   const text = (id: string) => item.steps.find((s) => s.id === id)?.text;
   const move = (i: number, d: -1 | 1) => {
     const next = [...order];
     [next[i], next[i + d]] = [next[i + d]!, next[i]!];
     onChange({ order: next });
   };
+  const dropOn = (target: number) => {
+    if (dragIdx === null || dragIdx === target || locked) return;
+    const next = [...order];
+    const [moved] = next.splice(dragIdx, 1);
+    next.splice(target, 0, moved!);
+    onChange({ order: next });
+    setDragIdx(null);
+  };
+
   return (
     <div className="k-ordering">
       <p className="k-stem">{item.prompt}</p>
       <ol>
         {order.map((id, i) => (
-          <li key={id} className={grade ? (grade.positionCorrect[i] ? "k-pass" : "k-fail") : undefined}>
-            <span>{text(id)}</span>
+          <li
+            key={id}
+            draggable={!locked}
+            onDragStart={() => setDragIdx(i)}
+            onDragOver={(e) => {
+              if (!locked) e.preventDefault();
+            }}
+            onDrop={() => dropOn(i)}
+            onDragEnd={() => setDragIdx(null)}
+            className={`${grade ? (grade.positionCorrect[i] ? "k-pass" : "k-fail") : ""} ${dragIdx === i ? "is-dragging" : ""}`.trim()}
+          >
+            <span className="k-order-pos tabular">{i + 1}</span>
+            {!locked && (
+              <span className="k-order-grip" aria-hidden="true">
+                <GripIcon size={14} />
+              </span>
+            )}
+            <span className="k-order-text">{text(id)}</span>
             {!locked && (
               <span className="k-row-actions">
-                <button type="button" aria-label={`Move ${text(id)} up`} disabled={i === 0} onClick={() => move(i, -1)}>
-                  ↑
+                <button
+                  type="button"
+                  className="k-icon-btn-sm"
+                  aria-label={`Move ${text(id)} up`}
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                >
+                  <ArrowUpIcon size={13} />
                 </button>
                 <button
                   type="button"
+                  className="k-icon-btn-sm"
                   aria-label={`Move ${text(id)} down`}
                   disabled={i === order.length - 1}
                   onClick={() => move(i, 1)}
                 >
-                  ↓
+                  <ArrowDownIcon size={13} />
                 </button>
               </span>
             )}
-            {grade && !grade.positionCorrect[i] && <small>Should be: {text(item.correctOrder[i]!)}</small>}
+            {grade && !grade.positionCorrect[i] && (
+              <small className="k-row-verdict">Should be: {text(item.correctOrder[i]!)}</small>
+            )}
           </li>
         ))}
       </ol>
       {mode === "exam" && !value && (
-        <button type="button" className="k-secondary" onClick={() => onChange({ order })}>
-          Keep this order
-        </button>
+        <div className="k-item-foot">
+          <span className="k-muted-text">Reorder steps or confirm the initial order</span>
+          <button type="button" className="k-btn k-btn-secondary" onClick={() => onChange({ order })}>
+            Keep this order
+          </button>
+        </div>
       )}
-      {mode === "practice" && !grade && <CheckButton disabled={false} onClick={() => submit({ order })} />}
+      {mode === "practice" && !grade && (
+        <CheckFooter disabled={false} onClick={() => submit({ order })} />
+      )}
     </div>
   );
 }
@@ -565,7 +665,7 @@ function FirewallBody({ item, mode, value, onChange, grade, submit }: BodyProps<
         locked={locked}
       />
       {mode === "practice" && !grade && (
-        <CheckButton disabled={rules.length === 0} onClick={() => submit({ rules })} />
+        <CheckFooter disabled={rules.length === 0} onClick={() => submit({ rules })} />
       )}
     </>
   );
@@ -614,7 +714,7 @@ function ConfigBody({ item, mode, value, onChange, grade, submit }: BodyProps<"p
         </div>
       </section>
       {mode === "practice" && !grade && (
-        <CheckButton disabled={!complete} onClick={() => submit({ selections })} />
+        <CheckFooter disabled={!complete} onClick={() => submit({ selections })} />
       )}
     </div>
   );
@@ -634,7 +734,7 @@ function LogBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.
         <pre className="k-artifact-code">
           {logLines.map((line, i) => (
             <div key={i} className="k-log-line">
-              <span className="k-log-num">{i + 1}</span>
+              <span className="k-log-num tabular">{i + 1}</span>
               <code>{line}</code>
             </div>
           ))}
@@ -683,7 +783,7 @@ function LogBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.
         })}
       </div>
 
-      {mode === "practice" && !grade && <CheckButton disabled={!complete} onClick={() => submit({ answers })} />}
+      {mode === "practice" && !grade && <CheckFooter disabled={!complete} onClick={() => submit({ answers })} />}
     </div>
   );
 }
@@ -700,7 +800,7 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
       <p className="k-scenario">{item.scenario}</p>
 
       <div className="k-topo-palette" aria-label="Available appliances">
-        <span className="k-muted-text">Available devices (drag onto a slot or pick from dropdown):</span>
+        <span className="k-muted-text">Drag a device onto a slot or pick from the menu:</span>
         <div className="k-topo-chips">
           {item.devices.map((dev) => (
             <span
@@ -709,7 +809,8 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
               draggable={!locked}
               onDragStart={(e) => e.dataTransfer.setData("text/plain", dev.id)}
             >
-              {dev.text}
+              <GripIcon size={12} />
+              <span>{dev.text}</span>
             </span>
           ))}
         </div>
@@ -720,7 +821,7 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
           <section key={zone.id} className="k-topo-zone" aria-label={zone.name}>
             <header className="k-topo-zone-head">
               <strong>{zone.name}</strong>
-              {zone.cidr && <code>{zone.cidr}</code>}
+              {zone.cidr && <code className="tabular">{zone.cidr}</code>}
             </header>
             <div className="k-topo-slots">
               {zone.slots.map((slot) => {
@@ -772,7 +873,7 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
         ))}
       </div>
 
-      {mode === "practice" && !grade && <CheckButton disabled={!complete} onClick={() => submit({ placements })} />}
+      {mode === "practice" && !grade && <CheckFooter disabled={!complete} onClick={() => submit({ placements })} />}
     </div>
   );
 }
@@ -810,7 +911,10 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
 
       <section className="k-terminal-box" aria-label="Simulated terminal">
         <header className="k-terminal-head">
-          <span>Simulated Shell · {item.promptLabel}</span>
+          <span className="k-term-title">
+            <TerminalIcon size={14} />
+            <span>Simulated Shell · {item.promptLabel}</span>
+          </span>
           {!locked && (
             <button type="button" className="k-term-help" onClick={() => exec("help")}>
               help
@@ -854,7 +958,10 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
             const ok = grade.perCommand[req];
             return (
               <li key={req} className={ok ? "k-pass" : "k-fail"}>
-                {ok ? "✓" : "✗"} Required command: <code>{req}</code>
+                {ok ? <CheckCircleIcon size={14} /> : <XCircleIcon size={14} />}
+                <span>
+                  Required command: <code>{req}</code>
+                </span>
               </li>
             );
           })}
@@ -904,7 +1011,7 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
       </div>
 
       {mode === "practice" && !grade && (
-        <CheckButton disabled={!complete} onClick={() => submit({ history, answers })} />
+        <CheckFooter disabled={!complete} onClick={() => submit({ history, answers })} />
       )}
     </div>
   );
@@ -1017,7 +1124,7 @@ function HotspotBody({ item, mode, value, onChange, grade, submit }: BodyProps<"
       </div>
 
       {mode === "practice" && !grade && (
-        <CheckButton disabled={!complete} onClick={() => submit({ assignments })} />
+        <CheckFooter disabled={!complete} onClick={() => submit({ assignments })} />
       )}
     </div>
   );
@@ -1025,6 +1132,7 @@ function HotspotBody({ item, mode, value, onChange, grade, submit }: BodyProps<"
 
 function choiceClass(grade: Grade | null, isAnswer: boolean, isPicked: boolean): string {
   if (!grade) return isPicked ? "k-choice k-opt-selected" : "k-choice";
-  if (isAnswer) return "k-choice k-opt-right";
-  return isPicked ? "k-choice k-opt-wrong" : "k-choice";
+  if (isAnswer && isPicked) return "k-choice k-opt-right";
+  if (isAnswer && !isPicked) return "k-choice k-opt-missed";
+  return isPicked ? "k-choice k-opt-wrong" : "k-choice k-opt-tempting";
 }

@@ -10,7 +10,7 @@ import {
   type ReviewCard,
 } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
-import { ItemView } from "@kenning/ui";
+import { Button, CheckCircleIcon, ChevronRightIcon, ItemView, StatusBadge } from "@kenning/ui";
 
 function formatDue(iso: string): string {
   const diffMs = Date.parse(iso) - Date.now();
@@ -53,7 +53,9 @@ export function ReviewView({
   const openedAt = useRef(Date.now());
 
   const currentCard =
-    dueCards.find((c) => c.itemId === activeItemId) ?? (gradedCurrent ? examCards.find((c) => c.itemId === activeItemId) : dueCards[0]) ?? null;
+    dueCards.find((c) => c.itemId === activeItemId) ??
+    (gradedCurrent ? examCards.find((c) => c.itemId === activeItemId) : dueCards[0]) ??
+    null;
   const currentItem = currentCard ? itemsById.get(currentCard.itemId) : null;
   const isVariantRequeue = Boolean(
     currentCard &&
@@ -93,44 +95,44 @@ export function ReviewView({
   };
 
   return (
-    <div className="review-page">
-      <header className="mastery-head">
+    <div className="stack-page">
+      <header className="screen-head">
         <div>
-          <h2>Spaced Review (FSRS) · {exam.code}</h2>
-          <p className="k-muted-text">
-            Missed items come back quickly; mastered items stretch out over days. Every practice and exam attempt feeds this
-            queue automatically.
+          <h1 className="screen-title">Spaced review</h1>
+          <p className="screen-sub">
+            {exam.code} · FSRS scheduling brings back missed items quickly and spaces mastered ones further apart.
           </p>
         </div>
-        <div className="mastery-totals">
+        <div className="head-stats tabular">
           <span>
             <strong>{dueCards.length}</strong> due now
           </span>
           <span>
-            <strong>{examCards.length}</strong> tracked cards
+            <strong>{examCards.length}</strong> tracked
           </span>
         </div>
       </header>
 
       {renderedItem && currentCard ? (
-        <section className="review-active">
-          <div className="review-card-meta">
-            <span>
-              Stability: <strong>{currentCard.stability}d</strong> · Reps: <strong>{currentCard.reps}</strong> · Lapses:{" "}
-              <strong>{currentCard.lapses}</strong>
+        <section className="stage-active">
+          <div className="stage-meta-bar">
+            <span className="tabular" style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <span>
+                Stability <strong>{currentCard.stability}d</strong> · Reps <strong>{currentCard.reps}</strong> · Lapses{" "}
+                <strong>{currentCard.lapses}</strong>
+              </span>
               {isVariantRequeue && (
-                <>
-                  {" "}
-                  <span className="storage-pill" title="Missed applied items return as shuffled/re-parameterized variants (plan §8)">
-                    Variant · re-queued after miss
-                  </span>
-                </>
+                <StatusBadge
+                  status="learning"
+                  label="Variant · re-queued after miss"
+                  title="Missed applied items return as shuffled or re-parameterized variants"
+                />
               )}
             </span>
             {gradedCurrent && (
-              <button type="button" className="k-primary k-inline-btn" onClick={goNext}>
-                {dueCards.length > 0 ? "Next due card →" : "Finish queue"}
-              </button>
+              <Button variant="primary" size="sm" icon={<ChevronRightIcon size={14} />} onClick={goNext}>
+                {dueCards.length > 0 ? "Next due card" : "Finish queue"}
+              </Button>
             )}
           </div>
           <ItemView
@@ -140,19 +142,24 @@ export function ReviewView({
           />
         </section>
       ) : (
-        <section className="exam-card">
-          <h3>You're caught up!</h3>
+        <section className="sheet">
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+            <CheckCircleIcon size={18} />
+            <h2 className="sheet-title" style={{ margin: 0 }}>
+              You are caught up
+            </h2>
+          </div>
           <p className="k-muted-text">
             {examCards.length === 0
-              ? "Practice or take an exam simulation first — missed and completed items will appear here on an FSRS schedule."
-              : "No cards are due right now. Upcoming scheduled reviews are listed below."}
+              ? "Practice or complete an exam simulation first. Every graded attempt feeds your FSRS review queue automatically."
+              : "No cards are due right now. Upcoming scheduled reviews appear below."}
           </p>
         </section>
       )}
 
       {examCards.length > 0 && (
-        <section className="exam-card">
-          <h3>Scheduled cards</h3>
+        <section className="sheet">
+          <h2 className="sheet-title">Scheduled cards</h2>
           <table className="k-table">
             <thead>
               <tr>
@@ -172,13 +179,17 @@ export function ReviewView({
                     <td>
                       <code>{c.itemId}</code>
                     </td>
-                    <td>{it ? TYPE_LABEL[it.type] : "—"}</td>
-                    <td>{c.stability}d</td>
-                    <td>
+                    <td>{it ? TYPE_LABEL[it.type] : "–"}</td>
+                    <td className="tabular">{c.stability}d</td>
+                    <td className="tabular">
                       {c.reps} / {c.lapses}
                     </td>
                     <td>
-                      <span className={due ? "mark fail" : "k-muted-text"}>{formatDue(c.dueAt)}</span>
+                      {due ? (
+                        <StatusBadge status="due" label="Due now" />
+                      ) : (
+                        <span className="k-muted-text tabular">{formatDue(c.dueAt)}</span>
+                      )}
                     </td>
                   </tr>
                 );

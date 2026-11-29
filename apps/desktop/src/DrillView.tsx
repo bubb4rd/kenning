@@ -10,7 +10,16 @@ import {
   type Pack,
 } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
-import { ItemView } from "@kenning/ui";
+import {
+  Button,
+  ChevronRightIcon,
+  ItemView,
+  LayersIcon,
+  Segmented,
+  StatusBadge,
+  Switch,
+  TargetIcon,
+} from "@kenning/ui";
 
 export function DrillView({
   pack,
@@ -89,21 +98,20 @@ export function DrillView({
   const accuracy = stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : null;
 
   return (
-    <div className="drill-page">
-      <header className="mastery-head">
+    <div className="stack-page">
+      <header className="screen-head">
         <div>
-          <h2>Drill Mode · {exam.code}</h2>
-          <p className="k-muted-text">
-            Pick one PBQ archetype or objective and rep it back-to-back. Enable auto-variant to shuffle choices and re-roll
-            firewall IPs on repeat reps.
+          <h1 className="screen-title">Drill</h1>
+          <p className="screen-sub">
+            {exam.code} · Repeat one PBQ archetype or objective back-to-back with automatic variants.
           </p>
         </div>
-        <div className="mastery-totals">
+        <div className="head-stats tabular">
           <span>
             <strong>{stats.total}</strong> reps
           </span>
           <span>
-            <strong>{accuracy === null ? "—" : `${accuracy}%`}</strong> accuracy
+            <strong>{accuracy === null ? "–" : `${accuracy}%`}</strong> accuracy
           </span>
           <span>
             <strong>{stats.streak}</strong> streak
@@ -111,34 +119,26 @@ export function DrillView({
         </div>
       </header>
 
-      <section className="exam-card drill-controls">
-        <div className="k-pill-group">
-          <button
-            type="button"
-            className={mode === "type" ? "k-pill k-pill-active" : "k-pill"}
-            onClick={() => {
-              setMode("type");
+      <section className="sheet drill-controls">
+        <div>
+          <Segmented
+            label="Drill focus"
+            value={mode}
+            onChange={(next) => {
+              setMode(next);
               resetDrill();
             }}
-          >
-            Drill by format / PBQ
-          </button>
-          <button
-            type="button"
-            className={mode === "objective" ? "k-pill k-pill-active" : "k-pill"}
-            onClick={() => {
-              setMode("objective");
-              resetDrill();
-            }}
-          >
-            Drill by objective
-          </button>
+            options={[
+              { value: "type", label: "By format / PBQ", icon: <LayersIcon size={14} /> },
+              { value: "objective", label: "By objective", icon: <TargetIcon size={14} /> },
+            ]}
+          />
         </div>
 
-        <div className="noai-row">
+        <div className="form-grid-2">
           {mode === "type" ? (
-            <label>
-              Item type / PBQ archetype
+            <label className="field-label">
+              <span>Item type / PBQ archetype</span>
               <select
                 value={selectedType}
                 onChange={(e) => {
@@ -154,8 +154,8 @@ export function DrillView({
               </select>
             </label>
           ) : (
-            <label>
-              Objective
+            <label className="field-label">
+              <span>Objective</span>
               <select
                 value={selectedObjective}
                 onChange={(e) => {
@@ -177,27 +177,33 @@ export function DrillView({
             </label>
           )}
 
-          <label className="exam-checkbox">
-            <input type="checkbox" checked={autoVariant} onChange={(e) => setAutoVariant(e.target.checked)} />
-            <span>Auto-variant on repeat reps (shuffle choices / re-roll firewall subnets)</span>
-          </label>
+          <div className="field-label" style={{ justifyContent: "flex-end" }}>
+            <span>Variants</span>
+            <div className="switch-row" onClick={() => setAutoVariant((v) => !v)}>
+              <Switch checked={autoVariant} onChange={setAutoVariant} label="Auto-variant on repeat reps" />
+              <span>Shuffle choices and re-roll firewall subnets on repeat reps</span>
+            </div>
+          </div>
         </div>
       </section>
 
       {currentItem ? (
-        <section className="review-active">
-          <div className="review-card-meta">
-            <span>
-              Rep #{rep + 1} · Pool size: <strong>{pool.length}</strong>
-              {autoVariant && rep > 0 ? " · Variant" : ""}
+        <section className="stage-active">
+          <div className="stage-meta-bar">
+            <span className="tabular" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+              <span>
+                Rep #{rep + 1} · Pool <strong>{pool.length}</strong>
+              </span>
+              {autoVariant && rep > 0 && <StatusBadge status="info" label="Variant" />}
             </span>
-            <button
-              type="button"
-              className={graded ? "k-primary k-inline-btn" : undefined}
+            <Button
+              variant={graded ? "primary" : "secondary"}
+              size="sm"
+              icon={<ChevronRightIcon size={14} />}
               onClick={nextRep}
             >
-              {graded ? "Next rep →" : "Skip →"}
-            </button>
+              {graded ? "Next rep" : "Skip"}
+            </Button>
           </div>
           <ItemView
             key={`drill-${currentItem.id}-${rep}`}
@@ -206,7 +212,7 @@ export function DrillView({
           />
         </section>
       ) : (
-        <section className="exam-card">
+        <section className="sheet">
           <p className="k-muted-text">No items in this drill selection.</p>
         </section>
       )}

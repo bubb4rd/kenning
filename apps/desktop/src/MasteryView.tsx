@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   computeReadiness,
   normalizeObjectiveId,
@@ -7,6 +7,14 @@ import {
   type ObjectiveMastery,
   type Pack,
 } from "@kenning/core";
+import {
+  BarStrip,
+  Button,
+  MasteryRing,
+  PlayIcon,
+  ScoreRing,
+  StatusBadge,
+} from "@kenning/ui";
 
 export function MasteryView({
   pack,
@@ -28,6 +36,7 @@ export function MasteryView({
   const domainSummaries = useMemo(() => summarizeDomainMastery(exam, masteries), [exam, masteries]);
   const readiness = useMemo(() => computeReadiness(exam, masteries, sessions), [exam, masteries, sessions]);
   const masteryByObj = useMemo(() => new Map(masteries.map((m) => [m.objectiveId, m])), [masteries]);
+  const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);
 
   const itemCountsByObj = useMemo(() => {
     const counts = new Map<string, number>();
@@ -42,8 +51,8 @@ export function MasteryView({
 
   const totalAttempts = masteries.reduce((s, m) => s + m.attempts, 0);
   const attemptedObjectives = masteries.filter((m) => m.attempts > 0).length;
+  const coverageRatio = exam.objectives.length > 0 ? attemptedObjectives / exam.objectives.length : 0;
 
-  // Multi-exam certification overview (e.g. A+ Core 1 + Core 2)
   const certExams = useMemo(
     () =>
       pack.exams.map((ex) => {
@@ -64,61 +73,131 @@ export function MasteryView({
     [pack.exams, masteriesByExam],
   );
 
+  const visibleDomains = selectedDomainId
+    ? exam.blueprint.domains.filter((d) => d.id === selectedDomainId)
+    : exam.blueprint.domains;
+
   return (
-    <div className="mastery-page">
-      <header className="mastery-head">
+    <div className="stack-page">
+      <header className="screen-head">
         <div>
-          <h2>Objective Mastery · {exam.code}</h2>
-          <p className="k-muted-text">
-            Tracks estimated mastery per objective across practice, spaced review, and exam simulations. Prioritize
-            high-weight domains with low mastery.
+          <h1 className="screen-title">Mastery</h1>
+          <p className="screen-sub">
+            {exam.code}: Exam readiness and domain mastery across practice, FSRS review, and simulations.
           </p>
         </div>
-        <div className="mastery-totals">
+        <div className="head-stats tabular">
           <span>
-            <strong>{attemptedObjectives}</strong> / {exam.objectives.length} objectives practiced
+            <strong>{attemptedObjectives}</strong> / {exam.objectives.length} objectives
           </span>
           <span>
-            <strong>{totalAttempts}</strong> total graded attempts
+            <strong>{totalAttempts}</strong> attempts
           </span>
         </div>
       </header>
 
-      <section className="exam-card readiness-card">
-        <div className="k-section-head">
-          <h3>Exam Readiness Estimate · {exam.code}</h3>
-          <span className="k-muted-text">
-            {readiness.calibrated
-              ? `Confidence: ${Math.round(readiness.confidence * 100)}% · ${readiness.completedSims} sim(s)`
-              : "Not yet calibrated"}
-          </span>
-        </div>
-        {readiness.calibrated ? (
-          <div className="readiness-body">
-            <div className="k-scaled-score">
-              <strong>{readiness.estimatedScore}</strong>
-              <span>
-                / {readiness.scaleMax} (band {readiness.lowScore}–{readiness.highScore})
-              </span>
-            </div>
-            <p className="k-muted-text">
-              Passing threshold: {readiness.passingScore}.{" "}
-              <em>Estimate only — never a pass guarantee; band narrows as you cover more objectives and complete simulations.</em>
-            </p>
+      <div className="mastery-hero-grid">
+        <section className="sheet readiness-sheet">
+          <div className="readiness-sheet-head">
+            <h2 className="sheet-title" style={{ margin: 0 }}>
+              Readiness
+            </h2>
+            <StatusBadge
+              status={
+                readiness.calibrated && readiness.estimatedScore !== null
+                  ? readiness.estimatedScore >= readiness.passingScore
+                    ? "correct"
+                    : "partial"
+                  : "unanswered"
+              }
+              label={
+                readiness.calibrated && readiness.estimatedScore !== null
+                  ? `${Math.round(readiness.confidence * 100)}% conf.`
+                  : "Uncalibrated"
+              }
+            />
           </div>
-        ) : (
-          <p className="k-muted-text">{readiness.reason}</p>
-        )}
-      </section>
+
+          {readiness.calibrated && readiness.estimatedScore !== null ? (
+            <>
+              <ScoreRing
+                score={readiness.estimatedScore}
+                low={readiness.lowScore ?? undefined}
+                high={readiness.highScore ?? undefined}
+                min={100}
+                max={readiness.scaleMax}
+                pass={readiness.passingScore}
+                size={212}
+              />
+              <p className="readiness-foot tabular">
+                {readiness.completedSims} sim{readiness.completedSims === 1 ? "" : "s"}, passing{" "}
+                {readiness.passingScore}/{readiness.scaleMax}. Estimate narrows as coverage grows.
+              </p>
+            </>
+          ) : (
+            <div className="uncalibrated-box">
+              <span className="uncalibrated-score tabular">– / {exam.blueprint.scale.max}</span>
+              <div style={{ width: "100%", display: "flex", alignItems: "center", gap: 8 }}>
+                <BarStrip value={coverageRatio} segments={16} tone="cobalt" />
+                <span className="k-muted-text tabular">{Math.round(coverageRatio * 100)}%</span>
+              </div>
+              <p className="readiness-foot">{readiness.reason}</p>
+            </div>
+          )}
+        </section>
+
+        <section className="sheet domain-map-sheet">
+          <div className="k-section-head" style={{ marginBottom: 0 }}>
+            <h2 className="sheet-title" style={{ margin: 0 }}>
+              Exam domain map
+            </h2>
+            {selectedDomainId && (
+              <Button variant="quiet" size="sm" onClick={() => setSelectedDomainId(null)}>
+                Show all domains
+              </Button>
+            )}
+          </div>
+
+          <div className="domain-tile-grid">
+            {domainSummaries.map((d) => {
+              const pct = d.averageScore === null ? null : Math.round(d.averageScore * 100);
+              const tone = pct === null ? "cobalt" : pct >= 75 ? "emerald" : pct >= 55 ? "amber" : "rose";
+              const isSelected = selectedDomainId === d.domainId;
+              return (
+                <button
+                  key={d.domainId}
+                  type="button"
+                  className={`domain-tile ${isSelected ? "is-selected" : ""}`}
+                  onClick={() => setSelectedDomainId(isSelected ? null : d.domainId)}
+                >
+                  <div className="domain-tile-top">
+                    <span className="domain-weight tabular">
+                      {d.domainId}.0 ({Math.round(d.weight * 100)}%)
+                    </span>
+                    <MasteryRing value={d.averageScore ?? 0} size={36} stroke={4} tone={tone} />
+                  </div>
+                  <span className="domain-tile-name">{d.title}</span>
+                  <span className="domain-tile-meta tabular">
+                    {d.attemptedObjectives}/{d.objectiveCount} objectives, {d.totalAttempts} attempts
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </div>
 
       {pack.exams.length > 1 && (
-        <section className="exam-card">
-          <h3>
-            {pack.certification.name} — Multi-Exam Readiness{" "}
-            <span className="k-muted-text">
-              ({certExams.every((e) => e.ready) ? "All exams ready" : "Requires passing all exams"})
-            </span>
-          </h3>
+        <section className="sheet">
+          <div className="k-section-head">
+            <h2 className="sheet-title" style={{ margin: 0 }}>
+              {pack.certification.name} multi-exam readiness
+            </h2>
+            <StatusBadge
+              status={certExams.every((e) => e.ready) ? "mastered" : "learning"}
+              label={certExams.every((e) => e.ready) ? "All exams ready" : "Requires all exams"}
+            />
+          </div>
           <div className="cert-exam-grid">
             {certExams.map((ce) => (
               <button
@@ -127,54 +206,30 @@ export function MasteryView({
                 className={`cert-exam-card ${ce.code === exam.code ? "cert-exam-active" : ""}`}
                 onClick={() => onSelectExam(ce.code)}
               >
-                <strong>{ce.code}</strong>
-                <span className="k-muted-text">
-                  {ce.attemptedCount}/{ce.totalObjectives} objectives · Avg: {ce.avgPct === null ? "—" : `${ce.avgPct}%`}
+                <strong className="tabular">{ce.code}</strong>
+                <span className="k-muted-text tabular">
+                  {ce.attemptedCount}/{ce.totalObjectives} objectives · Avg {ce.avgPct === null ? "–" : `${ce.avgPct}%`}
                 </span>
-                <span className={`k-status-pill ${ce.ready ? "k-pass" : "k-fail"}`}>
-                  {ce.ready ? "Ready" : `Target ${ce.passingScore}/900`}
-                </span>
+                <StatusBadge
+                  status={ce.ready ? "correct" : "due"}
+                  label={ce.ready ? "Ready" : `Target ${ce.passingScore}/900`}
+                />
               </button>
             ))}
           </div>
         </section>
       )}
 
-      <section className="domain-cards">
-        {domainSummaries.map((d) => {
-          const pct = d.averageScore === null ? null : Math.round(d.averageScore * 100);
-          return (
-            <article key={d.domainId} className="domain-card">
-              <div className="domain-card-head">
-                <strong>
-                  {d.domainId}.0 {d.title}
-                </strong>
-                <span className="k-muted-text">{Math.round(d.weight * 100)}% of exam</span>
-              </div>
-              <div className="k-bar-cell">
-                <div className="k-bar" aria-hidden="true">
-                  <div
-                    className={`k-bar-fill ${(pct ?? 0) >= 75 ? "k-bar-pass" : "k-bar-fail"}`}
-                    style={{ width: `${pct ?? 0}%` }}
-                  />
-                </div>
-                <span>{pct === null ? "—" : `${pct}%`}</span>
-              </div>
-              <p className="k-muted-text">
-                {d.attemptedObjectives}/{d.objectiveCount} objectives · {d.totalAttempts} attempts
-              </p>
-            </article>
-          );
-        })}
-      </section>
-
-      {exam.blueprint.domains.map((domain) => {
+      {visibleDomains.map((domain) => {
         const objs = exam.objectives.filter((o) => o.domainId === domain.id);
         return (
-          <section key={domain.id} className="exam-card">
-            <h3>
-              {domain.id}.0 {domain.title} <span className="k-muted-text">({Math.round(domain.weight * 100)}%)</span>
-            </h3>
+          <section key={domain.id} className="sheet">
+            <div className="k-section-head">
+              <h2 className="sheet-title" style={{ margin: 0 }}>
+                <span className="tabular">{domain.id}.0</span> {domain.title}
+              </h2>
+              <span className="k-muted-text tabular">{Math.round(domain.weight * 100)}% of exam</span>
+            </div>
             <table className="k-table">
               <thead>
                 <tr>
@@ -193,29 +248,34 @@ export function MasteryView({
                   return (
                     <tr key={o.id}>
                       <td>
-                        <strong>{o.id}</strong> {o.title}
+                        <strong className="tabular">{o.id}</strong> {o.title}
                       </td>
-                      <td>{count}</td>
-                      <td>{m ? `${m.correctCount}/${m.attempts}` : "0"}</td>
+                      <td className="tabular">{count}</td>
+                      <td className="tabular">{m ? `${m.correctCount}/${m.attempts}` : "0"}</td>
                       <td>
                         {pct === null ? (
                           <span className="k-muted-text">Unstarted</span>
                         ) : (
                           <div className="k-bar-cell">
-                            <div className="k-bar" aria-hidden="true">
-                              <div
-                                className={`k-bar-fill ${pct >= 75 ? "k-bar-pass" : "k-bar-fail"}`}
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-                            <span>{pct}%</span>
+                            <BarStrip
+                              value={pct / 100}
+                              segments={18}
+                              tone={pct >= 75 ? "emerald" : pct >= 55 ? "amber" : "rose"}
+                            />
+                            <span className="tabular k-bar-pct">{pct}%</span>
                           </div>
                         )}
                       </td>
                       <td>
-                        <button type="button" disabled={count === 0} onClick={() => onPracticeObjective(o.id)}>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={<PlayIcon size={12} />}
+                          disabled={count === 0}
+                          onClick={() => onPracticeObjective(o.id)}
+                        >
                           Practice
-                        </button>
+                        </Button>
                       </td>
                     </tr>
                   );

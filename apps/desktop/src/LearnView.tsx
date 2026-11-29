@@ -10,7 +10,14 @@ import {
   type Pack,
 } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
-import { ItemView } from "@kenning/ui";
+import {
+  Button,
+  CheckCircleIcon,
+  ChevronRightIcon,
+  ItemView,
+  PlayIcon,
+  RefreshIcon,
+} from "@kenning/ui";
 
 type LearnStage = "walkthrough" | "recall" | "applied" | "done";
 
@@ -53,12 +60,10 @@ export function LearnView({
       .sort((a, b) => a.difficulty - b.difficulty)
       .slice(0, 3);
 
-    // Pick an applied PBQ first, else a scenario MCQ, as the capstone check.
     const pbqs = objItems.filter((i) => IS_PBQ[i.type]);
     const mcqs = objItems.filter((i) => i.type === "mcq.single" || i.type === "mcq.multi");
     const applied = pbqs[0] ?? mcqs[0] ?? objItems[0] ?? null;
 
-    // If an objective has no dedicated flashcard/T/F/short_answer, use up to 2 non-applied items for warm-up recall.
     const warmup =
       recall.length > 0
         ? recall
@@ -127,17 +132,21 @@ export function LearnView({
     return exam.objectives[(idx + 1) % exam.objectives.length];
   }, [exam.objectives, objective.id]);
 
+  const walkthroughDone = stage !== "walkthrough";
+  const recallDone = stage === "applied" || stage === "done";
+  const appliedDone = stage === "done";
+
   return (
-    <div className="learn-page">
-      <header className="mastery-head">
+    <div className="stack-page">
+      <header className="screen-head">
         <div>
-          <h2>Learn Mode · {exam.code}</h2>
-          <p className="k-muted-text">
-            Structured lesson flow for new material: Concept walkthrough → Recall checks → Applied challenge.
+          <h1 className="screen-title">Learn</h1>
+          <p className="screen-sub">
+            {exam.code} · Walkthrough, recall checks, and an applied challenge per objective.
           </p>
         </div>
-        <label className="learn-picker">
-          Objective
+        <label className="field-label">
+          <span>Objective</span>
           <select value={objective.id} onChange={(e) => selectObjective(e.target.value)}>
             {exam.objectives.map((o) => {
               const m = masteryByObj.get(o.id);
@@ -154,33 +163,29 @@ export function LearnView({
       </header>
 
       <ol className="learn-stepper" aria-label="Lesson progress">
-        <li className={stage === "walkthrough" ? "step-active" : "step-done"}>1. Concept walkthrough</li>
-        <li
-          className={
-            stage === "recall"
-              ? "step-active"
-              : stage === "applied" || stage === "done"
-                ? "step-done"
-                : ""
-          }
-        >
-          2. Recall ({recallItems.length})
+        <li className={stage === "walkthrough" ? "step-active" : "step-done"}>
+          {walkthroughDone && <CheckCircleIcon size={15} />}
+          <span className="tabular">1. Concept walkthrough</span>
         </li>
-        <li className={stage === "applied" ? "step-active" : stage === "done" ? "step-done" : ""}>
-          3. Applied check
+        <li className={stage === "recall" ? "step-active" : recallDone ? "step-done" : ""}>
+          {recallDone && <CheckCircleIcon size={15} />}
+          <span className="tabular">2. Recall ({recallItems.length})</span>
+        </li>
+        <li className={stage === "applied" ? "step-active" : appliedDone ? "step-done" : ""}>
+          {appliedDone && <CheckCircleIcon size={15} />}
+          <span>3. Applied check</span>
         </li>
       </ol>
 
       {stage === "walkthrough" && (
-        <section className="exam-card">
-          <h3>
-            {objective.id} · {objective.title}
-          </h3>
+        <section className="sheet">
+          <h2 className="sheet-title">
+            <span className="tabular">{objective.id}</span> · {objective.title}
+          </h2>
           {concepts.length > 0 && (
-            <div className="explain-concepts">
-              <span className="k-muted-text">Concepts:</span>
+            <div className="concept-row">
               {concepts.map((c) => (
-                <span key={c} className="storage-pill">
+                <span key={c} className="concept-tag">
                   {c}
                 </span>
               ))}
@@ -189,7 +194,7 @@ export function LearnView({
           <div className="learn-notes">
             <strong>Core takeaways</strong>
             {takeaways.length > 0 ? (
-              <ul>
+              <ul className="learn-notes-list">
                 {takeaways.map((t, i) => (
                   <li key={i}>{t}</li>
                 ))}
@@ -198,28 +203,28 @@ export function LearnView({
               <p className="k-muted-text">No study items are mapped to this objective yet.</p>
             )}
           </div>
-          <button
-            type="button"
-            className="k-primary"
+          <Button
+            variant="primary"
+            icon={<PlayIcon size={14} />}
             disabled={recallItems.length === 0 && !appliedItem}
             onClick={advanceFromWalkthrough}
           >
-            Start recall check →
-          </button>
+            Start recall check
+          </Button>
         </section>
       )}
 
       {stage === "recall" && recallItems[recallIndex] && (
-        <section className="review-active">
-          <div className="review-card-meta">
-            <span>
+        <section className="stage-active">
+          <div className="stage-meta-bar">
+            <span className="tabular">
               Recall {recallIndex + 1} of {recallItems.length} ·{" "}
               <strong>{TYPE_LABEL[recallItems[recallIndex]!.type]}</strong>
             </span>
             {gradedCurrent && (
-              <button type="button" className="k-primary k-inline-btn" onClick={advanceFromRecall}>
-                {recallIndex + 1 < recallItems.length ? "Next recall item →" : "Move to applied check →"}
-              </button>
+              <Button variant="primary" size="sm" icon={<ChevronRightIcon size={14} />} onClick={advanceFromRecall}>
+                {recallIndex + 1 < recallItems.length ? "Next recall item" : "Move to applied check"}
+              </Button>
             )}
           </div>
           <ItemView
@@ -231,15 +236,15 @@ export function LearnView({
       )}
 
       {stage === "applied" && appliedItem && (
-        <section className="review-active">
-          <div className="review-card-meta">
+        <section className="stage-active">
+          <div className="stage-meta-bar">
             <span>
               Applied challenge · <strong>{TYPE_LABEL[appliedItem.type]}</strong>
             </span>
             {gradedCurrent && (
-              <button type="button" className="k-primary k-inline-btn" onClick={() => setStage("done")}>
-                Finish lesson →
-              </button>
+              <Button variant="primary" size="sm" icon={<CheckCircleIcon size={14} />} onClick={() => setStage("done")}>
+                Finish lesson
+              </Button>
             )}
           </div>
           <ItemView
@@ -251,24 +256,27 @@ export function LearnView({
       )}
 
       {stage === "done" && (
-        <section className="exam-card">
-          <h3>Lesson complete · {objective.id} {objective.title}</h3>
-          <p className="k-muted-text">
-            Completed {sessionScores.length} check{sessionScores.length === 1 ? "" : "s"}
-            {avgScore !== null ? ` · Session average: ${avgScore}%` : ""}. Mastery and FSRS review schedules are updated.
+        <section className="sheet">
+          <h2 className="sheet-title">
+            Lesson complete · {objective.id} {objective.title}
+          </h2>
+          <p className="k-muted-text" style={{ marginBottom: 16 }}>
+            Completed <span className="tabular">{sessionScores.length}</span> check
+            {sessionScores.length === 1 ? "" : "s"}
+            {avgScore !== null ? ` · Session average ${avgScore}%` : ""}. Mastery and FSRS schedules updated.
           </p>
-          <div className="explain-actions">
-            <button type="button" onClick={() => selectObjective(objective.id)}>
+          <div className="form-actions">
+            <Button variant="secondary" icon={<RefreshIcon size={14} />} onClick={() => selectObjective(objective.id)}>
               Repeat lesson
-            </button>
+            </Button>
             {nextObjective && (
-              <button
-                type="button"
-                className="k-primary k-inline-btn"
+              <Button
+                variant="primary"
+                icon={<ChevronRightIcon size={14} />}
                 onClick={() => selectObjective(nextObjective.id)}
               >
-                Next: {nextObjective.id} {nextObjective.title} →
-              </button>
+                Next: {nextObjective.id} {nextObjective.title}
+              </Button>
             )}
           </div>
         </section>

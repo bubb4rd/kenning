@@ -14,7 +14,20 @@ import {
   type Pack,
 } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
-import { ExamReportView, ItemView } from "@kenning/ui";
+import {
+  Button,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ExamReportView,
+  FlagIcon,
+  ItemView,
+  PauseIcon,
+  PlayIcon,
+  Segmented,
+  StatusBadge,
+  Switch,
+  TimerIcon,
+} from "@kenning/ui";
 
 type ReviewScreenFilter = "all" | "flagged" | "unanswered";
 
@@ -69,12 +82,10 @@ export function ExamMode({
   const [reviewFilter, setReviewFilter] = useState<ReviewScreenFilter>("all");
   const [confirmSubmit, setConfirmSubmit] = useState(false);
 
-  // Lobby options
   const [questionPreset, setQuestionPreset] = useState<"full" | "20" | "10">("full");
   const [strict, setStrict] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<"all" | Origin>("all");
 
-  // Keep latest session in a ref so timer & unmount/save logic never uses stale state.
   const sessionRef = useRef<ExamSession | null>(activeSession);
   sessionRef.current = activeSession;
   const submittingRef = useRef(false);
@@ -100,7 +111,6 @@ export function ExamMode({
       };
       await persistSession(completed);
 
-      // Record each graded item into storage so mastery reflects exam performance.
       for (const itemResult of report.items) {
         const item = itemsById.get(itemResult.itemId);
         if (!item) continue;
@@ -127,7 +137,6 @@ export function ExamMode({
     }
   };
 
-  // Countdown timer & per-item time tracking while an exam is active and unpaused.
   useEffect(() => {
     if ((view !== "exam" && view !== "review_screen") || paused || !activeSession || activeSession.status !== "in_progress") {
       return;
@@ -188,7 +197,6 @@ export function ExamMode({
 
   const inProgressSessions = sessions.filter((s) => s.status === "in_progress");
 
-  // ── Lobby ──────────────────────────────────────────────────────────────────
   if (view === "lobby" || !activeSession) {
     const availableCount = eligibleItems.filter(
       (i) => sourceFilter === "all" || i.provenance.origin === sourceFilter,
@@ -198,93 +206,101 @@ export function ExamMode({
     ).length;
 
     return (
-      <div className="exam-lobby">
-        <header className="exam-lobby-head">
-          <h2>Exam Simulation · {exam.title}</h2>
-          <p className="k-muted-text">
-            Mirrors the {exam.code} blueprint: PBQs presented first, no true/false items, no feedback until submit, and a full
-            score breakdown by domain and objective.
-          </p>
+      <div className="stack-page">
+        <header className="screen-head">
+          <div>
+            <h1 className="screen-title">Exam simulation</h1>
+            <p className="screen-sub">
+              {exam.title} ({exam.code}) · PBQs first, timed, no feedback until submission, full domain score report.
+            </p>
+          </div>
         </header>
 
         {inProgressSessions.length > 0 && (
-          <section className="exam-card exam-resume">
+          <section className="sheet exam-resume">
             <div>
               <strong>Exam in progress</strong>
-              <p className="k-muted-text">
+              <p className="k-muted-text tabular">
                 Started {formatDate(inProgressSessions[0]!.startedAt)} · {inProgressSessions[0]!.itemIds.length} questions ·{" "}
-                {formatClock(inProgressSessions[0]!.remainingSeconds)} remaining
+                {formatClock(inProgressSessions[0]!.remainingSeconds)} left
               </p>
             </div>
-            <button type="button" className="k-primary k-inline-btn" onClick={() => openSession(inProgressSessions[0]!)}>
+            <Button variant="primary" icon={<PlayIcon size={14} />} onClick={() => openSession(inProgressSessions[0]!)}>
               Resume exam
-            </button>
+            </Button>
           </section>
         )}
 
-        <section className="exam-card">
-          <h3>Start a new simulation</h3>
+        <section className="sheet">
+          <h2 className="sheet-title">Configure simulation</h2>
           <dl className="exam-blueprint-meta">
             <div>
               <dt>Exam-eligible bank</dt>
-              <dd>
+              <dd className="tabular">
                 {availableCount} items ({pbqCount} PBQs)
               </dd>
             </div>
             <div>
               <dt>Blueprint format</dt>
-              <dd>
+              <dd className="tabular">
                 Up to {exam.blueprint.maxQuestions} Qs · {exam.blueprint.minutes} min
               </dd>
             </div>
             <div>
               <dt>Passing score</dt>
-              <dd>
+              <dd className="tabular">
                 {exam.blueprint.passingScore} / {exam.blueprint.scale.max} (est.)
               </dd>
             </div>
           </dl>
 
           <div className="exam-options">
-            <label>
-              Length
-              <select value={questionPreset} onChange={(e) => setQuestionPreset(e.target.value as "full" | "20" | "10")}>
-                <option value="full">
-                  Full available ({Math.min(availableCount, exam.blueprint.maxQuestions)} questions · {exam.blueprint.minutes}{" "}
-                  min)
-                </option>
-                {availableCount >= 20 && <option value="20">20-question mini sim</option>}
-                {availableCount >= 10 && <option value="10">10-question quick sim</option>}
-              </select>
-            </label>
-
-            <label>
-              Source
-              <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value as "all" | Origin)}>
-                <option value="all">All sources</option>
-                {origins.map((o) => (
-                  <option key={o} value={o}>
-                    {provenanceLabel({ origin: o, method: "human" }).badge}
+            <div className="form-grid-2">
+              <label className="field-label">
+                <span>Length</span>
+                <select value={questionPreset} onChange={(e) => setQuestionPreset(e.target.value as "full" | "20" | "10")}>
+                  <option value="full">
+                    Full available ({Math.min(availableCount, exam.blueprint.maxQuestions)} questions · {exam.blueprint.minutes}{" "}
+                    min)
                   </option>
-                ))}
-              </select>
-            </label>
+                  {availableCount >= 20 && <option value="20">20-question mini sim</option>}
+                  {availableCount >= 10 && <option value="10">10-question quick sim</option>}
+                </select>
+              </label>
 
-            <label className="exam-checkbox">
-              <input type="checkbox" checked={strict} onChange={(e) => setStrict(e.target.checked)} />
+              <label className="field-label">
+                <span>Source</span>
+                <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value as "all" | Origin)}>
+                  <option value="all">All sources</option>
+                  {origins.map((o) => (
+                    <option key={o} value={o}>
+                      {provenanceLabel({ origin: o, method: "human" }).badge}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="switch-row" onClick={() => setStrict((v) => !v)}>
+              <Switch checked={strict} onChange={setStrict} label="Strict mode" />
               <span>
                 <strong>Strict mode</strong> — disables pausing to match testing-center conditions
               </span>
-            </label>
+            </div>
           </div>
 
-          <button type="button" className="k-primary" disabled={availableCount === 0} onClick={() => void startNewExam()}>
+          <Button
+            variant="primary"
+            icon={<PlayIcon size={14} />}
+            disabled={availableCount === 0}
+            onClick={() => void startNewExam()}
+          >
             Start exam simulation
-          </button>
+          </Button>
         </section>
 
-        <section className="exam-card">
-          <h3>Past simulations</h3>
+        <section className="sheet">
+          <h2 className="sheet-title">Past simulations</h2>
           {sessions.length === 0 ? (
             <p className="k-muted-text">No simulations yet. Complete one to see domain scores and history.</p>
           ) : (
@@ -301,30 +317,31 @@ export function ExamMode({
               <tbody>
                 {sessions.map((s) => (
                   <tr key={s.id}>
-                    <td>{formatDate(s.startedAt)}</td>
+                    <td className="tabular">{formatDate(s.startedAt)}</td>
                     <td>
                       {s.status === "completed" ? (
-                        <span className={`k-status-pill ${s.report?.passed ? "k-pass" : "k-fail"}`}>
-                          {s.report?.passed ? "Pass (est.)" : "Below pass"}
-                        </span>
+                        <StatusBadge
+                          status={s.report?.passed ? "correct" : "incorrect"}
+                          label={s.report?.passed ? "Pass (est.)" : "Below pass"}
+                        />
                       ) : (
-                        <span>In progress ({formatClock(s.remainingSeconds)})</span>
+                        <StatusBadge status="learning" label={`In progress (${formatClock(s.remainingSeconds)})`} />
                       )}
                     </td>
-                    <td>{s.itemIds.length}</td>
-                    <td>
+                    <td className="tabular">{s.itemIds.length}</td>
+                    <td className="tabular">
                       {s.report ? (
                         <strong>
                           {s.report.estimatedScaledScore} / {s.report.scaleMax}
                         </strong>
                       ) : (
-                        "—"
+                        "–"
                       )}
                     </td>
                     <td>
-                      <button type="button" onClick={() => openSession(s)}>
+                      <Button variant="secondary" size="sm" onClick={() => openSession(s)}>
                         {s.status === "completed" ? "View report" : "Resume"}
-                      </button>
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -336,21 +353,30 @@ export function ExamMode({
     );
   }
 
-  // ── Completed Score Report ──────────────────────────────────────────────────
   if (view === "report" && activeSession.status === "completed") {
     return (
-      <ExamReportView
-        pack={pack}
-        session={activeSession}
-        onBack={() => {
-          setActiveSession(null);
-          setView("lobby");
-        }}
-        onStartNew={() => {
-          setActiveSession(null);
-          setView("lobby");
-        }}
-      />
+      <div className="stack-page">
+        <header className="screen-head">
+          <div>
+            <h1 className="screen-title">Exam report</h1>
+            <p className="screen-sub">
+              {activeSession.examCode} · Completed {activeSession.completedAt ? formatDate(activeSession.completedAt) : ""}
+            </p>
+          </div>
+        </header>
+        <ExamReportView
+          pack={pack}
+          session={activeSession}
+          onBack={() => {
+            setActiveSession(null);
+            setView("lobby");
+          }}
+          onStartNew={() => {
+            setActiveSession(null);
+            setView("lobby");
+          }}
+        />
+      </div>
     );
   }
 
@@ -399,15 +425,14 @@ export function ExamMode({
 
   const lowTime = activeSession.remainingSeconds <= 600;
 
-  // ── Active Exam Header ─────────────────────────────────────────────────────
   const topBar = (
     <header className="exam-topbar">
       <div className="exam-topbar-left">
-        <strong>
+        <h1 className="sheet-title" style={{ margin: 0 }}>
           {activeSession.examCode}
-          {activeSession.strict ? " · Strict Mode" : " · Exam Simulation"}
-        </strong>
-        <span className="k-muted-text">
+          {activeSession.strict ? " · Strict mode" : " · Exam simulation"}
+        </h1>
+        <span className="k-muted-text tabular">
           {view === "review_screen"
             ? "Review before submit"
             : `Question ${activeSession.currentIndex + 1} of ${totalQuestions}`}{" "}
@@ -415,41 +440,44 @@ export function ExamMode({
         </span>
       </div>
       <div className="exam-topbar-right">
-        <span className={`exam-timer ${lowTime ? "exam-timer-warn" : ""}`} aria-live="off">
-          ⏱ {formatClock(activeSession.remainingSeconds)}
+        <span className={`exam-timer tabular ${lowTime ? "exam-timer-warn" : ""}`} aria-live="off">
+          <TimerIcon size={14} />
+          <span>{formatClock(activeSession.remainingSeconds)}</span>
         </span>
         {!activeSession.strict && (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={paused ? <PlayIcon size={13} /> : <PauseIcon size={13} />}
             onClick={() => {
               setPaused((p) => !p);
               void repo.saveExamSession(activeSession);
             }}
           >
             {paused ? "Resume" : "Pause"}
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
-          className={view === "review_screen" ? "k-pill-active" : undefined}
+        <Button
+          variant={view === "review_screen" ? "primary" : "secondary"}
+          size="sm"
           onClick={() => setView(view === "review_screen" ? "exam" : "review_screen")}
         >
           {view === "review_screen" ? "Back to question" : "Review screen"}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="quiet"
+          size="sm"
           onClick={() => {
             void repo.saveExamSession(activeSession);
             setView("lobby");
           }}
         >
           Save & exit
-        </button>
+        </Button>
       </div>
     </header>
   );
 
-  // ── Pre-Submit Review Screen ───────────────────────────────────────────────
   if (view === "review_screen") {
     const unansweredCount = totalQuestions - answeredCount;
     const rows = activeSession.itemIds
@@ -466,38 +494,33 @@ export function ExamMode({
       });
 
     return (
-      <div className="exam-runner">
+      <div className="stack-page">
         {topBar}
-        <section className="exam-review-screen">
+        <section className="sheet">
           <div className="k-section-head">
             <div>
-              <h2>Exam Review Screen</h2>
+              <h2 className="sheet-title" style={{ margin: 0 }}>
+                Review before submit
+              </h2>
               <p className="k-muted-text">
-                Click any question to revisit it before submitting. Once submitted, your score report will be generated.
+                Select any question to revisit before final scoring.
               </p>
             </div>
-            <div className="k-pill-group">
-              {(
-                [
-                  ["all", `All (${totalQuestions})`],
-                  ["flagged", `Flagged (${activeSession.flaggedIds.length})`],
-                  ["unanswered", `Unanswered (${unansweredCount})`],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  className={reviewFilter === k ? "k-pill k-pill-active" : "k-pill"}
-                  onClick={() => setReviewFilter(k)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              size="sm"
+              label="Filter questions"
+              value={reviewFilter}
+              onChange={setReviewFilter}
+              options={[
+                { value: "all", label: `All (${totalQuestions})` },
+                { value: "flagged", label: `Flagged (${activeSession.flaggedIds.length})` },
+                { value: "unanswered", label: `Unanswered (${unansweredCount})` },
+              ]}
+            />
           </div>
 
           {unansweredCount > 0 && (
-            <p className="exam-warning" role="status">
+            <p className="exam-warning tabular" role="status">
               {unansweredCount} question{unansweredCount === 1 ? " is" : "s are"} unanswered and will score 0 if submitted
               now.
             </p>
@@ -508,38 +531,38 @@ export function ExamMode({
               <button
                 key={r.id}
                 type="button"
-                className={`exam-tile ${r.answered ? "exam-tile-answered" : "exam-tile-blank"} ${r.flagged ? "exam-tile-flagged" : ""}`}
+                className={`exam-tile ${r.answered ? "exam-tile-answered" : ""} ${r.flagged ? "exam-tile-flagged" : ""}`}
                 onClick={() => goToIndex(r.idx)}
               >
-                <span className="exam-tile-num">
+                <span className="exam-tile-num tabular">
                   Q{r.idx + 1}
                   {r.item && IS_PBQ[r.item.type] && <small>PBQ</small>}
                 </span>
                 <span className="exam-tile-state">
-                  {r.answered ? "Answered" : "Unanswered"}
-                  {r.flagged ? " · ⚑" : ""}
+                  <span>{r.answered ? "Answered" : "Unanswered"}</span>
+                  {r.flagged && <FlagIcon size={12} />}
                 </span>
               </button>
             ))}
           </div>
 
           <footer className="exam-submit-bar">
-            <button type="button" onClick={() => setView("exam")}>
+            <Button variant="secondary" onClick={() => setView("exam")}>
               Continue exam
-            </button>
+            </Button>
             {!confirmSubmit ? (
-              <button type="button" className="k-primary k-inline-btn" onClick={() => setConfirmSubmit(true)}>
+              <Button variant="primary" onClick={() => setConfirmSubmit(true)}>
                 End exam & score
-              </button>
+              </Button>
             ) : (
               <div className="exam-confirm">
-                <span>Submit exam for final scoring?</span>
-                <button type="button" onClick={() => setConfirmSubmit(false)}>
+                <span className="k-muted-text">Submit for final scoring?</span>
+                <Button variant="secondary" size="sm" onClick={() => setConfirmSubmit(false)}>
                   Cancel
-                </button>
-                <button type="button" className="k-primary k-inline-btn" onClick={() => void finishExam(activeSession)}>
+                </Button>
+                <Button variant="primary" size="sm" onClick={() => void finishExam(activeSession)}>
                   Confirm submit
-                </button>
+                </Button>
               </div>
             )}
           </footer>
@@ -548,18 +571,21 @@ export function ExamMode({
     );
   }
 
-  // ── Active Question View ───────────────────────────────────────────────────
   return (
-    <div className="exam-runner">
+    <div className="stack-page">
       {topBar}
 
       {paused ? (
-        <section className="exam-paused">
-          <h2>Exam Paused</h2>
-          <p className="k-muted-text">Timer stopped at {formatClock(activeSession.remainingSeconds)}. Question hidden.</p>
-          <button type="button" className="k-primary" onClick={() => setPaused(false)}>
+        <section className="sheet exam-paused">
+          <h2 className="sheet-title" style={{ margin: 0 }}>
+            Exam paused
+          </h2>
+          <p className="k-muted-text tabular">
+            Timer stopped at {formatClock(activeSession.remainingSeconds)}. Question hidden.
+          </p>
+          <Button variant="primary" icon={<PlayIcon size={14} />} onClick={() => setPaused(false)}>
             Resume exam
-          </button>
+          </Button>
         </section>
       ) : (
         <div className="exam-workspace">
@@ -574,13 +600,17 @@ export function ExamMode({
                   key={id}
                   type="button"
                   aria-current={current ? "true" : undefined}
-                  className={`exam-nav-btn ${answered ? "is-answered" : ""} ${flagged ? "is-flagged" : ""}`}
+                  className={`exam-nav-btn tabular ${answered ? "is-answered" : ""} ${flagged ? "is-flagged" : ""}`}
                   onClick={() => goToIndex(idx)}
                   title={`Q${idx + 1}${it ? ` · ${TYPE_LABEL[it.type]}` : ""}${flagged ? " (flagged)" : ""}`}
                 >
                   <span>{idx + 1}</span>
-                  {it && IS_PBQ[it.type] && <small>P</small>}
-                  {flagged && <span className="exam-flag-dot">⚑</span>}
+                  {it && IS_PBQ[it.type] && <small>PBQ</small>}
+                  {flagged && (
+                    <span className="exam-flag-dot" aria-hidden="true">
+                      <FlagIcon size={10} />
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -596,38 +626,42 @@ export function ExamMode({
                 onResponseChange={(resp) => updateAnswer(currentItem.id, resp)}
               />
             ) : (
-              <p>Item not found in pack.</p>
+              <section className="sheet">
+                <p className="k-muted-text">Item not found in pack.</p>
+              </section>
             )}
 
             <footer className="exam-footer">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                icon={<ChevronLeftIcon size={14} />}
                 disabled={activeSession.currentIndex === 0}
                 onClick={() => goToIndex(activeSession.currentIndex - 1)}
               >
-                ← Previous
-              </button>
+                Previous
+              </Button>
 
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 className={flaggedSet.has(currentItemId) ? "exam-flag-active" : undefined}
+                icon={<FlagIcon size={14} />}
                 onClick={() => toggleFlag(currentItemId)}
               >
-                {flaggedSet.has(currentItemId) ? "⚑ Flagged for review" : "⚐ Flag for review"}
-              </button>
+                {flaggedSet.has(currentItemId) ? "Flagged" : "Flag for review"}
+              </Button>
 
               {activeSession.currentIndex < totalQuestions - 1 ? (
-                <button
-                  type="button"
-                  className="k-primary k-inline-btn"
+                <Button
+                  variant="primary"
+                  icon={<ChevronRightIcon size={14} />}
                   onClick={() => goToIndex(activeSession.currentIndex + 1)}
                 >
-                  Next →
-                </button>
+                  Next
+                </Button>
               ) : (
-                <button type="button" className="k-primary k-inline-btn" onClick={() => setView("review_screen")}>
-                  Review & submit →
-                </button>
+                <Button variant="primary" icon={<ChevronRightIcon size={14} />} onClick={() => setView("review_screen")}>
+                  Review & submit
+                </Button>
               )}
             </footer>
           </div>

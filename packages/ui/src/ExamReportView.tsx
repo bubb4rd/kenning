@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { IS_PBQ, TYPE_LABEL, type ExamSession, type Pack } from "@kenning/core";
+import { ChevronLeftIcon, FlagIcon, PlayIcon } from "./Icons.tsx";
 import { ItemView } from "./ItemView.tsx";
+import { BarStrip, Button, ScoreRing, Segmented, StatusBadge } from "./Primitives.tsx";
 
 type ReviewFilter = "all" | "missed" | "flagged" | "pbq";
 
@@ -30,7 +32,9 @@ export function ExamReportView({
   if (!report) {
     return (
       <section className="k-report">
-        <p>This exam session has not been scored yet.</p>
+        <div className="k-report-section">
+          <p className="k-muted-text">This exam session has not been scored yet.</p>
+        </div>
       </section>
     );
   }
@@ -49,52 +53,63 @@ export function ExamReportView({
   return (
     <div className="k-report">
       <header className="k-report-hero">
-        <div className="k-report-score-block">
-          <span className={`k-status-pill ${report.passed ? "k-pass" : "k-fail"}`}>
-            {report.passed ? "Estimated Pass" : "Below Passing"}
-          </span>
-          <div className="k-scaled-score">
-            <strong>{report.estimatedScaledScore}</strong>
-            <span>/ {report.scaleMax}</span>
+        <div className="k-report-ring">
+          <ScoreRing
+            score={report.estimatedScaledScore}
+            min={100}
+            max={report.scaleMax}
+            pass={report.passingScore}
+            size={200}
+          />
+        </div>
+
+        <div className="k-report-summary">
+          <div className="k-report-status-row">
+            <StatusBadge
+              status={report.passed ? "correct" : "incorrect"}
+              label={report.passed ? "Estimated pass" : "Below passing"}
+            />
+            <span className="k-muted-text tabular">Passing threshold {report.passingScore}/{report.scaleMax}</span>
           </div>
+
+          <dl className="k-report-metrics">
+            <div>
+              <dt>Raw score</dt>
+              <dd className="tabular">{Math.round(report.rawScore * 100)}%</dd>
+            </div>
+            <div>
+              <dt>Correct</dt>
+              <dd className="tabular">
+                {report.correctCount} / {report.totalItems}
+              </dd>
+            </div>
+            <div>
+              <dt>Answered</dt>
+              <dd className="tabular">
+                {report.answeredCount} / {report.totalItems}
+              </dd>
+            </div>
+            <div>
+              <dt>Time used</dt>
+              <dd className="tabular">{formatDuration(report.totalTimeSeconds)}</dd>
+            </div>
+          </dl>
+
           <p className="k-report-note">
-            Passing threshold: {report.passingScore}. <em>Estimate</em> — exam vendors do not publish their scaling formula.
+            Scaled score is an estimate; exam vendors do not publish their exact scaling formula.
           </p>
         </div>
 
-        <dl className="k-report-metrics">
-          <div>
-            <dt>Raw score</dt>
-            <dd>{Math.round(report.rawScore * 100)}%</dd>
-          </div>
-          <div>
-            <dt>Correct</dt>
-            <dd>
-              {report.correctCount} / {report.totalItems}
-            </dd>
-          </div>
-          <div>
-            <dt>Answered</dt>
-            <dd>
-              {report.answeredCount} / {report.totalItems}
-            </dd>
-          </div>
-          <div>
-            <dt>Time used</dt>
-            <dd>{formatDuration(report.totalTimeSeconds)}</dd>
-          </div>
-        </dl>
-
         <div className="k-report-actions">
-          {onBack && (
-            <button type="button" onClick={onBack}>
-              Exam history
-            </button>
-          )}
           {onStartNew && (
-            <button type="button" className="k-primary k-inline-btn" onClick={onStartNew}>
+            <Button variant="primary" icon={<PlayIcon size={14} />} onClick={onStartNew}>
               New exam sim
-            </button>
+            </Button>
+          )}
+          {onBack && (
+            <Button variant="secondary" icon={<ChevronLeftIcon size={14} />} onClick={onBack}>
+              Exam history
+            </Button>
           )}
         </div>
       </header>
@@ -105,7 +120,7 @@ export function ExamReportView({
           <thead>
             <tr>
               <th scope="col">Domain</th>
-              <th scope="col">Exam weight</th>
+              <th scope="col">Weight</th>
               <th scope="col">Items</th>
               <th scope="col">Score</th>
             </tr>
@@ -114,24 +129,23 @@ export function ExamReportView({
             {report.byDomain.map((d) => (
               <tr key={d.domainId}>
                 <td>
-                  <strong>{d.domainId}.0</strong> {d.title}
+                  <strong className="tabular">{d.domainId}.0</strong> {d.title}
                 </td>
-                <td>{Math.round(d.weight * 100)}%</td>
-                <td>
-                  {d.itemCount === 0 ? "—" : `${d.correctCount}/${d.itemCount}`}
+                <td className="tabular">{Math.round(d.weight * 100)}%</td>
+                <td className="tabular">
+                  {d.itemCount === 0 ? "–" : `${d.correctCount}/${d.itemCount}`}
                 </td>
                 <td>
                   {d.itemCount === 0 ? (
                     <span className="k-muted-text">No items</span>
                   ) : (
                     <div className="k-bar-cell">
-                      <div className="k-bar" aria-hidden="true">
-                        <div
-                          className={`k-bar-fill ${d.scorePct >= 75 ? "k-bar-pass" : "k-bar-fail"}`}
-                          style={{ width: `${d.scorePct}%` }}
-                        />
-                      </div>
-                      <span>{d.scorePct}%</span>
+                      <BarStrip
+                        value={d.scorePct / 100}
+                        segments={20}
+                        tone={d.scorePct >= 75 ? "emerald" : d.scorePct >= 55 ? "amber" : "rose"}
+                      />
+                      <span className="tabular k-bar-pct">{d.scorePct}%</span>
                     </div>
                   )}
                 </td>
@@ -156,10 +170,10 @@ export function ExamReportView({
               {report.byType.map((t) => (
                 <tr key={t.type}>
                   <td>{t.label}</td>
-                  <td>
+                  <td className="tabular">
                     {t.correctCount}/{t.itemCount}
                   </td>
-                  <td>{t.scorePct}%</td>
+                  <td className="tabular">{t.scorePct}%</td>
                 </tr>
               ))}
             </tbody>
@@ -182,12 +196,12 @@ export function ExamReportView({
                 .map((o) => (
                   <tr key={o.objectiveId}>
                     <td>
-                      <strong>{o.objectiveId}</strong> {o.title}
+                      <strong className="tabular">{o.objectiveId}</strong> {o.title}
                     </td>
-                    <td>
+                    <td className="tabular">
                       {o.correctCount}/{o.itemCount}
                     </td>
-                    <td>{o.scorePct}%</td>
+                    <td className="tabular">{o.scorePct}%</td>
                   </tr>
                 ))}
             </tbody>
@@ -198,27 +212,18 @@ export function ExamReportView({
       <section className="k-report-section">
         <div className="k-section-head">
           <h2>Item Review</h2>
-          <div className="k-pill-group" role="tablist" aria-label="Filter reviewed items">
-            {(
-              [
-                ["all", `All (${report.items.length})`],
-                ["missed", `Missed (${report.items.filter((r) => !r.grade.correct).length})`],
-                ["flagged", `Flagged (${report.items.filter((r) => r.flagged).length})`],
-                ["pbq", `PBQs (${report.items.filter((r) => IS_PBQ[r.type]).length})`],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={filter === key}
-                className={filter === key ? "k-pill k-pill-active" : "k-pill"}
-                onClick={() => setFilter(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            size="sm"
+            label="Filter reviewed items"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: `All (${report.items.length})` },
+              { value: "missed", label: `Missed (${report.items.filter((r) => !r.grade.correct).length})` },
+              { value: "flagged", label: `Flagged (${report.items.filter((r) => r.flagged).length})` },
+              { value: "pbq", label: `PBQs (${report.items.filter((r) => IS_PBQ[r.type]).length})` },
+            ]}
+          />
         </div>
 
         <div className="k-review-strip">
@@ -229,13 +234,13 @@ export function ExamReportView({
               <button
                 key={r.itemId}
                 type="button"
-                className={`k-q-chip ${r.grade.correct ? "k-chip-pass" : "k-chip-fail"} ${active ? "k-chip-active" : ""}`}
+                className={`k-q-chip tabular ${r.grade.correct ? "k-chip-pass" : "k-chip-fail"} ${active ? "k-chip-active" : ""}`}
                 onClick={() => setSelectedItemId(r.itemId)}
                 title={`Q${qNum} · ${TYPE_LABEL[r.type]} · Objective ${r.objectives.join(", ")}`}
               >
                 <span>Q{qNum}</span>
                 {IS_PBQ[r.type] && <small>PBQ</small>}
-                {r.flagged && <span aria-label="Flagged">⚑</span>}
+                {r.flagged && <FlagIcon size={12} />}
               </button>
             );
           })}
@@ -243,8 +248,8 @@ export function ExamReportView({
 
         {activeItem && activeResult ? (
           <div className="k-review-detail">
-            <p className="k-review-meta">
-              Question {report.items.findIndex((x) => x.itemId === activeResult.itemId) + 1} · Time spent:{" "}
+            <p className="k-review-meta tabular">
+              Question {report.items.findIndex((x) => x.itemId === activeResult.itemId) + 1} · Time spent{" "}
               {formatDuration(Math.round(activeResult.elapsedMs / 1000))}
               {activeResult.flagged ? " · Flagged for review" : ""}
             </p>

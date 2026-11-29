@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { checkItem, Item, type Pack } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
+import { Button, CheckCircleIcon, PlusIcon } from "@kenning/ui";
 
 type EditableType = "mcq.single" | "mcq.multi" | "tf" | "matching" | "ordering" | "pbq.config";
 
@@ -34,7 +35,6 @@ export function ItemEditorView({
   const [stem, setStem] = useState("");
   const [explanation, setExplanation] = useState("");
 
-  // MCQ choices
   const [choices, setChoices] = useState([
     { id: "a", text: "", why: "" },
     { id: "b", text: "", why: "" },
@@ -44,20 +44,16 @@ export function ItemEditorView({
   const [singleAnswer, setSingleAnswer] = useState("a");
   const [multiAnswers, setMultiAnswers] = useState<string[]>(["a", "b"]);
 
-  // True/False
   const [tfAnswer, setTfAnswer] = useState(true);
 
-  // Matching
   const [pairs, setPairs] = useState([
     { left: "", right: "" },
     { left: "", right: "" },
     { left: "", right: "" },
   ]);
 
-  // Ordering
   const [stepsText, setStepsText] = useState("");
 
-  // Config PBQ
   const [panelTitle, setPanelTitle] = useState("Configuration Settings");
   const [configFields, setConfigFields] = useState([
     { label: "", optionsCsv: "", accepted: "", why: "" },
@@ -183,13 +179,12 @@ export function ItemEditorView({
   };
 
   return (
-    <div className="editor-page">
-      <header className="mastery-head">
+    <div className="stack-page">
+      <header className="screen-head">
         <div>
-          <h2>Manual Item Editor · {pack.title}</h2>
-          <p className="k-muted-text">
-            Author original questions offline in No-AI mode. Items are validated against the item schema and badged{" "}
-            <strong>Personal Upload · Manual editor (Human-authored)</strong>.
+          <h1 className="screen-title">Author item</h1>
+          <p className="screen-sub">
+            {pack.title}: write schema-validated questions offline as personal human-authored items.
           </p>
         </div>
       </header>
@@ -201,14 +196,15 @@ export function ItemEditorView({
       )}
       {status && (
         <div className="library-status" role="status">
-          {status}
+          <CheckCircleIcon size={15} />
+          <span>{status}</span>
         </div>
       )}
 
-      <section className="exam-card noai-form">
-        <div className="noai-row">
-          <label>
-            Item type
+      <section className="sheet form-stack">
+        <div className="form-grid-2">
+          <label className="field-label">
+            <span>Item type</span>
             <select value={type} onChange={(e) => setType(e.target.value as EditableType)}>
               <option value="mcq.single">Multiple choice (single answer)</option>
               <option value="mcq.multi">Multiple response (Choose 2+)</option>
@@ -219,8 +215,8 @@ export function ItemEditorView({
             </select>
           </label>
 
-          <label>
-            Objective ({exam.code})
+          <label className="field-label">
+            <span>Objective ({exam.code})</span>
             <select value={objectiveId} onChange={(e) => setObjectiveId(e.target.value)}>
               {exam.objectives.map((o) => (
                 <option key={o.id} value={o.id}>
@@ -230,8 +226,8 @@ export function ItemEditorView({
             </select>
           </label>
 
-          <label>
-            Difficulty ({Math.round(difficulty * 100)}%)
+          <label className="field-label">
+            <span className="tabular">Difficulty ({Math.round(difficulty * 100)}%)</span>
             <input
               type="range"
               min={0.1}
@@ -243,8 +239,8 @@ export function ItemEditorView({
           </label>
         </div>
 
-        <label>
-          {type === "tf" ? "Statement" : type.startsWith("pbq") ? "Scenario" : "Question stem / prompt"}
+        <label className="field-label">
+          <span>{type === "tf" ? "Statement" : type.startsWith("pbq") ? "Scenario" : "Question stem / prompt"}</span>
           <textarea
             rows={3}
             value={stem}
@@ -298,8 +294,8 @@ export function ItemEditorView({
         )}
 
         {type === "tf" && (
-          <label>
-            Correct answer
+          <label className="field-label">
+            <span>Correct answer</span>
             <select value={String(tfAnswer)} onChange={(e) => setTfAnswer(e.target.value === "true")}>
               <option value="true">True</option>
               <option value="false">False</option>
@@ -309,9 +305,9 @@ export function ItemEditorView({
 
         {type === "matching" && (
           <div className="editor-choices">
-            <strong>Matching pairs (Term → Match)</strong>
+            <strong>Matching pairs (Term to match)</strong>
             {pairs.map((p, idx) => (
-              <div key={idx} className="noai-row">
+              <div key={idx} className="form-grid-2">
                 <input
                   placeholder={`Left item ${idx + 1}`}
                   value={p.left}
@@ -328,15 +324,22 @@ export function ItemEditorView({
                 />
               </div>
             ))}
-            <button type="button" onClick={() => setPairs((p) => [...p, { left: "", right: "" }])}>
-              + Add pair
-            </button>
+            <div>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<PlusIcon size={13} />}
+                onClick={() => setPairs((p) => [...p, { left: "", right: "" }])}
+              >
+                Add pair
+              </Button>
+            </div>
           </div>
         )}
 
         {type === "ordering" && (
-          <label>
-            Steps in the CORRECT order (one per line, at least 3; Kenning shuffles them automatically)
+          <label className="field-label">
+            <span>Steps in correct order (one per line, at least 3; Kenning shuffles them automatically)</span>
             <textarea
               rows={5}
               value={stepsText}
@@ -348,13 +351,13 @@ export function ItemEditorView({
 
         {type === "pbq.config" && (
           <div className="editor-choices">
-            <label>
-              Panel title
+            <label className="field-label">
+              <span>Panel title</span>
               <input value={panelTitle} onChange={(e) => setPanelTitle(e.target.value)} />
             </label>
             {configFields.map((f, idx) => (
               <div key={idx} className="editor-cfg-block">
-                <div className="noai-row">
+                <div className="form-grid-2">
                   <input
                     placeholder={`Field ${idx + 1} label (e.g. Encryption)`}
                     value={f.label}
@@ -372,7 +375,7 @@ export function ItemEditorView({
                     }
                   />
                 </div>
-                <div className="noai-row">
+                <div className="form-grid-2">
                   <input
                     placeholder="Accepted option(s) (comma-separated)"
                     value={f.accepted}
@@ -392,17 +395,21 @@ export function ItemEditorView({
                 </div>
               </div>
             ))}
-            <button
-              type="button"
-              onClick={() => setConfigFields((prev) => [...prev, { label: "", optionsCsv: "", accepted: "", why: "" }])}
-            >
-              + Add setting field
-            </button>
+            <div>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<PlusIcon size={13} />}
+                onClick={() => setConfigFields((prev) => [...prev, { label: "", optionsCsv: "", accepted: "", why: "" }])}
+              >
+                Add setting field
+              </Button>
+            </div>
           </div>
         )}
 
-        <label>
-          Overall explanation (shown after answering)
+        <label className="field-label">
+          <span>Overall explanation (shown after answering)</span>
           <textarea
             rows={2}
             value={explanation}
@@ -411,10 +418,10 @@ export function ItemEditorView({
           />
         </label>
 
-        <div>
-          <button type="button" className="k-primary k-inline-btn" onClick={() => void handleSave()}>
+        <div className="form-actions">
+          <Button variant="primary" icon={<CheckCircleIcon size={14} />} onClick={() => void handleSave()}>
             Validate & save item
-          </button>
+          </Button>
         </div>
       </section>
     </div>

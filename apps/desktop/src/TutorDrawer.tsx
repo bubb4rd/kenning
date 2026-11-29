@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { askTutor, type AIConfig } from "@kenning/ai";
 import { TYPE_LABEL, type Item } from "@kenning/core";
+import { Button, ChevronDownIcon, ChevronRightIcon, GearIcon, MessageIcon } from "@kenning/ui";
 import { buildProvider } from "./aiRuntime.ts";
 
 interface ChatMsg {
@@ -81,10 +82,18 @@ export function TutorDrawer({
 
   return (
     <section className="tutor-drawer">
-      <div className="tutor-head">
-        <button type="button" className="report-trigger" onClick={() => setOpen((o) => !o)}>
-          {open ? "▾ Hide AI Tutor" : "▸ Ask AI Tutor about this question"}
-        </button>
+      <div>
+        <Button
+          variant="quiet"
+          size="sm"
+          icon={open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <MessageIcon size={14} />
+            <span>{open ? "Hide AI tutor" : "Ask AI tutor about this question"}</span>
+          </span>
+        </Button>
       </div>
 
       {open && (
@@ -92,9 +101,9 @@ export function TutorDrawer({
           {!providerId ? (
             <div className="tutor-connect-cta">
               <span className="k-muted-text">Connect an AI provider to ask follow-up questions about this item.</span>
-              <button type="button" onClick={onOpenSettings}>
+              <Button variant="secondary" size="sm" icon={<GearIcon size={13} />} onClick={onOpenSettings}>
                 Connect AI
-              </button>
+              </Button>
             </div>
           ) : (
             <>
@@ -128,9 +137,9 @@ export function TutorDrawer({
                   disabled={busy}
                   onChange={(e) => setQuestion(e.target.value)}
                 />
-                <button type="submit" disabled={busy || !question.trim()}>
+                <Button type="submit" variant="primary" size="sm" disabled={busy || !question.trim()}>
                   {busy ? "Thinking…" : "Ask"}
-                </button>
+                </Button>
               </form>
             </>
           )}
