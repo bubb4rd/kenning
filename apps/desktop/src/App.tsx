@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   checkPack,
   createItemVariant,
@@ -22,7 +22,36 @@ import {
 } from "@kenning/core";
 import type { AIConfig } from "@kenning/ai";
 import type { ItemReportInput, Repository } from "@kenning/storage";
-import { ItemView } from "@kenning/ui";
+import {
+  AlertCircleIcon,
+  BookOpenIcon,
+  Button,
+  CalendarIcon,
+  CardsIcon,
+  ChartLineIcon,
+  CheckIcon,
+  ClipboardCheckIcon,
+  CpuIcon,
+  DatabaseIcon,
+  Emblem,
+  emblemForPack,
+  FlagIcon,
+  GearIcon,
+  ItemView,
+  Kbd,
+  KenningMark,
+  LibraryIcon,
+  MasteryRing,
+  MessageIcon,
+  PencilIcon,
+  RefreshIcon,
+  SearchIcon,
+  SidebarIcon,
+  StatusBadge,
+  TargetIcon,
+  TimerIcon,
+  WifiOffIcon,
+} from "@kenning/ui";
 import rawAplus from "../../../packs/aplus/pack.json";
 import rawNetPlus from "../../../packs/netplus-009/pack.json";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
@@ -44,8 +73,39 @@ const BUNDLED_PACKS: Pack[] = [rawSecPlus, rawAplus, rawNetPlus]
   .filter((r): r is { success: true; data: Pack } => r.success)
   .map((r) => r.data);
 
-type AppTab = "learn" | "practice" | "drill" | "review" | "exam" | "explain" | "mastery" | "library" | "author" | "settings";
+export type AppTab =
+  | "learn"
+  | "practice"
+  | "drill"
+  | "review"
+  | "exam"
+  | "explain"
+  | "mastery"
+  | "library"
+  | "author"
+  | "settings";
+
 type SourceFilter = "all" | Origin;
+
+interface NavEntry {
+  id: AppTab;
+  label: string;
+  Icon: React.FC<{ size?: number }>;
+  key: string;
+}
+
+const NAV_ITEMS: NavEntry[] = [
+  { id: "learn", label: "Learn", Icon: BookOpenIcon, key: "1" },
+  { id: "practice", label: "Practice", Icon: ClipboardCheckIcon, key: "2" },
+  { id: "drill", label: "Drill", Icon: TargetIcon, key: "3" },
+  { id: "review", label: "Review", Icon: CardsIcon, key: "4" },
+  { id: "exam", label: "Exam", Icon: TimerIcon, key: "5" },
+  { id: "explain", label: "Explain", Icon: MessageIcon, key: "6" },
+  { id: "mastery", label: "Mastery", Icon: ChartLineIcon, key: "7" },
+  { id: "library", label: "Packs", Icon: LibraryIcon, key: "8" },
+  { id: "author", label: "Author", Icon: PencilIcon, key: "9" },
+  { id: "settings", label: "AI & privacy", Icon: GearIcon, key: "0" },
+];
 
 export function App() {
   if (BUNDLED_PACKS.length === 0) {
@@ -56,6 +116,126 @@ export function App() {
     );
   }
   return <Shell initialPacks={BUNDLED_PACKS} />;
+}
+
+interface PaletteCommand {
+  id: string;
+  group: "Screens" | "Course packs" | "Objectives" | "Actions";
+  label: string;
+  Icon: React.FC<{ size?: number }>;
+  hint?: string;
+  run: () => void;
+}
+
+function CommandPalette({
+  open,
+  onClose,
+  commands,
+}: {
+  open: boolean;
+  onClose: () => void;
+  commands: PaletteCommand[];
+}) {
+  const [query, setQuery] = useState("");
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return commands;
+    return commands.filter(
+      (c) => c.label.toLowerCase().includes(q) || c.group.toLowerCase().includes(q) || (c.hint ?? "").toLowerCase().includes(q),
+    );
+  }, [commands, query]);
+
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setSelectedIdx(0);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  }, [open]);
+
+  useEffect(() => {
+    setSelectedIdx(0);
+  }, [query]);
+
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>(".palette-row.is-sel")?.scrollIntoView({ block: "nearest" });
+  }, [selectedIdx]);
+
+  if (!open) return null;
+
+  const runCmd = (c?: PaletteCommand) => {
+    if (!c) return;
+    onClose();
+    c.run();
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSelectedIdx((i) => Math.min(filtered.length - 1, i + 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSelectedIdx((i) => Math.max(0, i - 1));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      runCmd(filtered[selectedIdx]);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+    }
+  };
+
+  let lastGroup = "";
+  return (
+    <div className="palette-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="palette-dialog" role="dialog" aria-modal="true" aria-label="Command palette">
+        <div className="palette-input-row">
+          <SearchIcon size={16} />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder="Jump to a screen, pack, or objective…"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="kenning-palette-list"
+            aria-activedescendant={filtered[selectedIdx] ? `cmd-${filtered[selectedIdx]!.id}` : undefined}
+          />
+          <Kbd>Esc</Kbd>
+        </div>
+        <div className="palette-list" id="kenning-palette-list" role="listbox" ref={listRef}>
+          {filtered.length === 0 && <p className="palette-empty">No matches for “{query}”.</p>}
+          {filtered.map((c, idx) => {
+            const showGroup = c.group !== lastGroup;
+            lastGroup = c.group;
+            return (
+              <React.Fragment key={c.id}>
+                {showGroup && <p className="palette-group">{c.group}</p>}
+                <button
+                  type="button"
+                  id={`cmd-${c.id}`}
+                  role="option"
+                  aria-selected={idx === selectedIdx}
+                  className={`palette-row ${idx === selectedIdx ? "is-sel" : ""}`}
+                  onMouseEnter={() => setSelectedIdx(idx)}
+                  onClick={() => runCmd(c)}
+                >
+                  <c.Icon size={15} />
+                  <span className="palette-label">{c.label}</span>
+                  {c.hint && <span className="palette-hint tabular">{c.hint}</span>}
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function Shell({ initialPacks }: { initialPacks: Pack[] }) {
@@ -70,6 +250,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const issues = useMemo(() => checkPack(pack), [pack]);
 
   const [tab, setTab] = useState<AppTab>("practice");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
   const [source, setSource] = useState<SourceFilter>("all");
   const [objectiveFilter, setObjectiveFilter] = useState<string>("all");
   const [results, setResults] = useState<Record<string, Grade>>({});
@@ -78,10 +261,10 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const [reviewSchedule, setReviewSchedule] = useState<ReviewCard[]>([]);
   const [aiConfig, setAiConfig] = useState<AIConfig>(() => loadAIConfig());
 
-  const updateAiConfig = (next: AIConfig) => {
+  const updateAiConfig = useCallback((next: AIConfig) => {
     setAiConfig(next);
     saveAIConfig(next);
-  };
+  }, []);
 
   // Adaptive practice & variant tracking
   const [recentPractice, setRecentPractice] = useState<Array<{ id: string; type: ItemType }>>([]);
@@ -110,6 +293,28 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setAdaptiveReason(null);
   }, [exam.code]);
 
+  // Global keyboard shortcuts (Cmd+K palette, Cmd+\ sidebar, Cmd+1..0 tabs)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      if (e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      } else if (e.key === "\\") {
+        e.preventDefault();
+        setSidebarCollapsed((c) => !c);
+      } else {
+        const match = NAV_ITEMS.find((n) => n.key === e.key);
+        if (match) {
+          e.preventDefault();
+          setTab(match.id);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const refreshPackData = useCallback(async (repo: Repository, targetPack: Pack, targetExamCode: string) => {
     const [latestGrades, latestSessions, schedule, ...examMasteries] = await Promise.all([
       repo.getLatestGradesByItem(targetPack.id),
@@ -137,7 +342,6 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         if (p) loaded.push(p);
       }
       if (cancelled) return;
-      // Keep bundled packs first in predictable order, then user-uploaded packs.
       const bundledIds = new Set(initialPacks.map((p) => p.id));
       const ordered = [
         ...initialPacks.map((b) => loaded.find((l) => l.id === b.id) ?? b),
@@ -246,350 +450,519 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setTab("practice");
   };
 
+  const paletteCommands = useMemo<PaletteCommand[]>(() => {
+    const list: PaletteCommand[] = [
+      ...NAV_ITEMS.map((n) => ({
+        id: `tab-${n.id}`,
+        group: "Screens" as const,
+        label: n.label,
+        Icon: n.Icon,
+        hint: `⌘${n.key}`,
+        run: () => setTab(n.id),
+      })),
+      ...packs.map((p) => ({
+        id: `pack-${p.id}`,
+        group: "Course packs" as const,
+        label: p.title,
+        Icon: LibraryIcon,
+        hint: p.id === pack.id ? "Active" : `${p.items.length} items`,
+        run: () => setActivePackId(p.id),
+      })),
+      {
+        id: "act-sidebar",
+        group: "Actions",
+        label: sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar",
+        Icon: SidebarIcon,
+        hint: "⌘\\",
+        run: () => setSidebarCollapsed((c) => !c),
+      },
+      {
+        id: "act-noai",
+        group: "Actions",
+        label: aiConfig.noAiMode ? "Allow AI providers" : "Enable No-AI mode",
+        Icon: WifiOffIcon,
+        run: () =>
+          updateAiConfig({
+            ...aiConfig,
+            noAiMode: !aiConfig.noAiMode,
+            activeProviderId: !aiConfig.noAiMode ? null : aiConfig.activeProviderId,
+          }),
+      },
+      ...exam.objectives.slice(0, 20).map((o) => ({
+        id: `obj-${o.id}`,
+        group: "Objectives" as const,
+        label: `${o.id} ${o.title}`,
+        Icon: TargetIcon,
+        hint: "Practice",
+        run: () => {
+          setObjectiveFilter(o.id);
+          setSource("all");
+          setTab("practice");
+        },
+      })),
+    ];
+    return list;
+  }, [packs, pack.id, sidebarCollapsed, aiConfig, updateAiConfig, exam.objectives]);
+
+  const packEmblem = emblemForPack(pack.id, pack.title);
+  const aiStatusLabel = aiConfig.noAiMode
+    ? "No-AI mode"
+    : aiConfig.activeProviderId
+      ? `AI: ${aiConfig.activeProviderId}`
+      : "Offline (no AI)";
+
   return (
-    <div className="app">
-      <nav className="sidebar" aria-label="Navigation">
+    <div className={`app ${sidebarCollapsed ? "is-collapsed" : ""}`}>
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("main")?.focus();
+        }}
+      >
+        Skip to content
+      </a>
+
+      <aside className="sidebar" aria-label="Sidebar">
         <div className="sidebar-brand">
-          <h1>Kenning</h1>
-          <div className="brand-pills">
-            {isNoAiPack(pack) && (
-              <span className="storage-pill pill-noai" title="Active pack contains zero AI-generated items">
-                No-AI Pack
-              </span>
-            )}
-            {aiConfig.noAiMode && (
-              <span className="storage-pill pill-noai" title="Global No-AI mode active">
-                No-AI
-              </span>
-            )}
-            {storage && (
-              <span className="storage-pill" title={`Persisted with ${storage.backend}`}>
-                {storage.backend === "sqlite" ? "SQLite" : "Local"}
-              </span>
-            )}
-          </div>
+          <span className="brand-mark-row">
+            <KenningMark size={24} />
+            <span className="brand-name">Kenning</span>
+          </span>
+          {storage && (
+            <span className="storage-tag" title={`Persisted locally with ${storage.backend}`}>
+              <DatabaseIcon size={12} />
+              <span>{storage.backend === "sqlite" ? "SQLite" : "Local"}</span>
+            </span>
+          )}
         </div>
 
-        <label className="filter">
-          Course pack
-          <select
-            aria-label="Course pack"
-            value={pack.id}
-            onChange={(e) => setActivePackId(e.target.value)}
-          >
-            {packs.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {pack.exams.length > 1 && (
-          <label className="filter">
-            Exam
+        <div className="pack-switcher">
+          <div className="pack-switch-row">
+            <Emblem kind={packEmblem} size="sm" />
             <select
+              className="pack-select"
+              aria-label="Course pack"
+              value={pack.id}
+              onChange={(e) => setActivePackId(e.target.value)}
+            >
+              {packs.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {pack.exams.length > 1 && (
+            <select
+              className="exam-select"
               aria-label="Exam"
               value={exam.code}
               onChange={(e) => setActiveExamCode(e.target.value)}
             >
               {pack.exams.map((ex) => (
                 <option key={ex.code} value={ex.code}>
-                  {ex.code} · {ex.title.replace(/^CompTIA\s+/i, "")}
+                  {ex.code} — {ex.title.replace(/^CompTIA\s+/i, "")}
                 </option>
               ))}
             </select>
-          </label>
-        )}
-
-        <p className="exam-meta">
-          {exam.blueprint.maxQuestions} Qs · {exam.blueprint.minutes} min · pass {exam.blueprint.passingScore}/
-          {exam.blueprint.scale.max}
-        </p>
-
-        <div className="mode-tabs" role="tablist" aria-label="Study mode">
-          {(
-            [
-              ["learn", "Learn"],
-              ["practice", "Practice"],
-              ["drill", "Drill"],
-              ["review", dueCount > 0 ? `Review (${dueCount})` : "Review"],
-              ["exam", "Exam"],
-              ["explain", "Explain"],
-              ["mastery", "Mastery"],
-              ["library", "Packs"],
-              ["author", "Author"],
-              ["settings", "AI"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={tab === key}
-              className={tab === key ? "mode-tab active" : "mode-tab"}
-              onClick={() => setTab(key)}
-            >
-              {label}
-            </button>
-          ))}
+          )}
         </div>
 
-        {tab === "practice" && (
-          <>
-            <label className="filter">
-              Source
-              <select value={source} onChange={(e) => setSource(e.target.value as SourceFilter)}>
-                <option value="all">All sources</option>
-                {origins.map((o) => (
-                  <option key={o} value={o}>
-                    {provenanceLabel({ origin: o, method: "human" }).badge}
-                  </option>
-                ))}
-              </select>
-            </label>
+        <nav className="nav" aria-label="Primary navigation">
+          {NAV_ITEMS.map(({ id, label, Icon, key }) => {
+            const active = tab === id;
+            const count = id === "review" && dueCount > 0 ? dueCount : undefined;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`nav-item ${active ? "is-active" : ""}`}
+                aria-current={active ? "page" : undefined}
+                title={sidebarCollapsed ? `${label} (Cmd+${key})` : undefined}
+                onClick={() => setTab(id)}
+              >
+                <Icon size={16} />
+                <span className="nav-label">{label}</span>
+                {count !== undefined && <span className="nav-count tabular">{count}</span>}
+                {/* tells-ok: fake-shortcut Cmd+1..0 switches tabs via global keydown listener */}
+                <kbd className="nav-kbd">⌘{key}</kbd>
+              </button>
+            );
+          })}
+        </nav>
 
-            <label className="filter">
-              Objective
-              <select value={objectiveFilter} onChange={(e) => setObjectiveFilter(e.target.value)}>
-                <option value="all">All objectives ({examItems.length})</option>
-                {exam.objectives.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.id} · {o.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+        <div className="sidebar-foot">
+          <button
+            type="button"
+            className="foot-row"
+            onClick={() => setTab("exam")}
+            title={`${exam.blueprint.maxQuestions} questions, ${exam.blueprint.minutes} min, passing ${exam.blueprint.passingScore}/${exam.blueprint.scale.max}`}
+          >
+            <CalendarIcon size={15} />
+            <span className="foot-text tabular">
+              {exam.code}, pass {exam.blueprint.passingScore}
+            </span>
+          </button>
 
-            <ul className="item-list">
-              {items.map((i) => {
-                const g = results[i.id];
-                return (
-                  <li key={i.id}>
-                    <button
-                      type="button"
-                      aria-current={i.id === selected?.id ? "true" : undefined}
-                      onClick={() => {
-                        setSelectedId(i.id);
-                        setAdaptiveReason(null);
-                      }}
-                    >
-                      <span className="item-type">{TYPE_LABEL[i.type]}</span>
-                      <span className="item-obj">{i.objectives.join(", ")}</span>
-                      {g && (
-                        <span
-                          className={g.correct ? "mark pass" : "mark fail"}
-                          aria-label={g.correct ? "correct" : "incorrect"}
-                        >
-                          {g.correct ? "✓" : `${Math.round(g.score * 100)}%`}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
+          <button
+            type="button"
+            className={`foot-row ${aiConfig.noAiMode || !aiConfig.activeProviderId ? "is-quiet" : "is-live"}`}
+            onClick={() => setTab("settings")}
+            title="AI & privacy settings"
+          >
+            {aiConfig.noAiMode || !aiConfig.activeProviderId ? <WifiOffIcon size={15} /> : <CpuIcon size={15} />}
+            <span className="foot-text">{aiStatusLabel}</span>
+          </button>
 
-        {tab !== "practice" && <div className="sidebar-spacer" />}
+          <p className="license">{pack.license} (Not affiliated with CompTIA)</p>
+        </div>
+      </aside>
 
-        <p className="license">Pack: {pack.license}. Not affiliated with CompTIA.</p>
-      </nav>
+      <div className="main">
+        <header className="toolbar">
+          <button
+            type="button"
+            className="k-icon-btn"
+            aria-label="Toggle sidebar"
+            /* tells-ok: fake-shortcut Cmd+\ toggles sidebar via global keydown listener */
+            title="Toggle sidebar (⌘\)"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+          >
+            <SidebarIcon size={16} />
+          </button>
 
-      <main className="content">
-        {issues.length > 0 && (
-          <div className="pack-issues" role="status">
-            <strong>{issues.length} pack check issue(s):</strong>
-            <ul>
-              {issues.map((x, i) => (
-                <li key={i}>
-                  {x.itemId}: {x.message}
-                </li>
-              ))}
-            </ul>
+          <div className="toolbar-context">
+            <span className="toolbar-course">
+              <Emblem kind={packEmblem} size="sm" />
+              <span className="toolbar-course-name">{pack.title}</span>
+              <span className="toolbar-course-code tabular">{exam.code}</span>
+            </span>
+            <span className="toolbar-meta tabular">
+              {exam.blueprint.maxQuestions} Qs, {exam.blueprint.minutes} min
+            </span>
+            {isNoAiPack(pack) && (
+              <StatusBadge status="noai" label="No-AI pack" title="Active pack contains zero AI-generated items" />
+            )}
+            {aiConfig.noAiMode && (
+              <StatusBadge status="noai" label="No-AI mode" title="Global No-AI mode active" />
+            )}
           </div>
-        )}
 
-        {tab === "practice" &&
-          (selected && renderedItem ? (
-            <>
-              <div className="adaptive-bar">
-                <button type="button" onClick={pickAdaptiveNext}>
-                  ✦ Adaptive next
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVariantSeed((s) => (s === null ? Date.now() : s + 17))}
-                  title="Shuffle choices/steps or re-roll firewall IPs (No-AI variant)"
-                >
-                  ↻ New variant
-                </button>
-                {variantSeed !== null && <span className="storage-pill">Variant</span>}
-                {adaptiveReason ? (
-                  <span className="k-muted-text">Recommended: {adaptiveReason}</span>
-                ) : (
-                  <span className="k-muted-text">Picks by weakness × exam weight × format variety</span>
-                )}
+          <button type="button" className="search-trigger" onClick={() => setPaletteOpen(true)}>
+            <SearchIcon size={14} />
+            <span>Search or jump</span>
+            {/* tells-ok: fake-shortcut Cmd+K opens CommandPalette via global keydown listener */}
+            <Kbd small>⌘K</Kbd>
+          </button>
+        </header>
+
+        <main className="main-scroll" id="main" tabIndex={-1}>
+          <div className="screen">
+            {issues.length > 0 && (
+              <div className="pack-issues" role="status">
+                <span className="pack-issues-head">
+                  <AlertCircleIcon size={15} />
+                  <strong>{issues.length} pack check issue(s)</strong>
+                </span>
+                <ul>
+                  {issues.map((x, i) => (
+                    <li key={i}>
+                      <code>{x.itemId}</code>: {x.message}
+                    </li>
+                  ))}
+                </ul>
               </div>
+            )}
 
-              <ItemView
-                key={`${renderedItem.id}-${variantSeed ?? "base"}`}
-                item={renderedItem}
-                onGraded={(g, r) => void handlePracticeGraded(g, r)}
+            {tab === "practice" && (
+              <div className="practice-screen">
+                <header className="screen-head">
+                  <div>
+                    <h1 className="screen-title">Practice</h1>
+                    <p className="screen-sub">
+                      {adaptiveReason
+                        ? `Recommended: ${adaptiveReason}`
+                        : `${items.length} item${items.length === 1 ? "" : "s"} in ${exam.code} · immediate grading and explanations`}
+                    </p>
+                  </div>
+                  <div className="head-actions">
+                    <Button variant="secondary" size="sm" icon={<TargetIcon size={14} />} onClick={pickAdaptiveNext}>
+                      Adaptive next
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<RefreshIcon size={14} />}
+                      onClick={() => setVariantSeed((s) => (s === null ? Date.now() : s + 17))}
+                      title="Shuffle choices or re-roll firewall subnets"
+                    >
+                      New variant
+                    </Button>
+                    {variantSeed !== null && <StatusBadge status="info" label="Variant" />}
+                  </div>
+                </header>
+
+                <div className="practice-layout">
+                  <div className="practice-main">
+                    {selected && renderedItem ? (
+                      <>
+                        <ItemView
+                          key={`${renderedItem.id}-${variantSeed ?? "base"}`}
+                          item={renderedItem}
+                          onGraded={(g, r) => void handlePracticeGraded(g, r)}
+                        />
+                        <TutorDrawer
+                          key={`tutor-${renderedItem.id}`}
+                          item={renderedItem}
+                          aiConfig={aiConfig}
+                          onOpenSettings={() => setTab("settings")}
+                        />
+                        <div className="report-bar">
+                          {!reportOpen ? (
+                            <Button
+                              variant="quiet"
+                              size="sm"
+                              icon={<FlagIcon size={13} />}
+                              onClick={() => setReportOpen(true)}
+                            >
+                              Report an issue with this item
+                            </Button>
+                          ) : (
+                            <div className="report-form sheet-compact">
+                              <select
+                                aria-label="Issue reason"
+                                value={reportReason}
+                                onChange={(e) => setReportReason(e.target.value as ItemReportInput["reason"])}
+                              >
+                                <option value="wrong_answer">Wrong answer key</option>
+                                <option value="ambiguous">Ambiguous wording</option>
+                                <option value="outdated">Outdated content</option>
+                                <option value="typo">Typo</option>
+                                <option value="other">Other</option>
+                              </select>
+                              <input
+                                aria-label="Issue details"
+                                placeholder="Briefly describe the issue…"
+                                value={reportNote}
+                                onChange={(e) => setReportNote(e.target.value)}
+                              />
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                disabled={!reportNote.trim()}
+                                onClick={() => void handleReportSubmit()}
+                              >
+                                Save report
+                              </Button>
+                              <Button variant="quiet" size="sm" onClick={() => setReportOpen(false)}>
+                                Cancel
+                              </Button>
+                            </div>
+                          )}
+                          {reportStatus && <span className="k-muted-text">{reportStatus}</span>}
+                        </div>
+                      </>
+                    ) : (
+                      <section className="sheet">
+                        <p className="k-muted-text">No items match these filters.</p>
+                      </section>
+                    )}
+                  </div>
+
+                  <aside className="practice-rail" aria-label="Question queue and filters">
+                    <div className="rail-head">
+                      <div>
+                        <span className="rail-title">Questions</span>
+                        <div className="k-muted-text tabular" style={{ fontSize: "0.72rem" }}>
+                          {items.filter((i) => results[i.id]?.correct).length}/{items.length} solved
+                        </div>
+                      </div>
+                      <MasteryRing
+                        value={items.length > 0 ? items.filter((i) => results[i.id]?.correct).length / items.length : 0}
+                        size={36}
+                        stroke={3.5}
+                        tone="cobalt"
+                      />
+                    </div>
+
+                    <div className="rail-filters">
+                      <label className="field-label">
+                        <span>Source</span>
+                        <select value={source} onChange={(e) => setSource(e.target.value as SourceFilter)}>
+                          <option value="all">All sources</option>
+                          {origins.map((o) => (
+                            <option key={o} value={o}>
+                              {provenanceLabel({ origin: o, method: "human" }).badge}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="field-label">
+                        <span>Objective</span>
+                        <select value={objectiveFilter} onChange={(e) => setObjectiveFilter(e.target.value)}>
+                          <option value="all">All objectives ({examItems.length})</option>
+                          {exam.objectives.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.id} {o.title}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <ul className="item-list">
+                      {items.map((i, idx) => {
+                        const g = results[i.id];
+                        const isCurrent = i.id === selected?.id;
+                        return (
+                          <li key={i.id}>
+                            <button
+                              type="button"
+                              className={`queue-item ${isCurrent ? "is-current" : ""}`}
+                              aria-current={isCurrent ? "true" : undefined}
+                              onClick={() => {
+                                setSelectedId(i.id);
+                                setAdaptiveReason(null);
+                              }}
+                            >
+                              <span className="queue-idx tabular">{idx + 1}</span>
+                              <span className="queue-body">
+                                <span className="queue-type">{TYPE_LABEL[i.type]}</span>
+                                <span className="queue-obj tabular">{i.objectives.join(", ")}</span>
+                              </span>
+                              {g && (
+                                <span
+                                  className={`queue-mark tabular ${g.correct ? "is-pass" : "is-fail"}`}
+                                  aria-label={g.correct ? "correct" : "incorrect"}
+                                >
+                                  {g.correct ? <CheckIcon size={13} /> : `${Math.round(g.score * 100)}%`}
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </aside>
+                </div>
+              </div>
+            )}
+
+            {tab === "learn" && storage && (
+              <LearnView
+                key={`learn-${pack.id}-${exam.code}`}
+                pack={pack}
+                examCode={exam.code}
+                masteries={masteriesByExam[exam.code] ?? []}
+                repo={storage.repo}
+                onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
               />
-              <TutorDrawer
-                key={`tutor-${renderedItem.id}`}
-                item={renderedItem}
+            )}
+
+            {tab === "drill" && storage && (
+              <DrillView
+                key={`drill-${pack.id}-${exam.code}`}
+                pack={pack}
+                examCode={exam.code}
+                repo={storage.repo}
+                onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
+              />
+            )}
+
+            {tab === "review" && storage && (
+              <ReviewView
+                pack={pack}
+                examCode={exam.code}
+                repo={storage.repo}
+                schedule={reviewSchedule}
+                onReviewed={() => refreshPackData(storage.repo, pack, exam.code)}
+              />
+            )}
+
+            {tab === "exam" && storage && (
+              <ExamMode
+                key={`${pack.id}-${exam.code}`}
+                pack={pack}
+                examCode={exam.code}
+                repo={storage.repo}
+                sessions={sessions}
+                onSessionsChanged={() => refreshPackData(storage.repo, pack, exam.code)}
+              />
+            )}
+
+            {tab === "explain" && (
+              <ExplainView
+                key={`${pack.id}-${exam.code}`}
+                pack={pack}
+                examCode={exam.code}
                 aiConfig={aiConfig}
                 onOpenSettings={() => setTab("settings")}
               />
-              <div className="report-bar">
-                {!reportOpen ? (
-                  <button type="button" className="report-trigger" onClick={() => setReportOpen(true)}>
-                    Report an issue with this item
-                  </button>
-                ) : (
-                  <div className="report-form">
-                    <select
-                      aria-label="Issue reason"
-                      value={reportReason}
-                      onChange={(e) => setReportReason(e.target.value as ItemReportInput["reason"])}
-                    >
-                      <option value="wrong_answer">Wrong answer key</option>
-                      <option value="ambiguous">Ambiguous wording</option>
-                      <option value="outdated">Outdated content</option>
-                      <option value="typo">Typo</option>
-                      <option value="other">Other</option>
-                    </select>
-                    <input
-                      aria-label="Issue details"
-                      placeholder="Briefly describe the issue…"
-                      value={reportNote}
-                      onChange={(e) => setReportNote(e.target.value)}
-                    />
-                    <button type="button" disabled={!reportNote.trim()} onClick={() => void handleReportSubmit()}>
-                      Save report
-                    </button>
-                    <button type="button" onClick={() => setReportOpen(false)}>
-                      Cancel
-                    </button>
-                  </div>
-                )}
-                {reportStatus && <span className="k-muted-text">{reportStatus}</span>}
-              </div>
-            </>
-          ) : (
-            <p>No items match these filters.</p>
-          ))}
+            )}
 
-        {tab === "learn" && storage && (
-          <LearnView
-            key={`learn-${pack.id}-${exam.code}`}
-            pack={pack}
-            examCode={exam.code}
-            masteries={masteriesByExam[exam.code] ?? []}
-            repo={storage.repo}
-            onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
-          />
-        )}
+            {tab === "mastery" && (
+              <MasteryView
+                pack={pack}
+                examCode={exam.code}
+                masteriesByExam={masteriesByExam}
+                sessions={sessions}
+                onSelectExam={(code) => setActiveExamCode(code)}
+                onPracticeObjective={(objId) => {
+                  setObjectiveFilter(objId);
+                  setSource("all");
+                  setTab("practice");
+                }}
+              />
+            )}
 
-        {tab === "drill" && storage && (
-          <DrillView
-            key={`drill-${pack.id}-${exam.code}`}
-            pack={pack}
-            examCode={exam.code}
-            repo={storage.repo}
-            onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
-          />
-        )}
+            {tab === "library" && storage && (
+              <LibraryView
+                packs={packs}
+                activePackId={pack.id}
+                activeExamCode={exam.code}
+                aiConfig={aiConfig}
+                repo={storage.repo}
+                onSelectPack={(id) => {
+                  setActivePackId(id);
+                  setTab("practice");
+                }}
+                onPackInstalled={handlePackInstalled}
+                onPackUpdated={(updated) => {
+                  setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+                }}
+                onOpenItem={(itemId) => {
+                  setObjectiveFilter("all");
+                  setSource("all");
+                  setSelectedId(itemId);
+                  setTab("practice");
+                }}
+                onOpenSettings={() => setTab("settings")}
+              />
+            )}
 
-        {tab === "review" && storage && (
-          <ReviewView
-            pack={pack}
-            examCode={exam.code}
-            repo={storage.repo}
-            schedule={reviewSchedule}
-            onReviewed={() => refreshPackData(storage.repo, pack, exam.code)}
-          />
-        )}
+            {tab === "author" && storage && (
+              <ItemEditorView
+                key={`${pack.id}-${exam.code}`}
+                pack={pack}
+                examCode={exam.code}
+                repo={storage.repo}
+                onPackUpdated={async (updated, createdId) => {
+                  setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+                  setSelectedId(createdId);
+                }}
+              />
+            )}
 
-        {tab === "exam" && storage && (
-          <ExamMode
-            key={`${pack.id}-${exam.code}`}
-            pack={pack}
-            examCode={exam.code}
-            repo={storage.repo}
-            sessions={sessions}
-            onSessionsChanged={() => refreshPackData(storage.repo, pack, exam.code)}
-          />
-        )}
+            {tab === "settings" && <SettingsView config={aiConfig} onChange={updateAiConfig} />}
+          </div>
+        </main>
+      </div>
 
-        {tab === "explain" && (
-          <ExplainView
-            key={`${pack.id}-${exam.code}`}
-            pack={pack}
-            examCode={exam.code}
-            aiConfig={aiConfig}
-            onOpenSettings={() => setTab("settings")}
-          />
-        )}
-
-        {tab === "mastery" && (
-          <MasteryView
-            pack={pack}
-            examCode={exam.code}
-            masteriesByExam={masteriesByExam}
-            sessions={sessions}
-            onSelectExam={(code) => setActiveExamCode(code)}
-            onPracticeObjective={(objId) => {
-              setObjectiveFilter(objId);
-              setSource("all");
-              setTab("practice");
-            }}
-          />
-        )}
-
-        {tab === "library" && storage && (
-          <LibraryView
-            packs={packs}
-            activePackId={pack.id}
-            activeExamCode={exam.code}
-            aiConfig={aiConfig}
-            repo={storage.repo}
-            onSelectPack={(id) => {
-              setActivePackId(id);
-              setTab("practice");
-            }}
-            onPackInstalled={handlePackInstalled}
-            onPackUpdated={(updated) => {
-              setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-            }}
-            onOpenItem={(itemId) => {
-              setObjectiveFilter("all");
-              setSource("all");
-              setSelectedId(itemId);
-              setTab("practice");
-            }}
-            onOpenSettings={() => setTab("settings")}
-          />
-        )}
-
-        {tab === "author" && storage && (
-          <ItemEditorView
-            key={`${pack.id}-${exam.code}`}
-            pack={pack}
-            examCode={exam.code}
-            repo={storage.repo}
-            onPackUpdated={async (updated, createdId) => {
-              setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-              setSelectedId(createdId);
-            }}
-          />
-        )}
-
-        {tab === "settings" && <SettingsView config={aiConfig} onChange={updateAiConfig} />}
-      </main>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={paletteCommands} />
     </div>
   );
 }

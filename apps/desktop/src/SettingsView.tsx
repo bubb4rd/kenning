@@ -7,6 +7,13 @@ import {
   type ProviderStatus,
 } from "@kenning/ai";
 import {
+  Button,
+  CheckCircleIcon,
+  RefreshIcon,
+  StatusBadge,
+  Switch,
+} from "@kenning/ui";
+import {
   buildProvider,
   deleteApiKey,
   isTauriRuntime,
@@ -66,80 +73,88 @@ export function SettingsView({
 
   const groups: Array<{ title: string; subtitle: string; items: ProviderCatalogEntry[] }> = [
     {
-      title: "Local Models (Free & Private)",
+      title: "Local models",
       subtitle: "Auto-detected on default localhost ports. Runs completely on your machine.",
       items: PROVIDER_CATALOG.filter((p) => p.kind === "local"),
     },
     {
-      title: "API Key Providers",
+      title: "API key providers",
       subtitle: isTauriRuntime()
         ? "Keys are stored securely in your OS Keychain."
         : "In browser dev mode, keys stay in session memory only. In the Tauri desktop app, they use your OS Keychain.",
       items: PROVIDER_CATALOG.filter((p) => p.kind === "api_key"),
     },
     {
-      title: "Subscription CLI Bridges (Opt-in)",
+      title: "Subscription CLI bridges (opt-in)",
       subtitle:
-        "Launches your own installed, signed-in CLI in an empty temp dir with tools disabled. Kenning never sees or stores tokens. No Google or Meta subscription bridges are offered.",
+        "Launches your own installed, signed-in CLI in an empty temp dir with tools disabled. Kenning never sees or stores tokens.",
       items: PROVIDER_CATALOG.filter((p) => p.kind === "cli_bridge"),
     },
     {
-      title: "Locked-Down ACP Agent Client (Opt-in)",
+      title: "Locked-down ACP agent client (opt-in)",
       subtitle:
-        "Spawns your own ACP-compatible agent binary (e.g. opencode acp, goose acp) over stdio in an empty temp dir with zero filesystem or terminal capabilities advertised. Gemini CLI over ACP is excluded.",
+        "Spawns your own ACP-compatible agent binary over stdio in an empty temp dir with zero filesystem or terminal capabilities advertised.",
       items: PROVIDER_CATALOG.filter((p) => p.kind === "acp"),
     },
   ];
 
+  const toggleNoAi = (next: boolean) => {
+    onChange({
+      ...config,
+      noAiMode: next,
+      activeProviderId: next ? null : config.activeProviderId,
+    });
+  };
+
   return (
-    <div className="settings-page">
-      <header className="mastery-head">
+    <div className="stack-page">
+      <header className="screen-head">
         <div>
-          <h2>Connect AI & Privacy Settings</h2>
-          <p className="k-muted-text">
-            Curated packs, Exam Simulation, FSRS Review, Mastery, and Rule-Based Notes work completely offline without AI.
-            Connect a provider only if you want AI-generated items from your notes.
+          <h1 className="screen-title">AI & privacy</h1>
+          <p className="screen-sub">
+            Curated packs, Exam Simulation, FSRS Review, Mastery, and Rule-Based Notes work offline without AI. Connect a provider only when needed.
           </p>
         </div>
-        <button type="button" disabled={detecting} onClick={() => void runDetectAll()}>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<RefreshIcon size={14} />}
+          disabled={detecting}
+          onClick={() => void runDetectAll()}
+        >
           {detecting ? "Detecting…" : "Re-detect providers"}
-        </button>
+        </Button>
       </header>
 
       {message && (
         <div className="library-status" role="status">
-          {message}
+          <CheckCircleIcon size={15} />
+          <span>{message}</span>
         </div>
       )}
 
-      <section className={`exam-card ${config.noAiMode ? "noai-banner-active" : ""}`}>
-        <div className="k-section-head">
+      <section className={`sheet ${config.noAiMode ? "noai-banner-active" : ""}`}>
+        <div className="k-section-head" style={{ marginBottom: 0 }}>
           <div>
-            <h3>No-AI Mode</h3>
+            <h2 className="sheet-title" style={{ margin: 0 }}>
+              No-AI mode
+            </h2>
             <p className="k-muted-text">
               When enabled, Kenning guarantees zero AI network or CLI calls anywhere in the app.
             </p>
           </div>
-          <label className="exam-checkbox">
-            <input
-              type="checkbox"
-              checked={config.noAiMode}
-              onChange={(e) =>
-                onChange({
-                  ...config,
-                  noAiMode: e.target.checked,
-                  activeProviderId: e.target.checked ? null : config.activeProviderId,
-                })
-              }
-            />
-            <strong>{config.noAiMode ? "No-AI Mode ON" : "Allow AI providers"}</strong>
-          </label>
+          <div className="switch-row" onClick={() => toggleNoAi(!config.noAiMode)}>
+            <Switch checked={config.noAiMode} onChange={toggleNoAi} label="Toggle No-AI mode" />
+            <strong>{config.noAiMode ? "No-AI mode on" : "Allow AI providers"}</strong>
+          </div>
         </div>
       </section>
 
       {groups.map((group) => (
-        <section key={group.title} className="exam-card">
-          <h3>{group.title}</h3>
+        <section key={group.title} className="sheet">
+          <h2 className="sheet-title" style={{ marginBottom: 4 }}>
+            {group.title}
+          </h2>
           <p className="k-muted-text">{group.subtitle}</p>
           <div className="provider-list">
             {group.items.map((p) => {
@@ -150,22 +165,23 @@ export function SettingsView({
               const optedIn = bridgeKey ? Boolean(config.bridgeOptIn[bridgeKey]) : true;
 
               return (
-                <article key={p.id} className={`provider-card ${active ? "pack-card-active" : ""}`}>
+                <article key={p.id} className={`provider-card ${active ? "is-active" : ""}`}>
                   <div className="provider-head">
-                    <div>
+                    <div className="provider-title-row">
                       <strong>{p.name}</strong>
-                      <span className={`provider-dot ${st?.available ? "dot-ok" : "dot-off"}`}>
-                        {st ? st.detail : "Checking…"}
-                      </span>
+                      <StatusBadge
+                        status={st?.available ? "correct" : "unanswered"}
+                        label={st ? st.detail : "Checking…"}
+                      />
                     </div>
-                    <button
-                      type="button"
-                      className={active ? undefined : "k-primary k-inline-btn"}
+                    <Button
+                      variant={active ? "secondary" : "primary"}
+                      size="sm"
                       disabled={config.noAiMode || active || (Boolean(bridgeKey) && !optedIn)}
                       onClick={() => onChange({ ...config, activeProviderId: p.id })}
                     >
                       {active ? "Active" : "Use provider"}
-                    </button>
+                    </Button>
                   </div>
 
                   <p className="k-muted-text">{p.description}</p>
@@ -180,17 +196,18 @@ export function SettingsView({
                         value={draftKeys[p.id] ?? ""}
                         onChange={(e) => setDraftKeys((d) => ({ ...d, [p.id]: e.target.value }))}
                       />
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         disabled={!(draftKeys[p.id] ?? "").trim()}
                         onClick={() => void handleSaveKey(p.id)}
                       >
                         Save key
-                      </button>
+                      </Button>
                       {st?.available && (
-                        <button type="button" onClick={() => void handleClearKey(p.id)}>
+                        <Button variant="danger" size="sm" onClick={() => void handleClearKey(p.id)}>
                           Clear
-                        </button>
+                        </Button>
                       )}
                       <input
                         aria-label={`${p.name} model`}
@@ -252,7 +269,7 @@ export function SettingsView({
                   )}
 
                   {bridgeKey && (
-                    <label className="exam-checkbox">
+                    <label className="check-row">
                       <input
                         type="checkbox"
                         checked={optedIn}
@@ -267,7 +284,7 @@ export function SettingsView({
                           })
                         }
                       />
-                      <span>I acknowledge this uses my own plan limits under the provider's terms</span>
+                      <span>I acknowledge this uses my own plan limits under the provider&apos;s terms</span>
                     </label>
                   )}
                 </article>
@@ -275,14 +292,16 @@ export function SettingsView({
             })}
           </div>
           {group.items.some((p) => p.kind === "local") && (
-            <label className="exam-checkbox local-pbq-toggle">
-              <input
-                type="checkbox"
-                checked={config.allowLocalPbq}
-                onChange={(e) => onChange({ ...config, allowLocalPbq: e.target.checked })}
-              />
-              <span>Allow local models to generate PBQs (off by default for smaller models)</span>
-            </label>
+            <div style={{ marginTop: 12 }}>
+              <div className="switch-row" onClick={() => onChange({ ...config, allowLocalPbq: !config.allowLocalPbq })}>
+                <Switch
+                  checked={config.allowLocalPbq}
+                  onChange={(v) => onChange({ ...config, allowLocalPbq: v })}
+                  label="Allow local models to generate PBQs"
+                />
+                <span>Allow local models to generate PBQs (off by default for smaller models)</span>
+              </div>
+            </div>
           )}
         </section>
       ))}

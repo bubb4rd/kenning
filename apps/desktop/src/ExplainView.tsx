@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { gradeExplainItBack, type AIConfig, type ExplainItBackFeedback } from "@kenning/ai";
 import { normalizeObjectiveId, type Pack } from "@kenning/core";
+import { Button, CheckCircleIcon, CpuIcon, GearIcon, StatusBadge } from "@kenning/ui";
 import { buildProvider } from "./aiRuntime.ts";
 
 export function ExplainView({
@@ -18,11 +19,9 @@ export function ExplainView({
   const [objectiveId, setObjectiveId] = useState(exam.objectives[0]!.id);
   const [draft, setDraft] = useState("");
 
-  // No-AI self-grade state
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [checkedFacts, setCheckedFacts] = useState<Record<number, boolean>>({});
 
-  // AI grade state
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiFeedback, setAiFeedback] = useState<ExplainItBackFeedback | null>(null);
@@ -87,20 +86,19 @@ export function ExplainView({
   const selfScorePct = Math.round((coveredCount / Math.max(1, referenceFacts.length)) * 100);
 
   return (
-    <div className="explain-page">
-      <header className="mastery-head">
+    <div className="stack-page">
+      <header className="screen-head">
         <div>
-          <h2>Explain-it-Back · {exam.code}</h2>
-          <p className="k-muted-text">
-            Feynman check: teach the objective in plain language from memory. Grade yourself with the offline fact checklist
-            (No-AI) or grade against a connected AI provider.
+          <h1 className="screen-title">Explain it back</h1>
+          <p className="screen-sub">
+            {exam.code} · Teach the objective in your own words from memory, then check with the offline fact list or a connected AI tutor.
           </p>
         </div>
       </header>
 
-      <section className="exam-card noai-form">
-        <label>
-          Objective to explain
+      <section className="sheet form-stack">
+        <label className="field-label">
+          <span>Objective to explain</span>
           <select value={objective.id} onChange={(e) => resetForObjective(e.target.value)}>
             {exam.objectives.map((o) => (
               <option key={o.id} value={o.id}>
@@ -111,18 +109,20 @@ export function ExplainView({
         </label>
 
         {concepts.length > 0 && (
-          <div className="explain-concepts">
+          <div className="concept-row">
             <span className="k-muted-text">Key concepts:</span>
             {concepts.map((c) => (
-              <span key={c} className="storage-pill">
+              <span key={c} className="concept-tag">
                 {c}
               </span>
             ))}
           </div>
         )}
 
-        <label>
-          Explain <strong>{objective.title}</strong> as if teaching a teammate
+        <label className="field-label">
+          <span>
+            Explain <strong>{objective.title}</strong> as if teaching a teammate
+          </span>
           <textarea
             rows={6}
             value={draft}
@@ -131,28 +131,29 @@ export function ExplainView({
           />
         </label>
 
-        <div className="explain-actions">
-          <button
-            type="button"
-            className="k-primary k-inline-btn"
+        <div className="form-actions">
+          <Button
+            variant="primary"
+            icon={<CheckCircleIcon size={14} />}
             disabled={!draft.trim()}
             onClick={() => setChecklistOpen(true)}
           >
-            Self-grade with fact checklist (No-AI)
-          </button>
+            Self-grade with fact checklist
+          </Button>
 
           {canUseAi ? (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              icon={<CpuIcon size={14} />}
               disabled={!draft.trim() || aiLoading}
               onClick={() => void handleGradeWithAi()}
             >
               {aiLoading ? "Grading with AI…" : `Grade with AI (${aiConfig.activeProviderId})`}
-            </button>
+            </Button>
           ) : (
-            <button type="button" onClick={onOpenSettings}>
-              {aiConfig.noAiMode ? "No-AI Mode active (AI Settings)" : "Connect AI for tutor grading"}
-            </button>
+            <Button variant="secondary" icon={<GearIcon size={14} />} onClick={onOpenSettings}>
+              {aiConfig.noAiMode ? "No-AI mode active (Settings)" : "Connect AI for tutor grading"}
+            </Button>
           )}
         </div>
       </section>
@@ -164,15 +165,23 @@ export function ExplainView({
       )}
 
       {checklistOpen && (
-        <section className="exam-card">
+        <section className="sheet">
           <div className="k-section-head">
-            <h3>Self-Grade Fact Checklist ({coveredCount}/{referenceFacts.length} · {selfScorePct}%)</h3>
-            <span className="k-muted-text">Tick each point you covered accurately in your explanation</span>
+            <h2 className="sheet-title" style={{ margin: 0 }}>
+              Fact checklist
+            </h2>
+            <StatusBadge
+              status={selfScorePct >= 75 ? "correct" : selfScorePct > 0 ? "partial" : "unanswered"}
+              label={`${coveredCount}/${referenceFacts.length} · ${selfScorePct}%`}
+            />
           </div>
+          <p className="k-muted-text" style={{ marginBottom: 12 }}>
+            Tick each point you covered accurately in your explanation.
+          </p>
           <ul className="explain-checklist">
             {referenceFacts.map((fact, idx) => (
               <li key={idx}>
-                <label className="exam-checkbox">
+                <label className="check-row">
                   <input
                     type="checkbox"
                     checked={Boolean(checkedFacts[idx])}
@@ -187,31 +196,36 @@ export function ExplainView({
       )}
 
       {aiFeedback && (
-        <section className="exam-card">
-          <div className="k-section-head">
-            <h3>AI Tutor Feedback · {Math.round(aiFeedback.score * 100)}%</h3>
-            <span className="k-muted-text">Provider: {aiConfig.activeProviderId}</span>
+        <section className="sheet form-stack">
+          <div className="k-section-head" style={{ marginBottom: 0 }}>
+            <h2 className="sheet-title" style={{ margin: 0 }}>
+              AI tutor feedback
+            </h2>
+            <StatusBadge
+              status={aiFeedback.score >= 0.75 ? "correct" : "partial"}
+              label={`${Math.round(aiFeedback.score * 100)}% · ${aiConfig.activeProviderId}`}
+            />
           </div>
           <p>{aiFeedback.summary}</p>
           {aiFeedback.covered.length > 0 && (
-            <>
+            <div>
               <strong>Covered well</strong>
-              <ul>
+              <ul className="learn-notes-list">
                 {aiFeedback.covered.map((c, i) => (
                   <li key={i}>{c}</li>
                 ))}
               </ul>
-            </>
+            </div>
           )}
           {aiFeedback.gaps.length > 0 && (
-            <>
+            <div>
               <strong>Gaps to review</strong>
-              <ul>
+              <ul className="learn-notes-list">
                 {aiFeedback.gaps.map((g, i) => (
                   <li key={i}>{g}</li>
                 ))}
               </ul>
-            </>
+            </div>
           )}
           <p className="provider-notice">
             <strong>Follow-up question:</strong> {aiFeedback.followUpQuestion}

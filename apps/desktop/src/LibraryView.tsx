@@ -6,6 +6,19 @@ import {
 } from "@kenning/ai";
 import { buildPackFromCsv, buildPackFromNotes, checkPack, extractNoteOutline, isNoAiPack, Pack } from "@kenning/core";
 import type { ItemReport, Repository } from "@kenning/storage";
+import {
+  Button,
+  CheckCircleIcon,
+  CpuIcon,
+  DownloadIcon,
+  emblemForPack,
+  EmblemName,
+  FileTextIcon,
+  GearIcon,
+  StatusBadge,
+  Switch,
+  UploadIcon,
+} from "@kenning/ui";
 import { buildProvider } from "./aiRuntime.ts";
 
 const SAMPLE_NOTES = `# Network Fundamentals
@@ -234,14 +247,26 @@ export function LibraryView({
   };
 
   return (
-    <div className="library-page">
-      <header className="mastery-head">
+    <div className="stack-page">
+      <header className="screen-head">
         <div>
-          <h2>Course Packs & No-AI Importer</h2>
-          <p className="k-muted-text">
-            Switch between certifications, import verified <code>.kpack</code> bundles, or turn your own Markdown notes and
-            CSV/Quizlet decks into practice items completely offline with zero AI.
+          <h1 className="screen-title">Packs</h1>
+          <p className="screen-sub">
+            Switch certifications, import verified <code>.kpack</code> bundles, or build offline packs from Markdown and CSV notes.
           </p>
+        </div>
+        <div className="library-import-row">
+          <input
+            aria-label="Shared by friend (optional)"
+            placeholder="Shared by friend (optional)"
+            value={sharedBy}
+            onChange={(e) => setSharedBy(e.target.value)}
+          />
+          <label className="file-upload-btn">
+            <UploadIcon size={14} />
+            <span>Import file</span>
+            <input type="file" accept=".kpack,.json,.md,.txt,.csv,.tsv" onChange={(e) => void handleFileUpload(e)} />
+          </label>
         </div>
       </header>
 
@@ -252,61 +277,53 @@ export function LibraryView({
       )}
       {status && (
         <div className="library-status" role="status">
-          {status}
+          <CheckCircleIcon size={15} />
+          <span>{status}</span>
         </div>
       )}
 
-      <section className="exam-card">
+      <section className="sheet">
         <div className="k-section-head">
-          <h3>Installed Packs ({packs.length})</h3>
-          <div className="library-import-row">
-            <input
-              aria-label="Shared by friend (optional)"
-              placeholder="Shared by friend (optional)"
-              value={sharedBy}
-              onChange={(e) => setSharedBy(e.target.value)}
-            />
-            <label className="file-upload-btn">
-              Import .kpack / .json / .md / .csv
-              <input type="file" accept=".kpack,.json,.md,.txt,.csv,.tsv" onChange={(e) => void handleFileUpload(e)} />
-            </label>
-          </div>
+          <h2 className="sheet-title" style={{ margin: 0 }}>
+            Installed packs ({packs.length})
+          </h2>
         </div>
         <div className="pack-cards">
           {packs.map((p) => {
             const active = p.id === activePackId;
             const noAiVerified = isNoAiPack(p);
+            const emblem = emblemForPack(p.id, p.title);
             return (
               <article key={p.id} className={`pack-card ${active ? "pack-card-active" : ""}`}>
                 <div className="pack-card-head">
-                  <strong>{p.title}</strong>
-                  <div className="brand-pills">
-                    {noAiVerified && (
-                      <span className="storage-pill pill-noai" title="Zero AI-generated items in this pack">
-                        No-AI Verified
-                      </span>
-                    )}
-                    <span className="k-muted-text">v{p.version}</span>
-                  </div>
+                  <EmblemName kind={emblem} name={p.title} code={`v${p.version}`} />
+                  {noAiVerified && (
+                    <StatusBadge status="noai" label="No-AI" title="Zero AI-generated items in this pack" />
+                  )}
                 </div>
-                <p className="k-muted-text">
-                  {p.certification.vendor} · {p.exams.length} exam{p.exams.length === 1 ? "" : "s"} (
-                  {p.exams.map((e) => e.code).join(", ")}) · {p.items.length} items
+                <p className="k-muted-text tabular">
+                  {p.certification.vendor} ({p.exams.map((e) => e.code).join(", ")}), {p.items.length} items
                 </p>
                 <div className="pack-card-foot">
                   <span className="k-muted-text">{p.license}</span>
                   <div className="pack-card-actions">
-                    <button type="button" onClick={() => void handleExportKpack(p)} title="Export verified .kpack bundle">
-                      Export .kpack
-                    </button>
-                    <button
-                      type="button"
-                      className={active ? undefined : "k-primary k-inline-btn"}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<DownloadIcon size={13} />}
+                      onClick={() => void handleExportKpack(p)}
+                      title="Export verified .kpack bundle"
+                    >
+                      Export
+                    </Button>
+                    <Button
+                      variant={active ? "secondary" : "primary"}
+                      size="sm"
                       disabled={active}
                       onClick={() => onSelectPack(p.id)}
                     >
                       {active ? "Active" : "Open pack"}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </article>
@@ -315,17 +332,20 @@ export function LibraryView({
         </div>
       </section>
 
-      <section className="exam-card">
+      <section className="sheet">
         <div className="k-section-head">
           <div>
-            <h3>No-AI Personal Notes Generator</h3>
+            <h2 className="sheet-title" style={{ margin: 0 }}>
+              No-AI personal notes generator
+            </h2>
             <p className="k-muted-text">
-              Deterministic rules convert Markdown headings, tables, <code>Term: Definition</code> lists, numbered steps, and
-              CSV/TSV flashcards into Matching, Ordering, MCQ, and T/F items — stored privately on this machine.
+              Deterministic rules convert Markdown headings, tables, lists, numbered steps, and CSV/TSV decks into practice items locally.
             </p>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<FileTextIcon size={14} />}
             onClick={() => {
               setFormat("markdown");
               setSourceTitle("Sample Lecture Notes.md");
@@ -333,17 +353,17 @@ export function LibraryView({
             }}
           >
             Load example notes
-          </button>
+          </Button>
         </div>
 
-        <div className="noai-form">
-          <div className="noai-row">
-            <label>
-              Source title (shown on provenance badge)
+        <div className="form-stack">
+          <div className="form-grid-2">
+            <label className="field-label">
+              <span>Source title (shown on provenance badge)</span>
               <input value={sourceTitle} onChange={(e) => setSourceTitle(e.target.value)} placeholder="Ch. 4 Notes.md" />
             </label>
-            <label>
-              Input format
+            <label className="field-label">
+              <span>Input format</span>
               <select value={format} onChange={(e) => setFormat(e.target.value as "markdown" | "csv")}>
                 <option value="markdown">Markdown notes (tables, lists, headings)</option>
                 <option value="csv">CSV / Quizlet TSV (term,definition)</option>
@@ -351,23 +371,26 @@ export function LibraryView({
             </label>
           </div>
 
-          <label>
-            Paste notes or CSV (supports <code>==cloze==</code> and Anki <code>{`{{c1::answer}}`}</code>)
+          <label className="field-label">
+            <span>
+              Paste notes or CSV (supports <code>==cloze==</code> and Anki <code>{`{{c1::answer}}`}</code>)
+            </span>
             <textarea
+              className="notes-textarea"
               rows={9}
               value={notesText}
               onChange={(e) => setNotesText(e.target.value)}
-              placeholder="# Topic&#10;Term: Definition&#10;1. First step&#10;2. Second step&#10;3. Third step&#10;Key fact with ==highlighted cloze=="
+              placeholder={"# Topic\nTerm: Definition\n1. First step\n2. Second step\n3. Third step\nKey fact with ==highlighted cloze=="}
             />
           </label>
 
           {detectedOutline.length > 0 && (
             <div className="outline-editor">
-              <strong>Proposed Topic Outline (edit headings before generating):</strong>
-              <div className="noai-row">
+              <strong>Proposed topic outline (edit headings before generating)</strong>
+              <div className="form-grid-2">
                 {detectedOutline.map((heading, idx) => (
-                  <label key={heading}>
-                    Topic 1.{idx + 1}
+                  <label key={heading} className="field-label">
+                    <span className="tabular">Topic 1.{idx + 1}</span>
                     <input
                       aria-label={`Outline topic ${idx + 1}`}
                       value={outlineOverrides[heading] ?? heading}
@@ -381,23 +404,20 @@ export function LibraryView({
             </div>
           )}
 
-          <div>
-            <button
-              type="button"
-              className="k-primary k-inline-btn"
-              disabled={!notesText.trim()}
-              onClick={() => void handleGenerateNoAi()}
-            >
+          <div className="form-actions">
+            <Button variant="primary" disabled={!notesText.trim()} onClick={() => void handleGenerateNoAi()}>
               Generate No-AI pack
-            </button>
+            </Button>
           </div>
         </div>
       </section>
 
-      <section className="exam-card">
+      <section className="sheet">
         <div className="k-section-head">
           <div>
-            <h3>Reported Items · {activePack.title} ({reports.length})</h3>
+            <h2 className="sheet-title" style={{ margin: 0 }}>
+              Reported items · {activePack.title} ({reports.length})
+            </h2>
             <p className="k-muted-text">
               Issues flagged during Practice appear here so you can inspect or retire bad questions locally.
             </p>
@@ -427,12 +447,17 @@ export function LibraryView({
                     <td>{r.note}</td>
                     <td>
                       <div className="pack-card-actions">
-                        <button type="button" disabled={!exists} onClick={() => onOpenItem(r.itemId)}>
+                        <Button variant="secondary" size="sm" disabled={!exists} onClick={() => onOpenItem(r.itemId)}>
                           Open
-                        </button>
-                        <button type="button" disabled={!exists} onClick={() => void handleRetireItem(r.itemId)}>
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={!exists}
+                          onClick={() => void handleRetireItem(r.itemId)}
+                        >
                           {exists ? "Retire" : "Retired"}
-                        </button>
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -443,25 +468,26 @@ export function LibraryView({
         )}
       </section>
 
-      <section className="exam-card">
+      <section className="sheet">
         <div className="k-section-head">
           <div>
-            <h3>AI Item Generator (from Notes above)</h3>
+            <h2 className="sheet-title" style={{ margin: 0 }}>
+              AI item generator
+            </h2>
             <p className="k-muted-text">
-              Generates a schema-validated item into <strong>{activePack.title}</strong> grounded in your pasted notes, with
-              optional cold independent-solve verification.
+              Generates a schema-validated item into <strong>{activePack.title}</strong> grounded in the notes above.
             </p>
           </div>
           {!canUseAi && (
-            <button type="button" onClick={onOpenSettings}>
-              {aiConfig.noAiMode ? "No-AI Mode ON" : "Connect AI provider"}
-            </button>
+            <Button variant="secondary" size="sm" icon={<GearIcon size={14} />} onClick={onOpenSettings}>
+              {aiConfig.noAiMode ? "No-AI mode on" : "Connect AI provider"}
+            </Button>
           )}
         </div>
-        <div className="noai-form">
-          <div className="noai-row">
-            <label>
-              Target objective ({activeExam.code})
+        <div className="form-stack">
+          <div className="form-grid-2">
+            <label className="field-label">
+              <span>Target objective ({activeExam.code})</span>
               <select value={aiObjective} onChange={(e) => setAiObjective(e.target.value)} disabled={!canUseAi}>
                 {activeExam.objectives.map((o) => (
                   <option key={o.id} value={o.id}>
@@ -470,8 +496,8 @@ export function LibraryView({
                 ))}
               </select>
             </label>
-            <label>
-              Item type
+            <label className="field-label">
+              <span>Item type</span>
               <select
                 value={aiType}
                 onChange={(e) => setAiType(e.target.value as RuntimeGeneratableType)}
@@ -486,14 +512,14 @@ export function LibraryView({
               </select>
             </label>
           </div>
-          <label className="exam-checkbox">
-            <input type="checkbox" checked={aiVerify} onChange={(e) => setAiVerify(e.target.checked)} disabled={!canUseAi} />
+          <div className="switch-row" onClick={() => canUseAi && setAiVerify((v) => !v)}>
+            <Switch checked={aiVerify} onChange={(v) => canUseAi && setAiVerify(v)} label="Cold-solve verification" />
             <span>Run independent cold-solve check before saving</span>
-          </label>
-          <div>
-            <button
-              type="button"
-              className="k-primary k-inline-btn"
+          </div>
+          <div className="form-actions">
+            <Button
+              variant="primary"
+              icon={<CpuIcon size={14} />}
               disabled={!canUseAi || !notesText.trim() || aiBusy}
               onClick={() => void handleGenerateWithAi()}
             >
@@ -502,7 +528,7 @@ export function LibraryView({
                 : canUseAi
                   ? `Generate AI item (${aiConfig.activeProviderId})`
                   : "Connect AI provider to enable"}
-            </button>
+            </Button>
           </div>
         </div>
       </section>
