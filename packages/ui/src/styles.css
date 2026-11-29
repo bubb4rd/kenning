@@ -825,3 +825,37 @@ li small {
 .k-pin-fail text {
   fill: #ffffff;
 }
+
+/* Flashcard & Short Answer */
+.k-flashcard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.k-card-face {
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  padding: 1rem 1.15rem;
+  background: var(--k-bg);
+}
+.k-card-face p {
+  margin: 0.35rem 0 0;
+}
+.k-card-back {
+  border-color: var(--k-accent);
+}
+.k-rating-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+.k-short-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.k-short-row input {
+  flex: 1 1 260px;
+}

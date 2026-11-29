@@ -1445,6 +1445,76 @@
       "statement": "A tabletop exercise validates an incident response plan through discussion-based walkthroughs without disrupting live production systems.",
       "answer": true,
       "explanation": "True. Tabletop exercises gather stakeholders to walk through realistic incident scenarios verbally, uncovering gaps in roles, escalation, and playbooks at low cost and zero production downtime."
+    },
+    {
+      "id": "card-zero-trust-core",
+      "type": "flashcard",
+      "objectives": ["1.2", "3.1"],
+      "concepts": ["zero-trust", "control-plane", "data-plane"],
+      "difficulty": 0.3,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-28T22:26:00Z"
+      },
+      "front": "In NIST Zero Trust Architecture, what is the difference between the Control Plane and the Data Plane?",
+      "back": "The Control Plane (Policy Engine + Policy Administrator) evaluates identity, device posture, and context to make access decisions. The Data Plane (Policy Enforcement Point / PEP) actually permits, monitors, or blocks the connection.",
+      "explanation": "Control Plane decides; Data Plane (PEP) enforces. Neither trusts network location implicitly."
+    },
+    {
+      "id": "card-sle-aro-ale",
+      "type": "flashcard",
+      "objectives": ["5.2"],
+      "concepts": ["quantitative-risk", "sle", "aro", "ale"],
+      "difficulty": 0.3,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-28T22:26:00Z"
+      },
+      "front": "What are the two core quantitative risk formulas (SLE and ALE)?",
+      "back": "SLE (Single Loss Expectancy) = Asset Value (AV) × Exposure Factor (EF). ALE (Annualized Loss Expectancy) = SLE × Annualized Rate of Occurrence (ARO).",
+      "explanation": "Use SLE = AV × EF for single-event impact, then multiply by annual frequency (ARO) to get expected yearly loss (ALE)."
+    },
+    {
+      "id": "sa-ldaps-port",
+      "type": "short_answer",
+      "objectives": ["4.5"],
+      "concepts": ["secure-protocols", "ports", "ldaps"],
+      "difficulty": 0.25,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-28T22:26:00Z"
+      },
+      "prompt": "What default TCP port does LDAPS (LDAP over TLS) listen on?",
+      "accepted": ["636", "tcp 636", "636/tcp"],
+      "placeholder": "e.g. 636",
+      "explanation": "Plain LDAP uses TCP 389; LDAPS wraps LDAP inside TLS on TCP 636."
+    },
+    {
+      "id": "sa-radius-auth-port",
+      "type": "short_answer",
+      "objectives": ["4.1", "4.6"],
+      "concepts": ["radius", "ports", "aaa"],
+      "difficulty": 0.35,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-28T22:26:00Z"
+      },
+      "prompt": "What standard UDP port does RADIUS use for authentication (not accounting)?",
+      "accepted": ["1812", "udp 1812", "1812/udp"],
+      "placeholder": "e.g. 1812",
+      "explanation": "RADIUS uses UDP 1812 for authentication/authorization and UDP 1813 for accounting."
     }
   ]
 }

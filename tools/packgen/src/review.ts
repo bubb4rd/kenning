@@ -49,6 +49,14 @@ export function formatItemForReview(item: Item): string {
       lines.push(`Statement: ${item.statement}`);
       lines.push(`Answer: ${item.answer ? "True" : "False"}`);
       break;
+    case "flashcard":
+      lines.push(`Front: ${item.front}`);
+      lines.push(`Back: ${item.back}`);
+      break;
+    case "short_answer":
+      lines.push(`Prompt: ${item.prompt}`);
+      lines.push(`Accepted: ${item.accepted.join(" | ")}`);
+      break;
     case "matching":
       lines.push(`Prompt: ${item.prompt}`);
       for (const l of item.left) {

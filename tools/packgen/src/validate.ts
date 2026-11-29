@@ -54,6 +54,9 @@ function promptTextOf(item: Item): string {
       return item.stem;
     case "tf":
       return item.statement;
+    case "flashcard":
+      return item.front;
+    case "short_answer":
     case "matching":
     case "ordering":
       return item.prompt;

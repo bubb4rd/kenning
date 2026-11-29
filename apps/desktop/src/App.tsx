@@ -26,21 +26,24 @@ import rawAplus from "../../../packs/aplus/pack.json";
 import rawNetPlus from "../../../packs/netplus-009/pack.json";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
 import { loadAIConfig, saveAIConfig } from "./aiRuntime.ts";
+import { DrillView } from "./DrillView.tsx";
 import { ExamMode } from "./ExamMode.tsx";
 import { ExplainView } from "./ExplainView.tsx";
 import { ItemEditorView } from "./ItemEditorView.tsx";
+import { LearnView } from "./LearnView.tsx";
 import { LibraryView } from "./LibraryView.tsx";
 import { MasteryView } from "./MasteryView.tsx";
 import { ReviewView } from "./ReviewView.tsx";
 import { SettingsView } from "./SettingsView.tsx";
 import { openRepository, type StorageHandle } from "./storage.ts";
+import { TutorDrawer } from "./TutorDrawer.tsx";
 
 const BUNDLED_PACKS: Pack[] = [rawSecPlus, rawAplus, rawNetPlus]
   .map((r) => Pack.safeParse(r))
   .filter((r): r is { success: true; data: Pack } => r.success)
   .map((r) => r.data);
 
-type AppTab = "practice" | "review" | "exam" | "explain" | "mastery" | "library" | "author" | "settings";
+type AppTab = "learn" | "practice" | "drill" | "review" | "exam" | "explain" | "mastery" | "library" | "author" | "settings";
 type SourceFilter = "all" | Origin;
 
 export function App() {
@@ -301,7 +304,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         <div className="mode-tabs" role="tablist" aria-label="Study mode">
           {(
             [
+              ["learn", "Learn"],
               ["practice", "Practice"],
+              ["drill", "Drill"],
               ["review", dueCount > 0 ? `Review (${dueCount})` : "Review"],
               ["exam", "Exam"],
               ["explain", "Explain"],
@@ -427,6 +432,12 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 item={renderedItem}
                 onGraded={(g, r) => void handlePracticeGraded(g, r)}
               />
+              <TutorDrawer
+                key={`tutor-${renderedItem.id}`}
+                item={renderedItem}
+                aiConfig={aiConfig}
+                onOpenSettings={() => setTab("settings")}
+              />
               <div className="report-bar">
                 {!reportOpen ? (
                   <button type="button" className="report-trigger" onClick={() => setReportOpen(true)}>
@@ -465,6 +476,27 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
           ) : (
             <p>No items match these filters.</p>
           ))}
+
+        {tab === "learn" && storage && (
+          <LearnView
+            key={`learn-${pack.id}-${exam.code}`}
+            pack={pack}
+            examCode={exam.code}
+            masteries={masteriesByExam[exam.code] ?? []}
+            repo={storage.repo}
+            onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
+          />
+        )}
+
+        {tab === "drill" && storage && (
+          <DrillView
+            key={`drill-${pack.id}-${exam.code}`}
+            pack={pack}
+            examCode={exam.code}
+            repo={storage.repo}
+            onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
+          />
+        )}
 
         {tab === "review" && storage && (
           <ReviewView

@@ -7,6 +7,8 @@ export type ResponseFor<T extends ItemType> = {
   "mcq.single": { choice: string };
   "mcq.multi": { choices: string[] };
   tf: { answer: boolean };
+  flashcard: { confidence: "again" | "hard" | "good" | "easy" };
+  short_answer: { text: string };
   matching: { pairs: Record<string, string> };
   ordering: { order: string[] };
   "pbq.firewall": { rules: FirewallRule[] };
@@ -22,7 +24,10 @@ export type Grade = {
   score: number;
   correct: boolean;
 } & (
-  | { type: "mcq.single" | "tf" }
+  | { type: "mcq.single" }
+  | { type: "tf" }
+  | { type: "flashcard" }
+  | { type: "short_answer" }
   | { type: "mcq.multi"; missed: string[]; wrong: string[] }
   | { type: "matching"; perPair: Record<string, boolean> }
   | { type: "ordering"; positionCorrect: boolean[] }
@@ -49,6 +54,19 @@ function gradeAny(item: Item, response: ResponseFor<ItemType>): Grade {
     case "tf": {
       const r = response as ResponseFor<"tf">;
       const correct = r.answer === item.answer;
+      return { type: item.type, score: correct ? 1 : 0, correct };
+    }
+    case "flashcard": {
+      const r = response as ResponseFor<"flashcard">;
+      const scoreMap = { again: 0, hard: 0.6, good: 1, easy: 1 } as const;
+      const score = scoreMap[r.confidence];
+      return { type: item.type, score, correct: r.confidence === "good" || r.confidence === "easy" };
+    }
+    case "short_answer": {
+      const r = response as ResponseFor<"short_answer">;
+      const given = r.text.trim().replace(/\s+/g, " ").toLowerCase();
+      const correct =
+        given.length > 0 && item.accepted.some((a) => a.trim().replace(/\s+/g, " ").toLowerCase() === given);
       return { type: item.type, score: correct ? 1 : 0, correct };
     }
     case "mcq.multi": {

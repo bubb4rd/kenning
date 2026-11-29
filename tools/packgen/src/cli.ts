@@ -17,7 +17,7 @@ Usage:
   packgen bundle <pack.json> [--out <file.kpack>]
   packgen verify-bundle <file.kpack>
 
-Item types: mcq.single, mcq.multi, tf, matching, ordering, pbq.firewall, pbq.config, pbq.log, pbq.topology, pbq.terminal, pbq.hotspot
+Item types: mcq.single, mcq.multi, tf, flashcard, short_answer, matching, ordering, pbq.firewall, pbq.config, pbq.log, pbq.topology, pbq.terminal, pbq.hotspot
 Providers:  anthropic, openai, ollama, claude-cli
 `;
 

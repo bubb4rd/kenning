@@ -195,3 +195,45 @@ export async function gradeExplainItBack(
     schema: ExplainItBackFeedback,
   });
 }
+
+export const TutorReply = z.object({
+  reply: z.string().min(1),
+  keyTakeaway: z.string().min(1),
+});
+export type TutorReply = z.infer<typeof TutorReply>;
+
+/**
+ * Grounded Socratic Tutor helper (plan §11 Phase 3).
+ * Helps explain why an answer works or clarifies a concept without leaking unrelated spoilers.
+ */
+export async function askTutor(
+  provider: AIProvider,
+  input: {
+    contextTitle: string;
+    contextSummary: string;
+    question: string;
+    history?: Array<{ role: "user" | "tutor"; text: string }>;
+  },
+): Promise<TutorReply> {
+  const transcript = (input.history ?? [])
+    .slice(-6)
+    .map((m) => `${m.role === "user" ? "Student" : "Tutor"}: ${m.text}`)
+    .join("\n");
+
+  return provider.generate({
+    system: [
+      "You are a concise, accurate certification study tutor inside Kenning.",
+      "Ground your answer in the provided study context. Be direct, clear, and explain trade-offs.",
+      "Output valid JSON with `reply` and a one-sentence `keyTakeaway`.",
+    ].join("\n"),
+    prompt: [
+      `Study context: ${input.contextTitle}`,
+      input.contextSummary,
+      transcript ? `\nRecent conversation:\n${transcript}` : "",
+      `\nStudent question: ${input.question}`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    schema: TutorReply,
+  });
+}

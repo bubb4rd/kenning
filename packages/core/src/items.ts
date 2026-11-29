@@ -66,6 +66,22 @@ export const TrueFalse = z.object({
   answer: z.boolean(),
 });
 
+export const Flashcard = z.object({
+  ...Base,
+  type: z.literal("flashcard"),
+  front: z.string().min(1),
+  back: z.string().min(1),
+});
+
+export const ShortAnswer = z.object({
+  ...Base,
+  type: z.literal("short_answer"),
+  prompt: z.string().min(1),
+  /** One or more accepted answers (trimmed, whitespace-collapsed, case-insensitive). */
+  accepted: z.array(z.string().min(1)).min(1),
+  placeholder: z.string().optional(),
+});
+
 const Card = z.object({ id: Id, text: z.string().min(1) });
 
 export const Matching = z
@@ -320,6 +336,8 @@ export const Item = z.discriminatedUnion("type", [
   McqSingle,
   McqMulti,
   TrueFalse,
+  Flashcard,
+  ShortAnswer,
   Matching,
   Ordering,
   FirewallPbq,
@@ -333,11 +351,13 @@ export type Item = z.infer<typeof Item>;
 export type ItemType = Item["type"];
 export type ItemOf<T extends ItemType> = Extract<Item, { type: T }>;
 
-/** True/false is practice-only; the real exam has no T/F items (plan §5a). */
+/** True/false, flashcards, and short-answer are practice-only (plan §5a). */
 export const EXAM_ELIGIBLE: Record<ItemType, boolean> = {
   "mcq.single": true,
   "mcq.multi": true,
   tf: false,
+  flashcard: false,
+  short_answer: false,
   matching: true,
   ordering: true,
   "pbq.firewall": true,
@@ -352,6 +372,8 @@ export const IS_PBQ: Record<ItemType, boolean> = {
   "mcq.single": false,
   "mcq.multi": false,
   tf: false,
+  flashcard: false,
+  short_answer: false,
   matching: true,
   ordering: true,
   "pbq.firewall": true,
@@ -366,6 +388,8 @@ export const TYPE_LABEL: Record<ItemType, string> = {
   "mcq.single": "Multiple choice",
   "mcq.multi": "Multiple response",
   tf: "True / False",
+  flashcard: "Recall card",
+  short_answer: "Short answer",
   matching: "PBQ · Matching",
   ordering: "PBQ · Ordering",
   "pbq.firewall": "PBQ · Firewall rules",

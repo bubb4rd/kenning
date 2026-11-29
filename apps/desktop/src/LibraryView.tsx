@@ -54,8 +54,37 @@ export function LibraryView({
   const [aiObjective, setAiObjective] = useState(activeExam.objectives[0]!.id);
   const [aiVerify, setAiVerify] = useState(true);
   const [aiBusy, setAiBusy] = useState(false);
+  const [sharedBy, setSharedBy] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const handleExportKpack = async (packToExport: Pack) => {
+    setError(null);
+    const payload = JSON.stringify(packToExport);
+    const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+    const sha256 = [...new Uint8Array(digestBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const bundle = {
+      format: "kenning.kpack.v1",
+      manifest: {
+        id: packToExport.id,
+        version: packToExport.version,
+        title: packToExport.title,
+        license: packToExport.license,
+        itemCount: packToExport.items.length,
+        sha256,
+        builtAt: new Date().toISOString(),
+      },
+      pack: packToExport,
+    };
+    const blob = new Blob([`${JSON.stringify(bundle, null, 2)}\n`], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${packToExport.id}-${packToExport.version}.kpack`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatus(`Exported ${packToExport.id}-${packToExport.version}.kpack (sha256 ${sha256.slice(0, 12)}…).`);
+  };
 
   const canUseAi = !aiConfig.noAiMode && aiConfig.activeProviderId !== null;
 
@@ -126,9 +155,25 @@ export function LibraryView({
         if (issues.length > 0) {
           throw new Error(`Pack failed semantic checks: ${issues[0]!.itemId}: ${issues[0]!.message}`);
         }
-        await repo.upsertPack(parsed.data);
-        await onPackInstalled(parsed.data);
-        setStatus(`Imported pack "${parsed.data.title}" v${parsed.data.version} (${parsed.data.items.length} items).`);
+        const friend = sharedBy.trim();
+        const finalPack: Pack = friend
+          ? {
+              ...parsed.data,
+              items: parsed.data.items.map((it) => ({
+                ...it,
+                provenance: {
+                  ...it.provenance,
+                  origin: "shared" as const,
+                  sourceRef: { title: `${friend} · ${parsed.data.title}` },
+                },
+              })),
+            }
+          : parsed.data;
+        await repo.upsertPack(finalPack);
+        await onPackInstalled(finalPack);
+        setStatus(
+          `Imported pack "${finalPack.title}" v${finalPack.version} (${finalPack.items.length} items)${friend ? ` · badged Shared · ${friend}` : ""}.`,
+        );
       } else {
         setSourceTitle(file.name);
         setFormat(file.name.endsWith(".csv") || file.name.endsWith(".tsv") ? "csv" : "markdown");
@@ -168,10 +213,18 @@ export function LibraryView({
       <section className="exam-card">
         <div className="k-section-head">
           <h3>Installed Packs ({packs.length})</h3>
-          <label className="file-upload-btn">
-            Import .kpack / .json / .md / .csv
-            <input type="file" accept=".kpack,.json,.md,.txt,.csv,.tsv" onChange={(e) => void handleFileUpload(e)} />
-          </label>
+          <div className="library-import-row">
+            <input
+              aria-label="Shared by friend (optional)"
+              placeholder="Shared by friend (optional)"
+              value={sharedBy}
+              onChange={(e) => setSharedBy(e.target.value)}
+            />
+            <label className="file-upload-btn">
+              Import .kpack / .json / .md / .csv
+              <input type="file" accept=".kpack,.json,.md,.txt,.csv,.tsv" onChange={(e) => void handleFileUpload(e)} />
+            </label>
+          </div>
         </div>
         <div className="pack-cards">
           {packs.map((p) => {
@@ -188,14 +241,19 @@ export function LibraryView({
                 </p>
                 <div className="pack-card-foot">
                   <span className="k-muted-text">{p.license}</span>
-                  <button
-                    type="button"
-                    className={active ? undefined : "k-primary k-inline-btn"}
-                    disabled={active}
-                    onClick={() => onSelectPack(p.id)}
-                  >
-                    {active ? "Active" : "Open pack"}
-                  </button>
+                  <div className="pack-card-actions">
+                    <button type="button" onClick={() => void handleExportKpack(p)} title="Export verified .kpack bundle">
+                      Export .kpack
+                    </button>
+                    <button
+                      type="button"
+                      className={active ? undefined : "k-primary k-inline-btn"}
+                      disabled={active}
+                      onClick={() => onSelectPack(p.id)}
+                    >
+                      {active ? "Active" : "Open pack"}
+                    </button>
+                  </div>
                 </div>
               </article>
             );

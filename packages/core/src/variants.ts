@@ -75,6 +75,8 @@ export function createItemVariant<T extends Item>(item: T, seed = Date.now()): T
     }
 
     case "tf":
+    case "flashcard":
+    case "short_answer":
     case "pbq.log":
     case "pbq.terminal":
       return structuredClone(item);

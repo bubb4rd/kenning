@@ -4,6 +4,7 @@ import { Pack } from "@kenning/core";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
 import {
   AIPolicyError,
+  askTutor,
   assertProviderAllowed,
   createProviderAdapter,
   DEFAULT_AI_CONFIG,
@@ -207,5 +208,20 @@ describe("runtime AI item generation and Explain-it-Back", () => {
     });
     expect(fb.score).toBe(0.85);
     expect(fb.gaps).toHaveLength(1);
+
+    const tutorProvider: AIProvider = {
+      ...provider,
+      generate: async ({ schema }) =>
+        schema.parse({
+          reply: "Implicit deny drops any packet that falls through every rule without matching.",
+          keyTakeaway: "Write explicit allow rules for required traffic and let implicit deny block the rest.",
+        }),
+    };
+    const reply = await askTutor(tutorProvider, {
+      contextTitle: "4.5 Firewall rules",
+      contextSummary: "Default policy: deny.",
+      question: "Why don't I need a deny-all rule at the bottom?",
+    });
+    expect(reply.keyTakeaway).toContain("implicit deny");
   });
 });

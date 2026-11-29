@@ -151,6 +151,10 @@ export function isResponseAnswered(item: Item, response: AnyResponse | undefined
       return (response as ResponseFor<"mcq.multi">).choices.length > 0;
     case "tf":
       return typeof (response as ResponseFor<"tf">).answer === "boolean";
+    case "flashcard":
+      return Boolean((response as ResponseFor<"flashcard">).confidence);
+    case "short_answer":
+      return (response as ResponseFor<"short_answer">).text.trim().length > 0;
     case "matching": {
       const pairs = (response as ResponseFor<"matching">).pairs;
       return Object.values(pairs).some(Boolean);
@@ -321,6 +325,8 @@ function emptyGradeFor(item: Item): Grade {
   switch (item.type) {
     case "mcq.single":
     case "tf":
+    case "flashcard":
+    case "short_answer":
       return { type: item.type, score: 0, correct: false };
     case "mcq.multi":
       return { type: "mcq.multi", score: 0, correct: false, missed: [...item.answers], wrong: [] };

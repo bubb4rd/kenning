@@ -170,6 +170,28 @@ function Body({
           submit={submit}
         />
       );
+    case "flashcard":
+      return (
+        <FlashcardBody
+          item={item}
+          mode={mode}
+          value={value as ResponseFor<"flashcard"> | undefined}
+          onChange={onChange}
+          grade={grade as BodyProps<"flashcard">["grade"]}
+          submit={submit}
+        />
+      );
+    case "short_answer":
+      return (
+        <ShortAnswerBody
+          item={item}
+          mode={mode}
+          value={value as ResponseFor<"short_answer"> | undefined}
+          onChange={onChange}
+          grade={grade as BodyProps<"short_answer">["grade"]}
+          submit={submit}
+        />
+      );
     case "matching":
       return (
         <MatchingBody
@@ -358,6 +380,87 @@ function TrueFalseBody({ item, mode, value, onChange, grade, submit }: BodyProps
         })}
       </div>
     </div>
+  );
+}
+
+function FlashcardBody({ item, mode, value, grade, submit }: BodyProps<"flashcard">) {
+  const [revealed, setRevealed] = useState(mode === "review" || !!grade);
+  const locked = mode === "review" || !!grade;
+  const picked = value?.confidence;
+  const ratings: Array<{ id: ResponseFor<"flashcard">["confidence"]; label: string }> = [
+    { id: "again", label: "Again (missed)" },
+    { id: "hard", label: "Hard" },
+    { id: "good", label: "Good" },
+    { id: "easy", label: "Easy" },
+  ];
+
+  return (
+    <div className="k-flashcard">
+      <div className="k-card-face k-card-front">
+        <span className="k-muted-text">Prompt</span>
+        <p className="k-stem">{item.front}</p>
+      </div>
+      {revealed ? (
+        <div className="k-card-face k-card-back">
+          <span className="k-muted-text">Answer</span>
+          <p>{item.back}</p>
+          {!locked && (
+            <div className="k-rating-row">
+              {ratings.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  className={picked === r.id ? "k-opt k-opt-selected" : "k-opt"}
+                  onClick={() => submit({ confidence: r.id })}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <button type="button" className="k-primary" onClick={() => setRevealed(true)}>
+          Reveal answer
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ShortAnswerBody({ item, mode, value, onChange, grade, submit }: BodyProps<"short_answer">) {
+  const text = value?.text ?? "";
+  const locked = mode === "review" || !!grade;
+  return (
+    <form
+      className="k-short-answer"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!locked && text.trim()) submit({ text });
+      }}
+    >
+      <p className="k-stem">{item.prompt}</p>
+      <div className="k-short-row">
+        <input
+          aria-label="Your answer"
+          value={text}
+          disabled={locked}
+          placeholder={item.placeholder ?? "Type your answer…"}
+          className={grade ? (grade.correct ? "k-opt-right" : "k-opt-wrong") : undefined}
+          onChange={(e) => onChange({ text: e.target.value })}
+        />
+        {mode === "practice" && !grade && (
+          <button type="submit" className="k-primary k-inline-btn" disabled={!text.trim()}>
+            Check answer
+          </button>
+        )}
+      </div>
+      {grade && !grade.correct && (
+        <p className="k-config-why">
+          <strong>Accepted:</strong> {item.accepted.join(" or ")}
+        </p>
+      )}
+    </form>
   );
 }
 

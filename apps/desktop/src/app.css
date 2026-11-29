@@ -711,3 +711,105 @@ body {
 .readiness-body p {
   margin: 0.35rem 0 0;
 }
+
+/* Learn, Drill, Tutor, and Pack Export */
+.learn-page,
+.drill-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 980px;
+}
+.learn-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  color: var(--k-muted);
+}
+.learn-stepper {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.learn-stepper li {
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.85rem;
+  color: var(--k-muted);
+  background: var(--k-surface);
+}
+.learn-stepper li.step-active {
+  border-color: var(--k-accent);
+  color: var(--k-text);
+  font-weight: 700;
+}
+.learn-stepper li.step-done {
+  border-color: var(--k-pass);
+  background: var(--k-pass-bg);
+  color: var(--k-pass);
+}
+.learn-notes {
+  margin-top: 0.75rem;
+}
+.learn-notes ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.25rem;
+}
+.learn-notes li {
+  margin-bottom: 0.35rem;
+}
+.drill-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.tutor-drawer {
+  margin-top: 0.65rem;
+  max-width: 980px;
+}
+.tutor-body {
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  background: var(--k-surface);
+  padding: 0.85rem 1rem;
+  margin-top: 0.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.tutor-connect-cta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.tutor-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.tutor-msg {
+  padding: 0.55rem 0.75rem;
+  border-radius: 6px;
+  background: var(--k-bg);
+  border: 1px solid var(--k-border);
+}
+.tutor-msg p {
+  margin: 0.25rem 0;
+}
+.tutor-msg-tutor {
+  border-left: 3px solid var(--k-accent);
+}
+.library-import-row,
+.pack-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}

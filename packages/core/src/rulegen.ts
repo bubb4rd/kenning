@@ -18,6 +18,7 @@ export interface RuleGenResult {
     ordering: number;
     mcq: number;
     tf: number;
+    flashcard: number;
   };
 }
 
@@ -212,6 +213,7 @@ function assemblePersonalPack(
   let orderingCount = 0;
   let mcqCount = 0;
   let tfCount = 0;
+  let flashcardCount = 0;
 
   // Group pairs by topic to build Matching PBQs (up to 5 pairs per matching item) + MCQs with sibling distractors.
   const pairsByTopic = new Map<string, TermPair[]>();
@@ -226,6 +228,22 @@ function assemblePersonalPack(
 
   for (const [topic, topicPairs] of pairsByTopic) {
     const objId = objectiveByTopic.get(topic) ?? "1.1";
+
+    // Recall flashcards for quick spaced repetition
+    for (const p of topicPairs) {
+      flashcardCount++;
+      items.push({
+        id: `card-${slugify(topic)}-${flashcardCount}`,
+        type: "flashcard",
+        objectives: [objId],
+        concepts: [slugify(p.term)],
+        difficulty: 0.25,
+        provenance: prov,
+        front: p.term,
+        back: p.def,
+        explanation: `${p.term}: ${p.def}`,
+      });
+    }
 
     // Matching PBQs in chunks of 4 (min 2 pairs)
     for (let i = 0; i < topicPairs.length; i += 4) {
@@ -376,6 +394,7 @@ function assemblePersonalPack(
       ordering: orderingCount,
       mcq: mcqCount,
       tf: tfCount,
+      flashcard: flashcardCount,
     },
   };
 }

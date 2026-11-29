@@ -7,6 +7,7 @@ import {
   checkPack,
   computeReadiness,
   createItemVariant,
+  EXAM_ELIGIBLE,
   grade,
   gradeToRating,
   isReviewDue,
@@ -259,5 +260,20 @@ describe("readiness estimate and No-AI variants", () => {
       },
     });
     expect(full).toMatchObject({ correct: true, score: 1 });
+  });
+
+  it("grades flashcard and short_answer items and excludes them from exam simulation", () => {
+    expect(EXAM_ELIGIBLE.flashcard).toBe(false);
+    expect(EXAM_ELIGIBLE.short_answer).toBe(false);
+
+    const card = secPack.items.find((i) => i.type === "flashcard")!;
+    if (card.type !== "flashcard") throw new Error("missing flashcard");
+    expect(grade(card, { confidence: "again" })).toMatchObject({ correct: false, score: 0 });
+    expect(grade(card, { confidence: "good" })).toMatchObject({ correct: true, score: 1 });
+
+    const sa = secPack.items.find((i) => i.type === "short_answer")!;
+    if (sa.type !== "short_answer") throw new Error("missing short_answer");
+    expect(grade(sa, { text: "  636 " })).toMatchObject({ correct: true, score: 1 });
+    expect(grade(sa, { text: "389" })).toMatchObject({ correct: false, score: 0 });
   });
 });

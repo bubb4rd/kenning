@@ -8,6 +8,7 @@ import {
   checkItem,
   ConfigPbq,
   FirewallPbq,
+  Flashcard,
   grade,
   HotspotPbq,
   Item,
@@ -17,6 +18,7 @@ import {
   McqSingle,
   normalizeObjectiveId,
   Ordering,
+  ShortAnswer,
   TerminalPbq,
   TopologyPbq,
   TrueFalse,
@@ -42,6 +44,8 @@ const SCHEMA_BY_TYPE: Record<ItemType, z.ZodType> = {
   "mcq.single": McqSingle,
   "mcq.multi": McqMulti,
   tf: TrueFalse,
+  flashcard: Flashcard,
+  short_answer: ShortAnswer,
   matching: Matching,
   ordering: Ordering,
   "pbq.firewall": FirewallPbq,
@@ -217,6 +221,10 @@ export function stripAnswerKey(item: Item): Record<string, unknown> {
       };
     case "tf":
       return { type: item.type, statement: item.statement };
+    case "flashcard":
+      return { type: item.type, front: item.front };
+    case "short_answer":
+      return { type: item.type, prompt: item.prompt };
     case "matching":
       return { type: item.type, prompt: item.prompt, left: item.left, right: item.right };
     case "ordering":
@@ -277,6 +285,8 @@ const SolveSchemas: Record<ItemType, z.ZodType> = {
   "mcq.single": z.object({ choice: z.string() }),
   "mcq.multi": z.object({ choices: z.array(z.string()) }),
   tf: z.object({ answer: z.boolean() }),
+  flashcard: z.object({ confidence: z.enum(["again", "hard", "good", "easy"]) }),
+  short_answer: z.object({ text: z.string() }),
   matching: z.object({ pairs: z.record(z.string(), z.string()) }),
   ordering: z.object({ order: z.array(z.string()) }),
   "pbq.firewall": z.object({
