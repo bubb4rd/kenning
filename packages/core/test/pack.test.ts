@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildExamSimulation, checkItem, checkPack, Item, Pack, provenanceLabel } from "../src/index.ts";
 import raw from "../../../packs/secplus-701/pack.json";
 import rawAplus from "../../../packs/aplus/pack.json";
+import rawNetPlus from "../../../packs/netplus-009/pack.json";
 
 describe("secplus-701 pack", () => {
   it("parses", () => {
@@ -29,6 +30,17 @@ describe("aplus multi-exam pack", () => {
     // Core 1 and Core 2 item pools must not overlap
     const set1 = new Set(core1.itemIds);
     expect(core2.itemIds.every((id) => !set1.has(id))).toBe(true);
+  });
+});
+
+describe("netplus-009 pack", () => {
+  it("parses N10-009 and passes semantic checks", () => {
+    const r = Pack.safeParse(rawNetPlus);
+    expect(r.success, r.success ? "" : JSON.stringify(r.error.issues, null, 2)).toBe(true);
+    if (!r.success) return;
+    expect(checkPack(r.data)).toEqual([]);
+    const sim = buildExamSimulation(r.data, "N10-009", { seed: 3 });
+    expect(sim.itemIds.length).toBeGreaterThan(0);
   });
 });
 

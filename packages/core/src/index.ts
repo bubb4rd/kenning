@@ -1,5 +1,6 @@
 export * from "./provenance.ts";
 export * from "./firewall.ts";
+export * from "./terminal.ts";
 export * from "./items.ts";
 export * from "./grading.ts";
 export * from "./pack.ts";

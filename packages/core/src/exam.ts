@@ -173,6 +173,14 @@ export function isResponseAnswered(item: Item, response: AnyResponse | undefined
       const placements = (response as ResponseFor<"pbq.topology">).placements;
       return Object.values(placements).some(Boolean);
     }
+    case "pbq.terminal": {
+      const r = response as ResponseFor<"pbq.terminal">;
+      return Object.values(r.answers).some((v) => v.trim() !== "") || r.history.length > 0;
+    }
+    case "pbq.hotspot": {
+      const assignments = (response as ResponseFor<"pbq.hotspot">).assignments;
+      return Object.values(assignments).some(Boolean);
+    }
   }
 }
 
@@ -339,6 +347,18 @@ function emptyGradeFor(item: Item): Grade {
       const perSlot: Record<string, boolean> = {};
       for (const s of item.zones.flatMap((z) => z.slots)) perSlot[s.id] = false;
       return { type: "pbq.topology", score: 0, correct: false, perSlot };
+    }
+    case "pbq.terminal": {
+      const perQuestion: Record<string, boolean> = {};
+      for (const q of item.questions) perQuestion[q.id] = false;
+      const perCommand: Record<string, boolean> = {};
+      for (const c of item.requiredCommands) perCommand[c] = false;
+      return { type: "pbq.terminal", score: 0, correct: false, perQuestion, perCommand };
+    }
+    case "pbq.hotspot": {
+      const perHotspot: Record<string, boolean> = {};
+      for (const h of item.hotspots) perHotspot[h.id] = false;
+      return { type: "pbq.hotspot", score: 0, correct: false, perHotspot };
     }
   }
 }

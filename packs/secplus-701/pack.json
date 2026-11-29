@@ -337,6 +337,70 @@
       "explanation": "Defense-in-depth placement puts the WAF and public web server in the DMZ, isolates the SQL database inside the internal data tier, and funnels administrative access through a dedicated jump box in the management zone."
     },
     {
+      "id": "term-nmap-netstat-triage",
+      "type": "pbq.terminal",
+      "objectives": ["4.3", "4.9"],
+      "concepts": ["nmap", "netstat", "dig", "host-triage"],
+      "difficulty": 0.65,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "secplus-sy0-701@0.2.0",
+        "createdAt": "2026-11-27T18:45:00Z"
+      },
+      "scenario": "A staging Linux server (`10.30.4.22`) triggered a port-exposure alert. Use the simulated terminal to scan open services (`nmap`), inspect local listening sockets (`netstat`), and check the server's internal DNS record (`dig`), then answer the investigation fields below.",
+      "promptLabel": "analyst@soc-ws:~$",
+      "welcome": "Connected to SOC jump host. Target staging server: 10.30.4.22 (stage-app.corp.internal). Type 'help' for tools.",
+      "commands": [
+        {
+          "match": "nmap",
+          "hint": "Scan open ports on 10.30.4.22 (e.g. nmap -sV 10.30.4.22)",
+          "output": "Starting Nmap 7.95 ( https://nmap.org )\nNmap scan report for stage-app.corp.internal (10.30.4.22)\nPORT     STATE SERVICE VERSION\n22/tcp   open  ssh     OpenSSH 9.6p1\n443/tcp  open  https   nginx 1.26.1\n6379/tcp open  redis   Redis key-value store 7.2.4 (NO AUTH)"
+        },
+        {
+          "match": "netstat",
+          "hint": "List listening sockets on stage-app (e.g. netstat -tulpn)",
+          "output": "Proto Recv-Q Send-Q Local Address     Foreign Address   State   PID/Program\ntcp        0      0 0.0.0.0:22        0.0.0.0:*         LISTEN  812/sshd\ntcp        0      0 0.0.0.0:443       0.0.0.0:*         LISTEN  1044/nginx\ntcp        0      0 0.0.0.0:6379      0.0.0.0:*         LISTEN  1390/redis-server"
+        },
+        {
+          "match": "dig",
+          "hint": "Query DNS for stage-app.corp.internal",
+          "output": ";; ANSWER SECTION:\nstage-app.corp.internal.  300  IN  A    10.30.4.22\nstage-app.corp.internal.  300  IN  TXT  \"env=staging;owner=payments\""
+        }
+      ],
+      "requiredCommands": ["nmap", "netstat"],
+      "questions": [
+        {
+          "id": "roguePort",
+          "prompt": "Unauthorized unauthenticated service port exposed on 0.0.0.0",
+          "accepted": ["6379", "6379/tcp"],
+          "placeholder": "e.g. 6379",
+          "why": "Both nmap and netstat show Redis listening on 0.0.0.0:6379 with no authentication enabled."
+        },
+        {
+          "id": "processName",
+          "prompt": "Process name listening on the exposed port",
+          "accepted": ["redis-server", "redis"],
+          "placeholder": "e.g. redis-server",
+          "why": "netstat -tulpn identifies PID 1390/redis-server bound to 0.0.0.0:6379."
+        },
+        {
+          "id": "remediation",
+          "prompt": "Best immediate remediation",
+          "options": [
+            "Bind Redis to 127.0.0.1 and require authentication/ACL",
+            "Disable SSH on port 22 and leave Redis public",
+            "Switch HTTPS from TCP 443 to UDP 443",
+            "Delete the DNS A record only"
+          ],
+          "accepted": ["Bind Redis to 127.0.0.1 and require authentication/ACL"],
+          "why": "Binding Redis to localhost (127.0.0.1) and enabling password/ACL authentication immediately closes external exposure."
+        }
+      ],
+      "explanation": "Nmap revealed an unauthenticated Redis instance on 6379/tcp, and netstat confirmed `redis-server` was bound to all interfaces (`0.0.0.0:6379`). Rebinding it to `127.0.0.1` and enabling authentication eliminates the exposure."
+    },
+    {
       "id": "match-secure-ports",
       "type": "matching",
       "objectives": ["4.5"],

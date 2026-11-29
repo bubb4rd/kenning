@@ -23,6 +23,7 @@ import type { AIConfig } from "@kenning/ai";
 import type { ItemReportInput, Repository } from "@kenning/storage";
 import { ItemView } from "@kenning/ui";
 import rawAplus from "../../../packs/aplus/pack.json";
+import rawNetPlus from "../../../packs/netplus-009/pack.json";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
 import { loadAIConfig, saveAIConfig } from "./aiRuntime.ts";
 import { ExamMode } from "./ExamMode.tsx";
@@ -34,7 +35,7 @@ import { ReviewView } from "./ReviewView.tsx";
 import { SettingsView } from "./SettingsView.tsx";
 import { openRepository, type StorageHandle } from "./storage.ts";
 
-const BUNDLED_PACKS: Pack[] = [rawSecPlus, rawAplus]
+const BUNDLED_PACKS: Pack[] = [rawSecPlus, rawAplus, rawNetPlus]
   .map((r) => Pack.safeParse(r))
   .filter((r): r is { success: true; data: Pack } => r.success)
   .map((r) => r.data);

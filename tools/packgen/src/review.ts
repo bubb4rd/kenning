@@ -97,6 +97,20 @@ export function formatItemForReview(item: Item): string {
         }
       }
       break;
+    case "pbq.terminal":
+      lines.push(`Scenario: ${item.scenario}`);
+      lines.push(`Prompt: ${item.promptLabel} | Commands: ${item.commands.map((c) => c.match).join(", ")}`);
+      for (const q of item.questions) {
+        lines.push(`  - ${q.prompt}: [${q.accepted.join(" | ")}]`);
+      }
+      break;
+    case "pbq.hotspot":
+      lines.push(`Scenario: ${item.scenario}`);
+      lines.push(`Diagram: ${item.diagramTitle}`);
+      for (const h of item.hotspots) {
+        lines.push(`  - Pin ${h.marker}: [${h.accepted.join(" | ")}]`);
+      }
+      break;
   }
 
   lines.push(`Explanation: ${item.explanation}`);

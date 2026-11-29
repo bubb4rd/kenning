@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   grade as gradeItem,
   isResponseAnswered,
+  runTerminalCommand,
   TYPE_LABEL,
   type AnyResponse,
   type FirewallRule,
@@ -232,6 +233,28 @@ function Body({
           value={value as ResponseFor<"pbq.topology"> | undefined}
           onChange={onChange}
           grade={grade as BodyProps<"pbq.topology">["grade"]}
+          submit={submit}
+        />
+      );
+    case "pbq.terminal":
+      return (
+        <TerminalBody
+          item={item}
+          mode={mode}
+          value={value as ResponseFor<"pbq.terminal"> | undefined}
+          onChange={onChange}
+          grade={grade as BodyProps<"pbq.terminal">["grade"]}
+          submit={submit}
+        />
+      );
+    case "pbq.hotspot":
+      return (
+        <HotspotBody
+          item={item}
+          mode={mode}
+          value={value as ResponseFor<"pbq.hotspot"> | undefined}
+          onChange={onChange}
+          grade={grade as BodyProps<"pbq.hotspot">["grade"]}
           submit={submit}
         />
       );
@@ -647,6 +670,252 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
       </div>
 
       {mode === "practice" && !grade && <CheckButton disabled={!complete} onClick={() => submit({ placements })} />}
+    </div>
+  );
+}
+
+function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.terminal">) {
+  const history = value?.history ?? [];
+  const answers = value?.answers ?? {};
+  const locked = mode === "review" || !!grade;
+  const [cmdInput, setCmdInput] = useState("");
+  const [transcript, setTranscript] = useState<Array<{ cmd: string; output: string }>>(() =>
+    history.map((c) => {
+      const r = runTerminalCommand(item, c);
+      return { cmd: c, output: r.output };
+    }),
+  );
+
+  const exec = (raw: string) => {
+    const res = runTerminalCommand(item, raw);
+    if (!res.command) return;
+    if (res.clear) {
+      setTranscript([]);
+    } else {
+      setTranscript((t) => [...t, { cmd: res.command, output: res.output }]);
+    }
+    const nextHistory = [...history, res.command];
+    onChange({ history: nextHistory, answers });
+    setCmdInput("");
+  };
+
+  const complete = item.questions.every((q) => (answers[q.id] ?? "").trim() !== "");
+
+  return (
+    <div className="k-term">
+      <p className="k-scenario">{item.scenario}</p>
+
+      <section className="k-terminal-box" aria-label="Simulated terminal">
+        <header className="k-terminal-head">
+          <span>Simulated Shell · {item.promptLabel}</span>
+          {!locked && (
+            <button type="button" className="k-term-help" onClick={() => exec("help")}>
+              help
+            </button>
+          )}
+        </header>
+        <div className="k-terminal-log">
+          {item.welcome && <pre className="k-term-out k-term-welcome">{item.welcome}</pre>}
+          {transcript.map((entry, i) => (
+            <div key={i} className="k-term-entry">
+              <div className="k-term-cmd">
+                <span className="k-term-prompt">{item.promptLabel}</span> <code>{entry.cmd}</code>
+              </div>
+              {entry.output && <pre className="k-term-out">{entry.output}</pre>}
+            </div>
+          ))}
+        </div>
+        {!locked && (
+          <form
+            className="k-term-input-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              exec(cmdInput);
+            }}
+          >
+            <span className="k-term-prompt">{item.promptLabel}</span>
+            <input
+              aria-label="Terminal command"
+              placeholder='Type a command (or "help") and press Enter…'
+              value={cmdInput}
+              onChange={(e) => setCmdInput(e.target.value)}
+            />
+            <button type="submit">Run</button>
+          </form>
+        )}
+      </section>
+
+      {grade && item.requiredCommands.length > 0 && (
+        <ul className="k-term-reqs">
+          {item.requiredCommands.map((req) => {
+            const ok = grade.perCommand[req];
+            return (
+              <li key={req} className={ok ? "k-pass" : "k-fail"}>
+                {ok ? "✓" : "✗"} Required command: <code>{req}</code>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <div className="k-config-fields k-log-questions">
+        {item.questions.map((q) => {
+          const ok = grade?.perQuestion[q.id];
+          return (
+            <div key={q.id} className={`k-config-row ${grade ? (ok ? "k-pass" : "k-fail") : ""}`}>
+              <label>
+                <span>{q.prompt}</span>
+                {q.options ? (
+                  <select
+                    value={answers[q.id] ?? ""}
+                    disabled={locked}
+                    onChange={(e) => onChange({ history, answers: { ...answers, [q.id]: e.target.value } })}
+                  >
+                    <option value="" disabled>
+                      Choose…
+                    </option>
+                    {q.options.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    value={answers[q.id] ?? ""}
+                    disabled={locked}
+                    placeholder={q.placeholder ?? "Enter value…"}
+                    onChange={(e) => onChange({ history, answers: { ...answers, [q.id]: e.target.value } })}
+                  />
+                )}
+              </label>
+              {grade && (
+                <small className="k-config-why">
+                  {!ok && <strong>Accepted: {q.accepted.join(" or ")}. </strong>}
+                  {q.why}
+                </small>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {mode === "practice" && !grade && (
+        <CheckButton disabled={!complete} onClick={() => submit({ history, answers })} />
+      )}
+    </div>
+  );
+}
+
+function HotspotBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.hotspot">) {
+  const assignments = value?.assignments ?? {};
+  const locked = mode === "review" || !!grade;
+  const [focusedPin, setFocusedPin] = useState<string | null>(item.hotspots[0]?.id ?? null);
+  const complete = item.hotspots.every((h) => Boolean(assignments[h.id]));
+  const labelText = (id: string) => item.labels.find((l) => l.id === id)?.text ?? id;
+
+  return (
+    <div className="k-hotspot">
+      <p className="k-scenario">{item.scenario}</p>
+
+      <section className="k-diagram-wrap" aria-label={item.diagramTitle}>
+        <header className="k-config-title">{item.diagramTitle}</header>
+        <svg
+          className="k-diagram-svg"
+          viewBox={`0 0 ${item.viewBox.width} ${item.viewBox.height}`}
+          role="img"
+          aria-label={item.diagramTitle}
+        >
+          {item.shapes.map((s, idx) => (
+            <g key={idx}>
+              <rect
+                x={s.x}
+                y={s.y}
+                width={s.w}
+                height={s.h}
+                rx={s.tone === "board" ? 10 : 4}
+                className={`k-svg-shape k-svg-${s.tone}`}
+              />
+              {s.label && (
+                <text x={s.x + s.w / 2} y={s.y + s.h / 2 + 4} textAnchor="middle" className="k-svg-label">
+                  {s.label}
+                </text>
+              )}
+            </g>
+          ))}
+          {item.hotspots.map((h) => {
+            const ok = grade?.perHotspot[h.id];
+            const assigned = Boolean(assignments[h.id]);
+            const pinClass = grade
+              ? ok
+                ? "k-pin-pass"
+                : "k-pin-fail"
+              : focusedPin === h.id
+                ? "k-pin-active"
+                : assigned
+                  ? "k-pin-set"
+                  : "k-pin-idle";
+            return (
+              <g
+                key={h.id}
+                className={`k-svg-pin ${pinClass}`}
+                onClick={() => setFocusedPin(h.id)}
+                style={{ cursor: "pointer" }}
+              >
+                <circle cx={h.x} cy={h.y} r={14} />
+                <text x={h.x} y={h.y + 4} textAnchor="middle">
+                  {h.marker}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </section>
+
+      <div className="k-config-fields k-log-questions">
+        {item.hotspots.map((h) => {
+          const ok = grade?.perHotspot[h.id];
+          return (
+            <div
+              key={h.id}
+              className={`k-config-row ${grade ? (ok ? "k-pass" : "k-fail") : focusedPin === h.id ? "k-opt-selected" : ""}`}
+              onClick={() => setFocusedPin(h.id)}
+            >
+              <label>
+                <span>
+                  Pin <strong>{h.marker}</strong>
+                </span>
+                <select
+                  aria-label={`Pin ${h.marker} component`}
+                  value={assignments[h.id] ?? ""}
+                  disabled={locked}
+                  onFocus={() => setFocusedPin(h.id)}
+                  onChange={(e) => onChange({ assignments: { ...assignments, [h.id]: e.target.value } })}
+                >
+                  <option value="" disabled>
+                    Identify component…
+                  </option>
+                  {item.labels.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.text}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {grade && (
+                <small className="k-config-why">
+                  {!ok && <strong>Accepted: {h.accepted.map(labelText).join(" or ")}. </strong>}
+                  {h.why}
+                </small>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {mode === "practice" && !grade && (
+        <CheckButton disabled={!complete} onClick={() => submit({ assignments })} />
+      )}
     </div>
   );
 }

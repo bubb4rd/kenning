@@ -61,6 +61,8 @@ function promptTextOf(item: Item): string {
     case "pbq.config":
     case "pbq.log":
     case "pbq.topology":
+    case "pbq.terminal":
+    case "pbq.hotspot":
       return item.scenario;
   }
 }

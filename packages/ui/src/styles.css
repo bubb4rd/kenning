@@ -655,3 +655,173 @@ li small {
   font-size: 0.85rem;
   font-weight: 600;
 }
+
+/* Terminal PBQ */
+.k-terminal-box {
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  overflow: hidden;
+  margin-bottom: 0.85rem;
+  background: #14161a;
+  color: #e6ebf2;
+}
+.k-terminal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.45rem 0.75rem;
+  background: #1d2027;
+  border-bottom: 1px solid #2e333d;
+  font-size: 0.8rem;
+  color: #9ba3b0;
+}
+.k-term-help {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.78rem;
+  background: #272b34;
+  border-color: #3a404d;
+  color: #e6ebf2;
+}
+.k-terminal-log {
+  padding: 0.65rem 0.75rem;
+  max-height: 240px;
+  overflow-y: auto;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.k-term-welcome {
+  color: #8fa3bf;
+  margin: 0 0 0.5rem;
+}
+.k-term-entry {
+  margin-bottom: 0.5rem;
+}
+.k-term-prompt {
+  color: #6fd3a0;
+  font-weight: 700;
+}
+.k-term-out {
+  margin: 0.2rem 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+}
+.k-term-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid #2e333d;
+  background: #181b21;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.84rem;
+}
+.k-term-input-row input {
+  flex: 1;
+  background: #101216;
+  border-color: #343946;
+  color: #e6ebf2;
+}
+.k-term-input-row button {
+  background: #272b34;
+  border-color: #3a404d;
+  color: #e6ebf2;
+}
+.k-term-reqs {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.k-term-reqs li {
+  border: 1px solid var(--k-border);
+  border-radius: 6px;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+/* Diagram Hotspot PBQ */
+.k-diagram-wrap {
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  overflow: hidden;
+  margin-bottom: 0.85rem;
+  background: var(--k-bg);
+}
+.k-diagram-svg {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  margin: 0.5rem auto;
+}
+.k-svg-shape {
+  stroke: var(--k-border);
+  stroke-width: 1.5;
+}
+.k-svg-board {
+  fill: color-mix(in srgb, var(--k-pass) 12%, var(--k-surface));
+}
+.k-svg-slot {
+  fill: var(--k-surface);
+}
+.k-svg-chip {
+  fill: color-mix(in srgb, var(--k-text) 10%, var(--k-surface));
+}
+.k-svg-port {
+  fill: color-mix(in srgb, var(--k-accent) 14%, var(--k-surface));
+}
+.k-svg-accent {
+  fill: color-mix(in srgb, #c98a1a 18%, var(--k-surface));
+}
+.k-svg-label {
+  fill: var(--k-muted);
+  font-size: 11px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+}
+.k-svg-pin circle {
+  stroke-width: 2;
+}
+.k-svg-pin text {
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.k-pin-idle circle {
+  fill: var(--k-surface);
+  stroke: var(--k-accent);
+}
+.k-pin-idle text {
+  fill: var(--k-accent);
+}
+.k-pin-active circle {
+  fill: var(--k-accent);
+  stroke: var(--k-accent);
+}
+.k-pin-active text {
+  fill: var(--k-accent-text);
+}
+.k-pin-set circle {
+  fill: color-mix(in srgb, var(--k-accent) 22%, var(--k-surface));
+  stroke: var(--k-accent);
+}
+.k-pin-set text {
+  fill: var(--k-text);
+}
+.k-pin-pass circle {
+  fill: var(--k-pass);
+  stroke: var(--k-pass);
+}
+.k-pin-pass text {
+  fill: #ffffff;
+}
+.k-pin-fail circle {
+  fill: var(--k-fail);
+  stroke: var(--k-fail);
+}
+.k-pin-fail text {
+  fill: #ffffff;
+}

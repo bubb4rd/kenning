@@ -89,6 +89,17 @@ describe("exam simulation", () => {
             ),
           };
           break;
+        case "pbq.terminal":
+          session.answers[id] = {
+            history: [...item.requiredCommands],
+            answers: Object.fromEntries(item.questions.map((q) => [q.id, q.accepted[0]!])),
+          };
+          break;
+        case "pbq.hotspot":
+          session.answers[id] = {
+            assignments: Object.fromEntries(item.hotspots.map((h) => [h.id, h.accepted[0]!])),
+          };
+          break;
       }
     }
     const report = scoreExamSession(pack, session);

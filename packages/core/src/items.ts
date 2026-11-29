@@ -241,6 +241,81 @@ export const TopologyPbq = z
     }
   });
 
+export const TerminalCommand = z.object({
+  /** Command text to match (trimmed, whitespace-collapsed, case-insensitive). */
+  match: z.string().min(1),
+  matchMode: z.enum(["exact", "prefix"]).default("prefix"),
+  /** Simulated stdout returned when the user runs this command. */
+  output: z.string(),
+  /** Optional description listed when the user types `help`. */
+  hint: z.string().optional(),
+});
+
+export const TerminalPbq = z
+  .object({
+    ...Base,
+    type: z.literal("pbq.terminal"),
+    scenario: z.string().min(1),
+    promptLabel: z.string().min(1),
+    welcome: z.string().optional(),
+    commands: z.array(TerminalCommand).min(1),
+    /** Optional command prefixes that must appear in the user's command history. */
+    requiredCommands: z.array(z.string().min(1)).default([]),
+    questions: z.array(LogQuestion).min(1),
+  })
+  .superRefine((v, ctx) => {
+    if (!uniqueIds(v.questions.map((q) => q.id))) {
+      ctx.addIssue({ code: "custom", message: "duplicate question ids", path: ["questions"] });
+    }
+  });
+
+export const DiagramBox = z.object({
+  x: z.number(),
+  y: z.number(),
+  w: z.number().positive(),
+  h: z.number().positive(),
+  label: z.string().optional(),
+  tone: z.enum(["board", "slot", "chip", "port", "accent"]).default("slot"),
+});
+
+export const HotspotTarget = z.object({
+  id: Id,
+  /** Short pin label drawn on the diagram (e.g. "A", "B", "1", "2"). */
+  marker: z.string().min(1),
+  x: z.number(),
+  y: z.number(),
+  /** Accepted label IDs for this hotspot pin. */
+  accepted: z.array(Id).min(1),
+  why: z.string().min(1),
+});
+
+export const HotspotPbq = z
+  .object({
+    ...Base,
+    type: z.literal("pbq.hotspot"),
+    scenario: z.string().min(1),
+    diagramTitle: z.string().min(1),
+    viewBox: z.object({ width: z.number().positive(), height: z.number().positive() }),
+    shapes: z.array(DiagramBox).min(1),
+    labels: z.array(Card).min(2),
+    hotspots: z.array(HotspotTarget).min(2),
+  })
+  .superRefine((v, ctx) => {
+    const labelIds = v.labels.map((l) => l.id);
+    if (!uniqueIds(labelIds)) ctx.addIssue({ code: "custom", message: "duplicate label ids", path: ["labels"] });
+    if (!uniqueIds(v.hotspots.map((h) => h.id))) {
+      ctx.addIssue({ code: "custom", message: "duplicate hotspot ids", path: ["hotspots"] });
+    }
+    for (const h of v.hotspots) {
+      if (h.accepted.some((id) => !labelIds.includes(id))) {
+        ctx.addIssue({ code: "custom", message: `hotspot ${h.id} accepts unknown label`, path: ["hotspots"] });
+      }
+      if (h.accepted.length >= labelIds.length) {
+        ctx.addIssue({ code: "custom", message: `hotspot ${h.id} accepts every label`, path: ["hotspots"] });
+      }
+    }
+  });
+
 export const Item = z.discriminatedUnion("type", [
   McqSingle,
   McqMulti,
@@ -251,6 +326,8 @@ export const Item = z.discriminatedUnion("type", [
   ConfigPbq,
   LogPbq,
   TopologyPbq,
+  TerminalPbq,
+  HotspotPbq,
 ]);
 export type Item = z.infer<typeof Item>;
 export type ItemType = Item["type"];
@@ -267,6 +344,8 @@ export const EXAM_ELIGIBLE: Record<ItemType, boolean> = {
   "pbq.config": true,
   "pbq.log": true,
   "pbq.topology": true,
+  "pbq.terminal": true,
+  "pbq.hotspot": true,
 };
 
 export const IS_PBQ: Record<ItemType, boolean> = {
@@ -279,6 +358,8 @@ export const IS_PBQ: Record<ItemType, boolean> = {
   "pbq.config": true,
   "pbq.log": true,
   "pbq.topology": true,
+  "pbq.terminal": true,
+  "pbq.hotspot": true,
 };
 
 export const TYPE_LABEL: Record<ItemType, string> = {
@@ -291,4 +372,6 @@ export const TYPE_LABEL: Record<ItemType, string> = {
   "pbq.config": "PBQ · Configuration",
   "pbq.log": "PBQ · Log analysis",
   "pbq.topology": "PBQ · Topology",
+  "pbq.terminal": "PBQ · Terminal",
+  "pbq.hotspot": "PBQ · Diagram hotspot",
 };

@@ -15,6 +15,7 @@ packages/ui         item renderers (practice/exam/review), firewall/config/log/t
 tools/packgen       CLI: validate, stats, review, AI generation + cold-solve check, .kpack bundler
 packs/secplus-701   Security+ SY0-701 content pack (all 5 domains, 28 objectives)
 packs/aplus         CompTIA A+ two-exam content pack (220-1201 Core 1 + 220-1202 Core 2)
+packs/netplus-009   CompTIA Network+ N10-009 content pack (all 5 domains, 17 objectives)
 ```
 
 ## Develop

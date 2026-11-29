@@ -1,5 +1,6 @@
 import { compileRules, evaluatePacket, type FirewallRule, type PacketResult, type RuleError } from "./firewall.ts";
 import type { Item, ItemOf, ItemType } from "./items.ts";
+import { historySatisfiesCommand } from "./terminal.ts";
 
 /** What the user submitted, per item type. */
 export type ResponseFor<T extends ItemType> = {
@@ -12,6 +13,8 @@ export type ResponseFor<T extends ItemType> = {
   "pbq.config": { selections: Record<string, string> };
   "pbq.log": { answers: Record<string, string> };
   "pbq.topology": { placements: Record<string, string> };
+  "pbq.terminal": { history: string[]; answers: Record<string, string> };
+  "pbq.hotspot": { assignments: Record<string, string> };
 }[T];
 
 export type Grade = {
@@ -27,6 +30,8 @@ export type Grade = {
   | { type: "pbq.config"; perField: Record<string, boolean> }
   | { type: "pbq.log"; perQuestion: Record<string, boolean> }
   | { type: "pbq.topology"; perSlot: Record<string, boolean> }
+  | { type: "pbq.terminal"; perQuestion: Record<string, boolean>; perCommand: Record<string, boolean> }
+  | { type: "pbq.hotspot"; perHotspot: Record<string, boolean> }
 );
 
 export function grade<T extends ItemType>(item: ItemOf<T>, response: ResponseFor<T>): Grade {
@@ -133,6 +138,44 @@ function gradeAny(item: Item, response: ResponseFor<ItemType>): Grade {
         score: hits / total,
         correct: hits === total,
         perSlot,
+      };
+    }
+    case "pbq.terminal": {
+      const r = response as ResponseFor<"pbq.terminal">;
+      const perQuestion: Record<string, boolean> = {};
+      for (const q of item.questions) {
+        const given = (r.answers[q.id] ?? "").trim().toLowerCase();
+        perQuestion[q.id] = given.length > 0 && q.accepted.some((a) => a.trim().toLowerCase() === given);
+      }
+      const perCommand: Record<string, boolean> = {};
+      for (const req of item.requiredCommands) {
+        perCommand[req] = historySatisfiesCommand(r.history, req);
+      }
+      const qHits = Object.values(perQuestion).filter(Boolean).length;
+      const cHits = Object.values(perCommand).filter(Boolean).length;
+      const total = item.questions.length + item.requiredCommands.length;
+      return {
+        type: item.type,
+        score: total === 0 ? 1 : (qHits + cHits) / total,
+        correct: qHits + cHits === total,
+        perQuestion,
+        perCommand,
+      };
+    }
+    case "pbq.hotspot": {
+      const r = response as ResponseFor<"pbq.hotspot">;
+      const perHotspot: Record<string, boolean> = {};
+      for (const h of item.hotspots) {
+        const assigned = r.assignments[h.id];
+        perHotspot[h.id] = assigned !== undefined && h.accepted.includes(assigned);
+      }
+      const hits = Object.values(perHotspot).filter(Boolean).length;
+      const total = item.hotspots.length;
+      return {
+        type: item.type,
+        score: hits / total,
+        correct: hits === total,
+        perHotspot,
       };
     }
   }

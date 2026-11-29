@@ -158,6 +158,76 @@
       "explanation": "RAID 10 requires at least four drives, yields 50% usable capacity (8 TB out of 16 TB), and combines striping speed with mirror redundancy without parity-write overhead."
     },
     {
+      "id": "aplus-c1-hot-motherboard",
+      "type": "pbq.hotspot",
+      "objectives": ["220-1201:3.3"],
+      "concepts": ["motherboard-layout", "pcie", "dimm", "m2-nvme", "atx-power"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "aplus-1201-1202@0.1.0",
+        "createdAt": "2026-11-27T18:45:00Z"
+      },
+      "scenario": "A technician is assembling a workstation on an ATX motherboard. Inspect the motherboard layout diagram and identify the component at each labeled pin (A through D).",
+      "diagramTitle": "ATX Motherboard Schematic",
+      "viewBox": { "width": 640, "height": 340 },
+      "shapes": [
+        { "x": 20, "y": 15, "w": 600, "h": 310, "tone": "board" },
+        { "x": 35, "y": 35, "w": 55, "h": 140, "label": "Rear I/O", "tone": "port" },
+        { "x": 180, "y": 45, "w": 120, "h": 110, "label": "Socket", "tone": "chip" },
+        { "x": 355, "y": 35, "w": 115, "h": 135, "label": "4x Slots", "tone": "slot" },
+        { "x": 520, "y": 40, "w": 45, "h": 150, "label": "24-pin", "tone": "accent" },
+        { "x": 140, "y": 215, "w": 220, "h": 24, "label": "Expansion x16", "tone": "slot" },
+        { "x": 140, "y": 260, "w": 130, "h": 22, "label": "Key M", "tone": "chip" },
+        { "x": 450, "y": 230, "w": 95, "h": 70, "label": "Chipset", "tone": "chip" }
+      ],
+      "labels": [
+        { "id": "cpu", "text": "CPU Socket (LGA)" },
+        { "id": "dimm", "text": "DDR5 DIMM Memory Slots" },
+        { "id": "atx24", "text": "24-pin Main ATX Power Connector" },
+        { "id": "pcie16", "text": "PCIe x16 Graphics Slot" },
+        { "id": "m2", "text": "M.2 NVMe Storage Slot" },
+        { "id": "sata", "text": "SATA Data Header" }
+      ],
+      "hotspots": [
+        {
+          "id": "pin-a",
+          "marker": "A",
+          "x": 240,
+          "y": 100,
+          "accepted": ["cpu"],
+          "why": "The large square retention socket in the upper center houses the processor (CPU)."
+        },
+        {
+          "id": "pin-b",
+          "marker": "B",
+          "x": 412,
+          "y": 102,
+          "accepted": ["dimm"],
+          "why": "The four vertical parallel slots immediately beside the CPU socket are the dual-channel DIMM memory slots."
+        },
+        {
+          "id": "pin-c",
+          "marker": "C",
+          "x": 542,
+          "y": 115,
+          "accepted": ["atx24"],
+          "why": "The long 24-pin connector along the right board edge supplies main ATX power from the PSU."
+        },
+        {
+          "id": "pin-d",
+          "marker": "D",
+          "x": 250,
+          "y": 227,
+          "accepted": ["pcie16"],
+          "why": "The long horizontal full-length slot below the CPU socket is the primary PCIe x16 slot for a discrete GPU."
+        }
+      ],
+      "explanation": "On a standard ATX motherboard: CPU socket sits upper-center (A), DIMM memory slots stand parallel to its right (B), the 24-pin main ATX power header lines the right edge (C), and the primary PCIe x16 graphics slot runs horizontally below the CPU (D)."
+    },
+    {
       "id": "aplus-c1-ord-troubleshooting",
       "type": "ordering",
       "objectives": ["220-1201:5.1"],
@@ -507,6 +577,68 @@
         }
       ],
       "explanation": "Windows Event 4625 logs failed sign-ins and Event 4740 logs account lockouts. Clearing stale saved passwords in Credential Manager on LAPTOP-FIN-09 and unlocking j.rivera resolves the recurring lockout."
+    },
+    {
+      "id": "aplus-c2-term-win-dns",
+      "type": "pbq.terminal",
+      "objectives": ["220-1202:1.2", "220-1202:3.1"],
+      "concepts": ["windows-cli", "ipconfig", "ping", "nslookup", "dns-troubleshooting"],
+      "difficulty": 0.55,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "aplus-1201-1202@0.1.0",
+        "createdAt": "2026-11-27T18:45:00Z"
+      },
+      "scenario": "A user on Windows 11 reports that web browsers cannot open any websites by name, even though they can reach the office file server by IP. Run Windows network diagnostics (`ipconfig /all`, `ping`, `nslookup`) to isolate the fault.",
+      "promptLabel": "C:\\Users\\tech>",
+      "welcome": "Microsoft Windows [Version 10.0.22631] — Simulated diagnostic shell. Type 'help' for commands.",
+      "commands": [
+        {
+          "match": "ipconfig",
+          "hint": "Inspect IPv4, gateway, and DNS settings (e.g. ipconfig /all)",
+          "output": "Ethernet adapter Ethernet0:\n   DHCP Enabled. . . . . . . . . . . : No\n   IPv4 Address. . . . . . . . . . . : 192.168.10.45\n   Subnet Mask . . . . . . . . . . . : 255.255.255.0\n   Default Gateway . . . . . . . . . : 192.168.10.1\n   DNS Servers . . . . . . . . . . . : 192.168.10.99"
+        },
+        {
+          "match": "ping 8.8.8.8",
+          "hint": "Test raw IPv4 internet reachability",
+          "output": "Pinging 8.8.8.8 with 32 bytes of data:\nReply from 8.8.8.8: bytes=32 time=14ms TTL=116\nReply from 8.8.8.8: bytes=32 time=13ms TTL=116\nPackets: Sent = 2, Received = 2, Lost = 0 (0% loss)"
+        },
+        {
+          "match": "ping",
+          "hint": "Test connectivity to a host (try ping 8.8.8.8 or ping example.com)",
+          "output": "Ping request could not find host. Please check the name and try again."
+        },
+        {
+          "match": "nslookup",
+          "hint": "Query configured DNS server (e.g. nslookup example.com)",
+          "output": "DNS request timed out.\n    timeout was 2 seconds.\nServer:  UnKnown\nAddress:  192.168.10.99\n*** Request to UnKnown timed out"
+        }
+      ],
+      "requiredCommands": ["ipconfig", "nslookup"],
+      "questions": [
+        {
+          "id": "badDns",
+          "prompt": "Unreachable statically configured DNS server IP",
+          "accepted": ["192.168.10.99"],
+          "placeholder": "e.g. 192.168.10.99",
+          "why": "ipconfig /all and nslookup both show the adapter pointing at 192.168.10.99, which times out."
+        },
+        {
+          "id": "fix",
+          "prompt": "Best resolution to restore name resolution",
+          "options": [
+            "Point DNS to a valid corporate/DHCP DNS server (or re-enable DHCP)",
+            "Replace the Ethernet patch cable",
+            "Reinstall the graphics driver",
+            "Run chkdsk /f on drive C:"
+          ],
+          "accepted": ["Point DNS to a valid corporate/DHCP DNS server (or re-enable DHCP)"],
+          "why": "Because ping 8.8.8.8 succeeds, Layer 1-3 connectivity works; only the static DNS server IP (192.168.10.99) is broken."
+        }
+      ],
+      "explanation": "Reaching 8.8.8.8 proves IP routing works, while `ipconfig /all` and `nslookup` pinpoint a stale static DNS address (`192.168.10.99`). Switching back to DHCP or a working DNS server fixes name resolution immediately."
     },
     {
       "id": "aplus-c2-ord-malware-removal",

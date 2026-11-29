@@ -21,6 +21,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm packgen validate packs/secplus-701/pack.json
       - run: pnpm packgen validate packs/aplus/pack.json
+      - run: pnpm packgen validate packs/netplus-009/pack.json
       - run: pnpm --filter @kenning/desktop build
 
   tauri-check:

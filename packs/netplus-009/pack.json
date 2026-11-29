@@ -1,0 +1,484 @@
+{
+  "id": "netplus-n10-009",
+  "version": "0.1.0",
+  "title": "Network+ (N10-009)",
+  "license": "CC-BY-SA-4.0",
+  "certification": { "name": "CompTIA Network+", "vendor": "CompTIA" },
+  "exams": [
+    {
+      "code": "N10-009",
+      "title": "CompTIA Network+ N10-009",
+      "blueprint": {
+        "maxQuestions": 90,
+        "minutes": 90,
+        "scale": { "min": 100, "max": 900 },
+        "passingScore": 720,
+        "pbqFirst": true,
+        "domains": [
+          { "id": "1", "title": "Networking Concepts", "weight": 0.23 },
+          { "id": "2", "title": "Network Implementation", "weight": 0.2 },
+          { "id": "3", "title": "Network Operations", "weight": 0.19 },
+          { "id": "4", "title": "Network Security", "weight": 0.14 },
+          { "id": "5", "title": "Network Troubleshooting", "weight": 0.24 }
+        ]
+      },
+      "objectives": [
+        { "id": "1.1", "domainId": "1", "title": "OSI model layers and encapsulation" },
+        { "id": "1.2", "domainId": "1", "title": "Networking appliances, applications, and functions" },
+        { "id": "1.3", "domainId": "1", "title": "Cloud and modern network architectures" },
+        { "id": "1.4", "domainId": "1", "title": "Ports, protocols, and traffic types" },
+        { "id": "1.5", "domainId": "1", "title": "Transmission media and transceivers" },
+        { "id": "1.6", "domainId": "1", "title": "IPv4 and IPv6 addressing and subnetting" },
+        { "id": "2.1", "domainId": "2", "title": "Routing technologies and path selection" },
+        { "id": "2.2", "domainId": "2", "title": "Switching features, VLANs, and STP" },
+        { "id": "2.3", "domainId": "2", "title": "Wireless standards and deployment" },
+        { "id": "3.1", "domainId": "3", "title": "Monitoring, SNMP, syslog, and flow telemetry" },
+        { "id": "3.2", "domainId": "3", "title": "High availability, redundancy, and disaster recovery" },
+        { "id": "3.3", "domainId": "3", "title": "IP services (DHCP, DNS, NTP, IPAM)" },
+        { "id": "4.1", "domainId": "4", "title": "Network security concepts and segmentation" },
+        { "id": "4.2", "domainId": "4", "title": "Layer 2/3 attacks and hardening controls" },
+        { "id": "5.1", "domainId": "5", "title": "Network troubleshooting methodology" },
+        { "id": "5.2", "domainId": "5", "title": "Cable, wireless, and switching faults" },
+        { "id": "5.3", "domainId": "5", "title": "Routing, DNS, DHCP, and ACL troubleshooting" }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "net-fw-branch-acl",
+      "type": "pbq.firewall",
+      "objectives": ["4.1"],
+      "concepts": ["acl", "branch-firewall", "snmp", "syslog"],
+      "difficulty": 0.65,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "scenario": "Configure the management ACL protecting a core switch (`10.40.1.2`). Only the NMS server (`10.40.9.50`) may poll SNMP (UDP 161), and only the NOC subnet (`10.40.9.0/24`) may open SSH (TCP 22). Block all Telnet (TCP 23) and any access from the guest VLAN (`10.40.80.0/24`). Default policy is deny.",
+      "topology": {
+        "zones": [
+          { "name": "Core Mgmt", "cidr": "10.40.1.0/24" },
+          { "name": "NOC", "cidr": "10.40.9.0/24" },
+          { "name": "NMS Host", "cidr": "10.40.9.50/32" },
+          { "name": "Guest VLAN", "cidr": "10.40.80.0/24" }
+        ]
+      },
+      "editor": { "maxRules": 5, "defaultPolicy": "deny" },
+      "tests": [
+        { "src": "10.40.9.50", "dst": "10.40.1.2", "port": 161, "proto": "udp", "expect": "allow" },
+        { "src": "10.40.9.12", "dst": "10.40.1.2", "port": 161, "proto": "udp", "expect": "deny" },
+        { "src": "10.40.9.12", "dst": "10.40.1.2", "port": 22, "proto": "tcp", "expect": "allow" },
+        { "src": "10.40.9.12", "dst": "10.40.1.2", "port": 23, "proto": "tcp", "expect": "deny" },
+        { "src": "10.40.80.15", "dst": "10.40.1.2", "port": 22, "proto": "tcp", "expect": "deny" },
+        { "src": "10.40.80.15", "dst": "10.40.1.2", "port": 161, "proto": "udp", "expect": "deny" }
+      ],
+      "referenceSolution": [
+        { "action": "allow", "src": "10.40.9.50/32", "dst": "10.40.1.2", "port": "161", "proto": "udp" },
+        { "action": "allow", "src": "10.40.9.0/24", "dst": "10.40.1.2", "port": "22", "proto": "tcp" }
+      ],
+      "scoring": "fraction_of_tests_passed",
+      "explanation": "Allow UDP 161 strictly from the NMS host (`10.40.9.50/32`) and TCP 22 from the NOC subnet (`10.40.9.0/24`). The implicit deny blocks Telnet, non-NMS SNMP polling, and all Guest VLAN traffic."
+    },
+    {
+      "id": "net-term-vlan-trunk",
+      "type": "pbq.terminal",
+      "objectives": ["5.2", "2.2"],
+      "concepts": ["vlan-trunking", "802.1q", "switch-cli", "troubleshooting"],
+      "difficulty": 0.65,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "scenario": "Users connected to access switch `SW-FLOOR2` on VLAN 30 (Engineering) cannot reach the default gateway on `SW-CORE`. Use the simulated switch CLI (`show vlan`, `show interfaces trunk`, `show spanning-tree`) to diagnose why VLAN 30 traffic is dropped.",
+      "promptLabel": "SW-FLOOR2#",
+      "welcome": "Switch OS 16.9 — Simulated CLI. Type 'help' to see diagnostic commands.",
+      "commands": [
+        {
+          "match": "show vlan",
+          "hint": "Display VLAN assignments on access ports",
+          "output": "VLAN Name             Status    Ports\n10   Corporate        active    Gi0/1, Gi0/2\n20   Voice            active    Gi0/3\n30   Engineering      active    Gi0/4, Gi0/5"
+        },
+        {
+          "match": "show interfaces trunk",
+          "hint": "Inspect 802.1Q uplink trunk status and allowed VLANs",
+          "output": "Port      Mode         Encapsulation  Status        Native vlan\nGi0/24    on           802.1q         trunking      1\n\nPort      Vlans allowed on trunk\nGi0/24    10,20"
+        },
+        {
+          "match": "show spanning-tree",
+          "hint": "Check STP root bridge and forwarding state",
+          "output": "VLAN0030\n  Root ID    Priority 24576  Address 001a.2b3c.4d5e\n  Interface  Role  Sts  Cost\n  Gi0/4      Desg  FWD  4\n  Gi0/5      Desg  FWD  4"
+        }
+      ],
+      "requiredCommands": ["show interfaces trunk"],
+      "questions": [
+        {
+          "id": "uplinkPort",
+          "prompt": "Uplink trunk interface carrying traffic toward SW-CORE",
+          "accepted": ["Gi0/24", "gi0/24"],
+          "placeholder": "e.g. Gi0/24",
+          "why": "`show interfaces trunk` identifies Gi0/24 as the 802.1Q trunk port."
+        },
+        {
+          "id": "rootCause",
+          "prompt": "Root cause preventing VLAN 30 from reaching SW-CORE",
+          "options": [
+            "VLAN 30 is missing from the allowed VLAN list on trunk Gi0/24",
+            "Ports Gi0/4 and Gi0/5 are in STP blocking state",
+            "VLAN 30 is suspended on SW-FLOOR2",
+            "Gi0/24 is using ISL instead of 802.1Q"
+          ],
+          "accepted": ["VLAN 30 is missing from the allowed VLAN list on trunk Gi0/24"],
+          "why": "Gi0/24 only allows VLANs 10 and 20 (`Vlans allowed on trunk: 10,20`), dropping all VLAN 30 frames."
+        }
+      ],
+      "explanation": "On 802.1Q trunks, pruning or restricting the allowed VLAN list blocks unlisted VLANs silently. Adding VLAN 30 (`switchport trunk allowed vlan add 30`) on Gi0/24 restores connectivity."
+    },
+    {
+      "id": "net-cfg-switch-hardening",
+      "type": "pbq.config",
+      "objectives": ["4.2", "2.2"],
+      "concepts": ["dhcp-snooping", "bpdu-guard", "port-security", "l2-hardening"],
+      "difficulty": 0.6,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "scenario": "Configure Layer 2 security on an access switch port serving an employee desk to stop rogue DHCP servers, unauthorized switches trying to hijack the Spanning Tree root bridge, and MAC flooding.",
+      "panelTitle": "Access Switch Port Security Profile",
+      "fields": [
+        {
+          "id": "dhcp",
+          "label": "Rogue DHCP Server Mitigation",
+          "options": ["DHCP Snooping (untrusted access port)", "DHCP Relay (IP Helper)", "Static ARP disabled"],
+          "accepted": ["DHCP Snooping (untrusted access port)"],
+          "why": "DHCP snooping drops DHCP OFFER/ACK messages arriving on untrusted access ports."
+        },
+        {
+          "id": "stp",
+          "label": "Prevent Unauthorized Switches on Access Port",
+          "options": ["BPDU Guard + PortFast", "Disable STP globally", "Increase STP Hello Timer"],
+          "accepted": ["BPDU Guard + PortFast"],
+          "why": "BPDU Guard immediately err-disables a PortFast access port if any BPDU frame is received."
+        },
+        {
+          "id": "mac",
+          "label": "Limit MAC Addresses Learned on Port",
+          "options": ["Port Security (max MACs = 2, restrict/shutdown)", "Enable Port Mirroring (SPAN)", "Set Native VLAN to 1"],
+          "accepted": ["Port Security (max MACs = 2, restrict/shutdown)"],
+          "why": "Port Security caps the number of MAC addresses per port, stopping MAC flooding and unauthorized hubs."
+        }
+      ],
+      "explanation": "Hardening Layer 2 access ports combines DHCP snooping (untrusted), BPDU Guard with PortFast, and Port Security MAC limits (plus Dynamic ARP Inspection)."
+    },
+    {
+      "id": "net-match-osi-layers",
+      "type": "matching",
+      "objectives": ["1.1"],
+      "concepts": ["osi-model", "encapsulation"],
+      "difficulty": 0.35,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "prompt": "Match each protocol, PDU, or device to its primary OSI model layer.",
+      "left": [
+        { "id": "l2", "text": "Ethernet frame, MAC address, 802.1Q VLAN" },
+        { "id": "l3", "text": "IPv4/IPv6 packet, ICMP, OSPF routing" },
+        { "id": "l4", "text": "TCP segment, UDP datagram, port numbers" },
+        { "id": "l7", "text": "HTTP, DNS, SMTP, SNMP" }
+      ],
+      "right": [
+        { "id": "r_l4", "text": "Layer 4 — Transport" },
+        { "id": "r_l7", "text": "Layer 7 — Application" },
+        { "id": "r_l2", "text": "Layer 2 — Data Link" },
+        { "id": "r_l3", "text": "Layer 3 — Network" },
+        { "id": "r_l1", "text": "Layer 1 — Physical" }
+      ],
+      "pairs": { "l2": "r_l2", "l3": "r_l3", "l4": "r_l4", "l7": "r_l7" },
+      "explanation": "Layer 2 handles frames/MACs/VLANs, Layer 3 handles IP packets and routing, Layer 4 handles TCP/UDP ports and reliability, and Layer 7 handles end-user application protocols."
+    },
+    {
+      "id": "net-ord-dhcp-dora",
+      "type": "ordering",
+      "objectives": ["3.3"],
+      "concepts": ["dhcp", "dora-handshake"],
+      "difficulty": 0.3,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "prompt": "Put the four messages of the IPv4 DHCP lease acquisition handshake (DORA) in order.",
+      "steps": [
+        { "id": "request", "text": "DHCP Request (client requests offered IP)" },
+        { "id": "discover", "text": "DHCP Discover (client broadcasts for a server)" },
+        { "id": "ack", "text": "DHCP Acknowledge (server confirms lease)" },
+        { "id": "offer", "text": "DHCP Offer (server proposes an available IP)" }
+      ],
+      "correctOrder": ["discover", "offer", "request", "ack"],
+      "explanation": "IPv4 DHCP follows DORA: Discover (client broadcast) → Offer (server) → Request (client broadcast) → Acknowledge (server finalizes lease)."
+    },
+    {
+      "id": "net-mcq-subnetting-26",
+      "type": "mcq.single",
+      "objectives": ["1.6"],
+      "concepts": ["ipv4-subnetting", "cidr"],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "stem": "A branch office needs a single IPv4 subnet supporting 50 host devices with minimal wasted addresses. Which CIDR prefix length fits BEST?",
+      "choices": [
+        { "id": "a", "text": "/26 (62 usable hosts)", "why": "Correct. A /26 leaves 6 host bits (2^6 − 2 = 62 usable addresses), fitting 50 hosts with the least waste." },
+        { "id": "b", "text": "/27 (30 usable hosts)", "why": "A /27 only provides 30 usable host addresses, which is too small for 50 devices." },
+        { "id": "c", "text": "/25 (126 usable hosts)", "why": "A /25 works but wastes more than double the addresses needed when /26 suffices." },
+        { "id": "d", "text": "/28 (14 usable hosts)", "why": "A /28 provides only 14 usable addresses." }
+      ],
+      "answer": "a",
+      "explanation": "Host capacity is 2^(32−prefix) − 2. A /26 gives 2^6 − 2 = 62 usable hosts, the tightest fit for 50 devices."
+    },
+    {
+      "id": "net-mcq-fiber-smf-mmf",
+      "type": "mcq.single",
+      "objectives": ["1.5"],
+      "concepts": ["fiber-optics", "single-mode", "transceivers"],
+      "difficulty": 0.4,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "stem": "A university needs a 10 Gbps fiber link connecting two campus buildings 6 kilometers apart. Which cable and transceiver pairing is MOST appropriate?",
+      "choices": [
+        { "id": "a", "text": "Single-mode fiber (OS2) with 10GBASE-LR SFP+ transceivers", "why": "Correct. Single-mode fiber with 1310 nm 10GBASE-LR optics supports distances up to 10 km." },
+        { "id": "b", "text": "Multimode fiber (OM3) with 10GBASE-SR transceivers", "why": "10GBASE-SR over OM3 multimode maxes out around 300 meters, far short of 6 km." },
+        { "id": "c", "text": "Cat 6A UTP copper cable", "why": "Twisted-pair copper Ethernet is limited to 100 meters." },
+        { "id": "d", "text": "Direct Attach Copper (DAC) twinax", "why": "Passive DAC cables are for intra-rack connections under ~5–7 meters." }
+      ],
+      "answer": "a",
+      "explanation": "Single-mode fiber (OS2, yellow jacket, 9 µm core) paired with long-reach laser transceivers (10GBASE-LR) handles kilometer-scale campus links up to 10 km."
+    },
+    {
+      "id": "net-mcq-sdwan-vxlan",
+      "type": "mcq.single",
+      "objectives": ["1.3"],
+      "concepts": ["sd-wan", "cloud-architecture"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "stem": "A retailer with 80 branch stores wants to replace expensive MPLS circuits with dual broadband/LTE links, dynamically steering VoIP traffic over whichever path currently has the lowest jitter from a central controller. Which technology delivers this?",
+      "choices": [
+        { "id": "a", "text": "SD-WAN", "why": "Correct. Software-Defined WAN abstracts multiple underlay links and applies centralized application-aware path selection." },
+        { "id": "b", "text": "STP (Spanning Tree Protocol)", "why": "STP prevents Layer 2 switching loops inside a LAN, not WAN path steering." },
+        { "id": "c", "text": "LACP (802.3ad)", "why": "LACP aggregates parallel physical Ethernet links between two adjacent switches or a server and switch." },
+        { "id": "d", "text": "RIPv2", "why": "RIPv2 is a legacy hop-count routing protocol with no application-aware jitter/latency steering." }
+      ],
+      "answer": "a",
+      "explanation": "SD-WAN decouples the WAN control plane from transport links (MPLS, broadband, 5G/LTE), enabling zero-touch branch provisioning and real-time SLA-based path steering."
+    },
+    {
+      "id": "net-mcq-load-balancer-appliance",
+      "type": "mcq.single",
+      "objectives": ["1.2"],
+      "concepts": ["load-balancer", "reverse-proxy"],
+      "difficulty": 0.35,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "stem": "Which network appliance distributes incoming HTTPS traffic across six backend application nodes, terminates TLS, and automatically stops sending requests to any node that fails a `/health` HTTP check?",
+      "choices": [
+        { "id": "a", "text": "Layer 7 Load Balancer", "why": "Correct. An L7 load balancer handles TLS offloading, HTTP health probes, and traffic distribution across backend pools." },
+        { "id": "b", "text": "Unmanaged Layer 2 switch", "why": "An L2 switch forwards Ethernet frames by MAC address and has no concept of HTTP health checks." },
+        { "id": "c", "text": "Media converter", "why": "Media converters simply translate physical signaling between copper and fiber." },
+        { "id": "d", "text": "CSU/DSU", "why": "A CSU/DSU terminates legacy leased digital WAN circuits like T1." }
+      ],
+      "answer": "a",
+      "explanation": "Layer 7 (application) load balancers inspect HTTP/HTTPS, offload TLS, route by URL/host, and monitor backend health checks."
+    },
+    {
+      "id": "net-mcq-ports-ntp-snmp",
+      "type": "mcq.single",
+      "objectives": ["1.4"],
+      "concepts": ["ports", "ntp", "udp"],
+      "difficulty": 0.35,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "stem": "After deploying a firewall between the server VLAN and the internal time source, Kerberos authentication begins failing due to 8-minute clock skew. Which port and protocol must be permitted for NTP?",
+      "choices": [
+        { "id": "a", "text": "UDP 123", "why": "Correct. Network Time Protocol (NTP) runs over UDP port 123." },
+        { "id": "b", "text": "TCP 143", "why": "TCP 143 is IMAP (email retrieval)." },
+        { "id": "c", "text": "UDP 514", "why": "UDP 514 is Syslog." },
+        { "id": "d", "text": "TCP 389", "why": "TCP 389 is LDAP." }
+      ],
+      "answer": "a",
+      "explanation": "Kerberos rejects tickets when clock skew exceeds 5 minutes by default. Allowing NTP on UDP 123 keeps host clocks synchronized."
+    },
+    {
+      "id": "net-mcq-routing-bgp-ospf",
+      "type": "mcq.single",
+      "objectives": ["2.1"],
+      "concepts": ["routing-protocols", "bgp", "ospf"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "stem": "An enterprise with its own Autonomous System Number (ASN) dual-homes its edge routers to two different ISPs to exchange public internet prefixes. Which routing protocol is used between the enterprise edge and the ISPs?",
+      "choices": [
+        { "id": "a", "text": "BGP (Border Gateway Protocol)", "why": "Correct. BGP is the path-vector Exterior Gateway Protocol used to exchange routes between Autonomous Systems on the internet." },
+        { "id": "b", "text": "OSPF", "why": "OSPF is an Interior Gateway Protocol (IGP) used inside a single organization's network." },
+        { "id": "c", "text": "EIGRP", "why": "EIGRP is an interior routing protocol, not used for inter-AS internet peering." },
+        { "id": "d", "text": "IS-IS", "why": "IS-IS is a link-state IGP used within an operator's own backbone, not between separate customer/ISP ASNs." }
+      ],
+      "answer": "a",
+      "explanation": "BGP (TCP 179) is the sole Exterior Gateway Protocol of the public internet, selecting paths using AS-PATH and policy attributes."
+    },
+    {
+      "id": "net-mcq-wireless-6ghz",
+      "type": "mcq.single",
+      "objectives": ["2.3"],
+      "concepts": ["wifi-6e", "wireless-channels", "rf"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "stem": "An office building in a dense downtown tower has severe co-channel interference on 2.4 GHz and congested 5 GHz spectrum. Upgrading APs and laptops to Wi-Fi 6E relieves congestion primarily by adding which frequency band?",
+      "choices": [
+        { "id": "a", "text": "6 GHz", "why": "Correct. Wi-Fi 6E extends 802.11ax into the newly opened 6 GHz band with wide, non-overlapping channels and no legacy Wi-Fi clients." },
+        { "id": "b", "text": "900 MHz", "why": "900 MHz is an older narrow ISM band, not Wi-Fi 6E." },
+        { "id": "c", "text": "2.4 GHz channel 14", "why": "Channel 14 is restricted outside Japan and does not define Wi-Fi 6E." },
+        { "id": "d", "text": "60 GHz millimeter wave", "why": "60 GHz is used by short-range 802.11ad/ay, not Wi-Fi 6E." }
+      ],
+      "answer": "a",
+      "explanation": "Wi-Fi 6E adds the 6 GHz spectrum (requiring WPA3), providing abundant wide channels free of legacy 802.11a/b/g/n/ac interference."
+    },
+    {
+      "id": "net-mcq-monitoring-snmpv3",
+      "type": "mcq.single",
+      "objectives": ["3.1"],
+      "concepts": ["snmpv3", "network-monitoring"],
+      "difficulty": 0.4,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "stem": "A security audit flags that network switches are monitored with SNMPv2c using plaintext community strings. Which upgrade provides both message authentication and payload encryption?",
+      "choices": [
+        { "id": "a", "text": "SNMPv3 in authPriv mode", "why": "Correct. SNMPv3 authPriv enforces both user-based authentication (SHA) and encryption (AES)." },
+        { "id": "b", "text": "SNMPv3 in noAuthNoPriv mode", "why": "noAuthNoPriv provides neither authentication nor encryption." },
+        { "id": "c", "text": "SNMPv1 with a longer community string", "why": "SNMPv1 still sends community strings and MIB values in cleartext." },
+        { "id": "d", "text": "ICMP ping polling only", "why": "ICMP checks reachability but cannot read interface counters or MIB telemetry." }
+      ],
+      "answer": "a",
+      "explanation": "SNMPv3 supports three security levels: `noAuthNoPriv`, `authNoPriv` (authentication only), and `authPriv` (authentication + encryption)."
+    },
+    {
+      "id": "net-mcq-ha-fhrp",
+      "type": "mcq.single",
+      "objectives": ["3.2"],
+      "concepts": ["high-availability", "vrrp", "hsrp", "fhrp"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "stem": "An organization wants two redundant distribution routers to share a single virtual default-gateway IP address so endpoints fail over transparently if the primary router loses power. Which vendor-neutral protocol provides this?",
+      "choices": [
+        { "id": "a", "text": "VRRP (Virtual Router Redundancy Protocol)", "why": "Correct. VRRP is the open-standard First Hop Redundancy Protocol (FHRP) providing a shared virtual gateway IP/MAC." },
+        { "id": "b", "text": "LLDP", "why": "LLDP discovers neighboring switch/device metadata, not gateway failover." },
+        { "id": "c", "text": "SNTP", "why": "SNTP synchronizes clocks." },
+        { "id": "d", "text": "TFTP", "why": "TFTP transfers small firmware/config files over UDP 69." }
+      ],
+      "answer": "a",
+      "explanation": "FHRPs (open-standard VRRP, Cisco HSRP/GLBP) present one virtual IP/MAC as the subnet's default gateway and fail over seamlessly if the active router goes down."
+    },
+    {
+      "id": "net-mcqm-troubleshoot-tools",
+      "type": "mcq.multi",
+      "objectives": ["5.1", "5.3"],
+      "concepts": ["traceroute", "arp", "path-troubleshooting"],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "stem": "Users at Branch A cannot reach an application server at HQ across three WAN routers. Which TWO CLI tools BEST help identify which router hop is dropping packets and confirm whether DNS is returning the expected server IP?",
+      "choices": [
+        { "id": "a", "text": "traceroute / tracert", "why": "Correct. Traceroute reveals every Layer 3 hop along the path and pinpoints where packets time out." },
+        { "id": "b", "text": "dig / nslookup", "why": "Correct. dig and nslookup verify DNS name resolution independently of application connectivity." },
+        { "id": "c", "text": "chmod", "why": "chmod changes local Unix file permissions." },
+        { "id": "d", "text": "defrag", "why": "Disk defragmentation is unrelated to network routing or DNS." },
+        { "id": "e", "text": "chkdsk", "why": "chkdsk inspects local filesystem integrity, not network hops." }
+      ],
+      "answers": ["a", "b"],
+      "explanation": "Use `dig`/`nslookup` to verify DNS resolution and `traceroute`/`tracert` (or `mtr`) to locate which router hop is dropping or looping traffic."
+    },
+    {
+      "id": "net-tf-vlans-broadcast",
+      "type": "tf",
+      "objectives": ["2.2"],
+      "concepts": ["vlans", "broadcast-domain"],
+      "difficulty": 0.2,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "antigravity",
+        "packVersion": "netplus-n10-009@0.1.0",
+        "createdAt": "2026-11-27T18:48:00Z"
+      },
+      "statement": "Each VLAN configured on a Layer 2 switch creates a separate broadcast domain, requiring a Layer 3 device to route traffic between VLANs.",
+      "answer": true,
+      "explanation": "True. VLANs segment a physical switch into isolated Layer 2 broadcast domains; inter-VLAN communication requires a router or Layer 3 switch (SVI)."
+    }
+  ]
+}

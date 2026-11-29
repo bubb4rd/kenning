@@ -69,8 +69,14 @@ export function createItemVariant<T extends Item>(item: T, seed = Date.now()): T
       return { ...item, devices };
     }
 
+    case "pbq.hotspot": {
+      const labels = shuffleWithRng(item.labels, rng);
+      return { ...item, labels };
+    }
+
     case "tf":
     case "pbq.log":
+    case "pbq.terminal":
       return structuredClone(item);
   }
 }

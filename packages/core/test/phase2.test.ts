@@ -12,6 +12,7 @@ import {
   isReviewDue,
   Item,
   Pack,
+  runTerminalCommand,
   scheduleReview,
   scoreExamSession,
   selectNextAdaptiveItem,
@@ -226,5 +227,37 @@ describe("readiness estimate and No-AI variants", () => {
     const variant = createItemVariant(ord, 77);
     expect(checkItem(variant)).toEqual([]);
     expect(variant.steps.every((s, i) => s.id === variant.correctOrder[i])).toBe(false);
+  });
+
+  it("simulates pbq.terminal commands and grades required commands + answers", () => {
+    const term = secPack.items.find((i) => i.type === "pbq.terminal")!;
+    if (term.type !== "pbq.terminal") throw new Error("missing pbq.terminal");
+
+    const help = runTerminalCommand(term, "help");
+    expect(help.output).toContain("nmap");
+    const nmap = runTerminalCommand(term, "nmap -sV 10.30.4.22");
+    expect(nmap.output).toContain("6379/tcp");
+
+    // Answering right without running required commands gives partial credit only
+    const noCmds = grade(term, {
+      history: [],
+      answers: {
+        roguePort: "6379",
+        processName: "redis-server",
+        remediation: "Bind Redis to 127.0.0.1 and require authentication/ACL",
+      },
+    });
+    expect(noCmds.correct).toBe(false);
+    expect(noCmds.score).toBeCloseTo(3 / 5);
+
+    const full = grade(term, {
+      history: ["nmap -sV 10.30.4.22", "netstat -tulpn"],
+      answers: {
+        roguePort: "6379",
+        processName: "redis-server",
+        remediation: "Bind Redis to 127.0.0.1 and require authentication/ACL",
+      },
+    });
+    expect(full).toMatchObject({ correct: true, score: 1 });
   });
 });
