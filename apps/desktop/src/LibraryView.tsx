@@ -178,7 +178,21 @@ export function LibraryView({
       const text = await file.text();
       if (file.name.endsWith(".kpack") || file.name.endsWith(".json")) {
         const raw = JSON.parse(text) as Record<string, unknown>;
-        const candidate = raw.format === "kenning.kpack.v1" && raw.pack ? raw.pack : raw;
+        const isKpack = raw.format === "kenning.kpack.v1" && raw.pack;
+        if (isKpack) {
+          const manifest = raw.manifest as { sha256?: string } | undefined;
+          if (manifest?.sha256) {
+            const payload = JSON.stringify(raw.pack);
+            const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+            const actual = [...new Uint8Array(digestBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+            if (actual !== manifest.sha256) {
+              throw new Error(
+                `Bundle integrity check failed: expected SHA-256 ${manifest.sha256.slice(0, 12)}…, got ${actual.slice(0, 12)}….`,
+              );
+            }
+          }
+        }
+        const candidate = isKpack ? raw.pack : raw;
         const parsed = Pack.safeParse(candidate);
         if (!parsed.success) {
           throw new Error(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
