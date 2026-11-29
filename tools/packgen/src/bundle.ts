@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { checkPack, Pack } from "@kenning/core";
+import { evaluatePackStatic } from "./eval/static.ts";
 
 export const KpackManifest = z.object({
   id: z.string().min(1),
@@ -24,13 +25,21 @@ function sha256Pack(pack: Pack): string {
   return createHash("sha256").update(JSON.stringify(pack)).digest("hex");
 }
 
-/** Build a verified `.kpack` bundle ready for distribution (plan §10). */
-export function createKpackBundle(packInput: Pack, builtAt = new Date().toISOString()): KpackBundle {
+/** Build a verified `.kpack` bundle ready for distribution (plan §10, Tier 1 gate). */
+export function createKpackBundle(
+  packInput: Pack,
+  builtAt = new Date().toISOString(),
+  opts: { strict?: boolean } = {},
+): KpackBundle {
   const pack = Pack.parse(packInput);
-  const issues = checkPack(pack);
-  if (issues.length > 0) {
+  const evalReport = evaluatePackStatic(pack, { strict: opts.strict });
+  if (!evalReport.passed) {
+    const blocking = evalReport.findings.filter((f) => f.severity === "error" || opts.strict);
     throw new Error(
-      `Cannot bundle pack with semantic check failures:\n${issues.map((i) => `- ${i.itemId}: ${i.message}`).join("\n")}`,
+      `Cannot bundle pack with kenning-eval Tier 1 failures:\n${blocking
+        .slice(0, 15)
+        .map((f) => `- [${f.ruleId}] ${f.itemId ?? "(pack)"}: ${f.message}`)
+        .join("\n")}`,
     );
   }
   return {
