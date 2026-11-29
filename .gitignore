@@ -6,3 +6,11 @@ target/
 *.log
 .env*
 !.env.example
+
+# Local data and editor/agent settings never belong in the repo
+*.db
+*.db-journal
+*.sqlite
+.claude/settings.local.json
+.vscode/
+.idea/

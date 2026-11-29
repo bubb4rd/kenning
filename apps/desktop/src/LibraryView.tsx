@@ -512,7 +512,7 @@ export function LibraryView({
           </div>
           <div className={`switch-row ${canUseAi ? "" : "is-disabled"}`} onClick={() => canUseAi && setAiVerify((v) => !v)}>
             <Switch checked={aiVerify} onChange={setAiVerify} disabled={!canUseAi} label="Cold-solve verification" />
-            <span>Have a second model answer it cold before saving</span>
+            <span>Solve it again without the answer key before saving</span>
           </div>
           <div className="form-actions">
             <Button

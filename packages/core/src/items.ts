@@ -387,7 +387,7 @@ export const IS_PBQ: Record<ItemType, boolean> = {
 /** The text a learner reads first: stem, statement, card front, prompt or scenario. */
 export function itemPrompt(item: Item): string {
   const r = item as Partial<Record<"stem" | "statement" | "front" | "prompt" | "scenario", string>>;
-  return (r.stem ?? r.statement ?? r.front ?? r.prompt ?? r.scenario ?? "").replace(/==|\{\{c\d+::|\}\}/g, "");
+  return (r.stem ?? r.statement ?? r.front ?? r.prompt ?? r.scenario ?? "").replace(/==|\{\{c\d+::|\}\}|`/g, "");
 }
 
 export const TYPE_LABEL: Record<ItemType, string> = {
