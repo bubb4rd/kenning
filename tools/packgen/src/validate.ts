@@ -156,6 +156,46 @@ export function analyzePack(raw: unknown): PackAnalysis {
     warnings.push(`${unreviewedCount} AI-generated item(s) still awaiting human review`);
   }
 
+  // Psychometric & source-grounding quality checks
+  const singleMcqs = pack.items.filter((i) => i.type === "mcq.single");
+  if (singleMcqs.length >= 12) {
+    const counts = new Map<string, number>();
+    for (const m of singleMcqs) {
+      counts.set(m.answer, (counts.get(m.answer) ?? 0) + 1);
+    }
+    for (const [letter, count] of counts) {
+      const pct = Math.round((count / singleMcqs.length) * 100);
+      if (pct > 40) {
+        warnings.push(
+          `answer-position skew: choice "${letter}" is correct on ${count}/${singleMcqs.length} (${pct}%) of single-choice MCQs`,
+        );
+      }
+    }
+  }
+
+  const lengthBiased: string[] = [];
+  for (const m of singleMcqs) {
+    const correct = m.choices.find((c) => c.id === m.answer);
+    const others = m.choices.filter((c) => c.id !== m.answer);
+    if (!correct || others.length === 0) continue;
+    const avgOther = others.reduce((s, c) => s + c.text.length, 0) / others.length;
+    if (avgOther > 0 && correct.text.length > avgOther * 1.65) {
+      lengthBiased.push(m.id);
+    }
+  }
+  if (lengthBiased.length > 0) {
+    warnings.push(
+      `${lengthBiased.length} MCQ(s) have a correct choice >1.65x longer than distractors: ${lengthBiased.slice(0, 6).join(", ")}${lengthBiased.length > 6 ? "…" : ""}`,
+    );
+  }
+
+  const curatedWithoutSource = pack.items.filter(
+    (i) => i.provenance.origin === "kenning_curated" && !i.provenance.sourceRef,
+  ).length;
+  if (curatedWithoutSource > 0) {
+    warnings.push(`${curatedWithoutSource} curated item(s) missing authoritative provenance.sourceRef citation`);
+  }
+
   return {
     ok: semanticIssues.length === 0,
     schemaErrors: [],

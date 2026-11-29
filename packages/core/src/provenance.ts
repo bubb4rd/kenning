@@ -21,6 +21,7 @@ export type Method = z.infer<typeof Method>;
 export const SourceRef = z.object({
   title: z.string().min(1),
   publisher: z.string().nullable().optional(),
+  url: z.string().url().optional(),
   page: z.number().int().positive().optional(),
   chunkIds: z.array(z.string()).optional(),
 });

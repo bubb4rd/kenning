@@ -55,15 +55,18 @@ describe("firewall PBQ", () => {
 describe("standard items", () => {
   it("mcq.single", () => {
     const q = item("mcq-bollards-category", "mcq.single");
-    expect(grade(q, { choice: "d" }).correct).toBe(true);
-    expect(grade(q, { choice: "a" }).score).toBe(0);
+    const wrong = q.choices.find((c) => c.id !== q.answer)!.id;
+    expect(grade(q, { choice: q.answer }).correct).toBe(true);
+    expect(grade(q, { choice: wrong }).score).toBe(0);
   });
 
   it("mcq.multi is all-or-nothing and reports misses", () => {
     const q = item("mcqm-something-you-have", "mcq.multi");
-    expect(grade(q, { choices: ["c", "a"] }).correct).toBe(true);
-    const half = grade(q, { choices: ["a", "b"] });
-    expect(half).toMatchObject({ score: 0, missed: ["c"], wrong: ["b"] });
+    const [ans1, ans2] = q.answers;
+    const wrong = q.choices.find((c) => !q.answers.includes(c.id))!.id;
+    expect(grade(q, { choices: [ans2!, ans1!] }).correct).toBe(true);
+    const half = grade(q, { choices: [ans1!, wrong] });
+    expect(half).toMatchObject({ score: 0, missed: [ans2!], wrong: [wrong] });
   });
 
   it("tf", () => {

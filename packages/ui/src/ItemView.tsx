@@ -133,6 +133,21 @@ export function ItemView({
             )}
           </div>
           <p className="k-feedback-copy">{item.explanation}</p>
+          {item.provenance.sourceRef && (
+            <p className="k-feedback-source">
+              <span className="k-feedback-source-label">Reference:</span>{" "}
+              {item.provenance.sourceRef.url ? (
+                <a href={item.provenance.sourceRef.url} target="_blank" rel="noreferrer">
+                  {item.provenance.sourceRef.title}
+                </a>
+              ) : (
+                <span>{item.provenance.sourceRef.title}</span>
+              )}
+              {item.provenance.sourceRef.publisher && (
+                <span className="k-feedback-source-pub"> · {item.provenance.sourceRef.publisher}</span>
+              )}
+            </p>
+          )}
         </section>
       )}
     </article>
@@ -1047,7 +1062,12 @@ function HotspotBody({ item, mode, value, onChange, grade, submit }: BodyProps<"
                 className={`k-svg-shape k-svg-${s.tone}`}
               />
               {s.label && (
-                <text x={s.x + s.w / 2} y={s.y + s.h / 2 + 4} textAnchor="middle" className="k-svg-label">
+                <text
+                  x={s.x + s.w / 2}
+                  y={s.tone === "board" || s.h >= 140 ? s.y + 18 : s.y + s.h / 2 + 4}
+                  textAnchor="middle"
+                  className="k-svg-label"
+                >
                   {s.label}
                 </text>
               )}

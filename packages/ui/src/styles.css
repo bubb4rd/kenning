@@ -1110,6 +1110,29 @@ tr.k-fail,
   color: var(--ink-primary);
 }
 
+.k-feedback-source {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: var(--type-micro);
+  color: var(--ink-secondary);
+}
+
+.k-feedback-source-label {
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.k-feedback-source a {
+  color: var(--accent-cobalt-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.k-feedback-source-pub {
+  color: var(--ink-tertiary);
+}
+
 .k-correct {
   border-color: var(--sem-emerald-border);
   background: var(--sem-emerald-soft);
