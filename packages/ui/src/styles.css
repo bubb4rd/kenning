@@ -911,16 +911,22 @@ pre code {
 
 .k-matching label {
   display: grid;
-  grid-template-columns: minmax(140px, 220px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 280px);
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   flex: 1;
   min-width: 0;
 }
 
+.k-matching select {
+  width: 100%;
+  min-width: 0;
+}
+
 .k-match-term {
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink-primary);
+  line-height: 1.4;
 }
 
 .k-row-actions {
@@ -1358,9 +1364,15 @@ tr.k-fail,
 
 .k-config-row label {
   display: grid;
-  grid-template-columns: minmax(160px, 260px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
   align-items: center;
-  gap: 12px;
+  gap: 16px;
+}
+
+.k-config-row select,
+.k-config-row input {
+  width: 100%;
+  min-width: 0;
 }
 
 .k-config-row label > span {
@@ -1797,5 +1809,13 @@ tr.k-fail,
 
   .k-rating-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .k-matching label,
+  .k-config-row label {
+    grid-template-columns: 1fr;
+    gap: 8px;
   }
 }
