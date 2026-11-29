@@ -3,13 +3,16 @@ import {
   buildExamSimulation,
   buildPackFromCsv,
   buildPackFromNotes,
+  carryOverMastery,
   checkItem,
   checkPack,
   computeReadiness,
   createItemVariant,
   EXAM_ELIGIBLE,
+  extractNoteOutline,
   grade,
   gradeToRating,
+  isNoAiPack,
   isReviewDue,
   Item,
   Pack,
@@ -275,5 +278,99 @@ describe("readiness estimate and No-AI variants", () => {
     if (sa.type !== "short_answer") throw new Error("missing short_answer");
     expect(grade(sa, { text: "  636 " })).toMatchObject({ correct: true, score: 1 });
     expect(grade(sa, { text: "389" })).toMatchObject({ correct: false, score: 0 });
+  });
+
+  it("extracts editable topic outlines, cloze cards, and badges No-AI packs", () => {
+    expect(isNoAiPack(secPack)).toBe(false);
+
+    const md = `# Access Control
+Firewalls enforce ==implicit deny== when no rule matches.
+Anki style: {{c1::TLS 1.3::protocol}} removes static RSA key exchange.
+
+# Crypto Basics
+AES: Symmetric block cipher
+RSA: Asymmetric public-key algorithm
+SHA-256: Cryptographic hash function
+`;
+    expect(extractNoteOutline(md)).toEqual(["Access Control", "Crypto Basics"]);
+
+    const res = buildPackFromNotes(md, {
+      sourceTitle: "Week 3.md",
+      outlineOverrides: { "Access Control": "Network Access Control" },
+    });
+    expect(isNoAiPack(res.pack)).toBe(true);
+    expect(res.stats.cloze).toBe(2);
+    expect(res.pack.exams[0]!.objectives.map((o) => o.title)).toEqual(["Network Access Control", "Crypto Basics"]);
+
+    const clozeItems = res.pack.items.filter((i) => i.type === "short_answer");
+    expect(clozeItems).toHaveLength(2);
+    expect(grade(clozeItems[0]!, { text: "implicit deny" })).toMatchObject({ correct: true, score: 1 });
+    expect(grade(clozeItems[1]!, { text: "TLS 1.3" })).toMatchObject({ correct: true, score: 1 });
+  });
+
+  it("carries over objective mastery across versioned exam crosswalks without overwriting fresh data", () => {
+    const baseExam = secPack.exams[0]!;
+    const successorExam = Pack.shape.exams.element.parse({
+      ...baseExam,
+      code: "SY0-801",
+      title: "CompTIA Security+ (SY0-801)",
+      crosswalks: [
+        { fromExamCode: "SY0-701", fromObjectiveId: "4.5", toObjectiveId: "4.5", weight: 1 },
+        { fromExamCode: "SY0-701", fromObjectiveId: "1.2", toObjectiveId: "1.2", weight: 0.6 },
+        { fromExamCode: "SY0-701", fromObjectiveId: "2.2", toObjectiveId: "2.2", weight: 1 },
+      ],
+    });
+
+    const prior: ObjectiveMastery[] = [
+      {
+        packId: secPack.id,
+        examCode: "SY0-701",
+        objectiveId: "4.5",
+        score: 0.9,
+        attempts: 10,
+        correctCount: 9,
+        updatedAt: "2026-10-01T00:00:00Z",
+      },
+      {
+        packId: secPack.id,
+        examCode: "SY0-701",
+        objectiveId: "1.2",
+        score: 0.9,
+        attempts: 5,
+        correctCount: 4,
+        updatedAt: "2026-10-01T00:00:00Z",
+      },
+      {
+        packId: secPack.id,
+        examCode: "SY0-701",
+        objectiveId: "2.2",
+        score: 0.4,
+        attempts: 4,
+        correctCount: 1,
+        updatedAt: "2026-10-01T00:00:00Z",
+      },
+    ];
+    const existingNew: ObjectiveMastery[] = [
+      {
+        packId: "secplus-sy0-801",
+        examCode: "SY0-801",
+        objectiveId: "2.2",
+        score: 0.85,
+        attempts: 6,
+        correctCount: 5,
+        updatedAt: "2026-11-28T00:00:00Z",
+      },
+    ];
+
+    const carried = carryOverMastery("secplus-sy0-801", successorExam, prior, existingNew);
+    const obj45 = carried.find((m) => m.objectiveId === "4.5")!;
+    const obj12 = carried.find((m) => m.objectiveId === "1.2")!;
+    const obj22 = carried.find((m) => m.objectiveId === "2.2")!;
+
+    expect(obj45.score).toBeCloseTo(0.9);
+    // Partial crosswalk weight (0.6) damps toward 0.5: 0.5 + (0.9 - 0.5) * 0.6 = 0.74
+    expect(obj12.score).toBeCloseTo(0.74);
+    // Existing SY0-801 mastery on 2.2 must NOT be overwritten
+    expect(obj22.score).toBeCloseTo(0.85);
   });
 });

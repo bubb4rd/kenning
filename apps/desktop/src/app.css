@@ -813,3 +813,12 @@ body {
   align-items: center;
   gap: 0.45rem;
 }
+.outline-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--k-border);
+  border-radius: 6px;
+  background: var(--k-bg);
+}

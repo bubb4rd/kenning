@@ -3,6 +3,7 @@ import {
   checkPack,
   createItemVariant,
   IS_PBQ,
+  isNoAiPack,
   isReviewDue,
   normalizeObjectiveId,
   Pack,
@@ -251,6 +252,11 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         <div className="sidebar-brand">
           <h1>Kenning</h1>
           <div className="brand-pills">
+            {isNoAiPack(pack) && (
+              <span className="storage-pill pill-noai" title="Active pack contains zero AI-generated items">
+                No-AI Pack
+              </span>
+            )}
             {aiConfig.noAiMode && (
               <span className="storage-pill pill-noai" title="Global No-AI mode active">
                 No-AI
@@ -556,6 +562,15 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               setTab("practice");
             }}
             onPackInstalled={handlePackInstalled}
+            onPackUpdated={(updated) => {
+              setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+            }}
+            onOpenItem={(itemId) => {
+              setObjectiveFilter("all");
+              setSource("all");
+              setSelectedId(itemId);
+              setTab("practice");
+            }}
             onOpenSettings={() => setTab("settings")}
           />
         )}

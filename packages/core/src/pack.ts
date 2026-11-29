@@ -15,6 +15,15 @@ export const Objective = z.object({
   title: z.string().min(1),
 });
 
+/** Maps a prior exam version's objective onto a new blueprint so mastery carries over (plan §7). */
+export const ObjectiveCrosswalk = z.object({
+  fromExamCode: z.string().min(1),
+  fromObjectiveId: z.string().min(1),
+  toObjectiveId: z.string().min(1),
+  weight: z.number().gt(0).max(1).default(1),
+});
+export type ObjectiveCrosswalk = z.infer<typeof ObjectiveCrosswalk>;
+
 export const Blueprint = z.object({
   maxQuestions: z.number().int().positive(),
   minutes: z.number().int().positive(),
@@ -31,15 +40,26 @@ export const Exam = z
     /** Format facts as published by the exam vendor; verify before each release. */
     blueprint: Blueprint,
     objectives: z.array(Objective).min(1),
+    /** Optional objective mappings from an older exam version for mastery carryover (plan §7). */
+    crosswalks: z.array(ObjectiveCrosswalk).optional(),
   })
   .superRefine((e, ctx) => {
     const sum = e.blueprint.domains.reduce((s, d) => s + d.weight, 0);
     if (Math.abs(sum - 1) > 0.001)
       ctx.addIssue({ code: "custom", message: `domain weights sum to ${sum}, not 1`, path: ["blueprint", "domains"] });
     const domainIds = new Set(e.blueprint.domains.map((d) => d.id));
+    const objIds = new Set(e.objectives.map((o) => o.id));
     e.objectives.forEach((o, i) => {
       if (!domainIds.has(o.domainId))
         ctx.addIssue({ code: "custom", message: `objective ${o.id} has unknown domain ${o.domainId}`, path: ["objectives", i] });
+    });
+    e.crosswalks?.forEach((cw, i) => {
+      if (!objIds.has(cw.toObjectiveId))
+        ctx.addIssue({
+          code: "custom",
+          message: `crosswalk target objective ${cw.toObjectiveId} not found in ${e.code}`,
+          path: ["crosswalks", i, "toObjectiveId"],
+        });
     });
     const { min, max } = e.blueprint.scale;
     if (!(min < e.blueprint.passingScore && e.blueprint.passingScore <= max))
@@ -73,3 +93,11 @@ export const Pack = z
     });
   });
 export type Pack = z.infer<typeof Pack>;
+
+/**
+ * True when a pack has items and ZERO items were AI-generated (plan §10b).
+ * Used to display the "No-AI Verified" badge so friends know nothing in the pack came from an AI model.
+ */
+export function isNoAiPack(pack: Pack): boolean {
+  return pack.items.length > 0 && pack.items.every((item) => item.provenance.method !== "ai_generated");
+}

@@ -1,11 +1,11 @@
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import {
   generateItemFromNotes,
   type AIConfig,
   type RuntimeGeneratableType,
 } from "@kenning/ai";
-import { buildPackFromCsv, buildPackFromNotes, checkPack, Pack } from "@kenning/core";
-import type { Repository } from "@kenning/storage";
+import { buildPackFromCsv, buildPackFromNotes, checkPack, extractNoteOutline, isNoAiPack, Pack } from "@kenning/core";
+import type { ItemReport, Repository } from "@kenning/storage";
 import { buildProvider } from "./aiRuntime.ts";
 
 const SAMPLE_NOTES = `# Network Fundamentals
@@ -23,6 +23,7 @@ const SAMPLE_NOTES = `# Network Fundamentals
 4. Block attacker indicators at the perimeter firewall
 
 True: Implicit deny blocks any packet that does not match an explicit allow rule.
+Firewalls evaluate rules top-down and enforce ==implicit deny== when no rule matches.
 `;
 
 export function LibraryView({
@@ -33,6 +34,8 @@ export function LibraryView({
   repo,
   onSelectPack,
   onPackInstalled,
+  onPackUpdated,
+  onOpenItem,
   onOpenSettings,
 }: {
   packs: Pack[];
@@ -42,6 +45,8 @@ export function LibraryView({
   repo: Repository;
   onSelectPack: (packId: string) => void;
   onPackInstalled: (pack: Pack) => Promise<void>;
+  onPackUpdated: (pack: Pack) => void;
+  onOpenItem: (itemId: string) => void;
   onOpenSettings: () => void;
 }) {
   const activePack = packs.find((p) => p.id === activePackId) ?? packs[0]!;
@@ -50,6 +55,8 @@ export function LibraryView({
   const [sourceTitle, setSourceTitle] = useState("My Study Notes.md");
   const [notesText, setNotesText] = useState("");
   const [format, setFormat] = useState<"markdown" | "csv">("markdown");
+  const [outlineOverrides, setOutlineOverrides] = useState<Record<string, string>>({});
+  const [reports, setReports] = useState<ItemReport[]>([]);
   const [aiType, setAiType] = useState<RuntimeGeneratableType>("mcq.single");
   const [aiObjective, setAiObjective] = useState(activeExam.objectives[0]!.id);
   const [aiVerify, setAiVerify] = useState(true);
@@ -57,6 +64,31 @@ export function LibraryView({
   const [sharedBy, setSharedBy] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const detectedOutline = useMemo(
+    () => (format === "markdown" && notesText.trim() ? extractNoteOutline(notesText) : []),
+    [format, notesText],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void repo.listItemReports(activePack.id).then((rows) => {
+      if (!cancelled) setReports(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [repo, activePack.id]);
+
+  const handleRetireItem = async (itemId: string) => {
+    setError(null);
+    const remaining = activePack.items.filter((i) => i.id !== itemId);
+    if (remaining.length === activePack.items.length) return;
+    const updated: Pack = { ...activePack, items: remaining };
+    await repo.upsertPack(updated);
+    onPackUpdated(updated);
+    setStatus(`Retired reported item "${itemId}" from ${activePack.title}.`);
+  };
 
   const handleExportKpack = async (packToExport: Pack) => {
     setError(null);
@@ -126,11 +158,11 @@ export function LibraryView({
       const res =
         format === "csv"
           ? buildPackFromCsv(notesText, { sourceTitle: title })
-          : buildPackFromNotes(notesText, { sourceTitle: title });
+          : buildPackFromNotes(notesText, { sourceTitle: title, outlineOverrides });
       await repo.upsertPack(res.pack);
       await onPackInstalled(res.pack);
       setStatus(
-        `Created "${res.pack.title}" (${res.pack.items.length} items: ${res.stats.matching} matching, ${res.stats.ordering} ordering, ${res.stats.mcq} MCQ, ${res.stats.tf} T/F) — badged Personal Upload · Rule-generated.`,
+        `Created "${res.pack.title}" (${res.pack.items.length} items: ${res.stats.flashcard} cards, ${res.stats.cloze} cloze, ${res.stats.matching} matching, ${res.stats.ordering} ordering, ${res.stats.mcq} MCQ, ${res.stats.tf} T/F) — badged No-AI Verified · Rule-generated.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -229,11 +261,19 @@ export function LibraryView({
         <div className="pack-cards">
           {packs.map((p) => {
             const active = p.id === activePackId;
+            const noAiVerified = isNoAiPack(p);
             return (
               <article key={p.id} className={`pack-card ${active ? "pack-card-active" : ""}`}>
                 <div className="pack-card-head">
                   <strong>{p.title}</strong>
-                  <span className="k-muted-text">v{p.version}</span>
+                  <div className="brand-pills">
+                    {noAiVerified && (
+                      <span className="storage-pill pill-noai" title="Zero AI-generated items in this pack">
+                        No-AI Verified
+                      </span>
+                    )}
+                    <span className="k-muted-text">v{p.version}</span>
+                  </div>
                 </div>
                 <p className="k-muted-text">
                   {p.certification.vendor} · {p.exams.length} exam{p.exams.length === 1 ? "" : "s"} (
@@ -298,14 +338,34 @@ export function LibraryView({
           </div>
 
           <label>
-            Paste notes or CSV
+            Paste notes or CSV (supports <code>==cloze==</code> and Anki <code>{`{{c1::answer}}`}</code>)
             <textarea
               rows={9}
               value={notesText}
               onChange={(e) => setNotesText(e.target.value)}
-              placeholder="# Topic&#10;Term: Definition&#10;1. First step&#10;2. Second step&#10;3. Third step"
+              placeholder="# Topic&#10;Term: Definition&#10;1. First step&#10;2. Second step&#10;3. Third step&#10;Key fact with ==highlighted cloze=="
             />
           </label>
+
+          {detectedOutline.length > 0 && (
+            <div className="outline-editor">
+              <strong>Proposed Topic Outline (edit headings before generating):</strong>
+              <div className="noai-row">
+                {detectedOutline.map((heading, idx) => (
+                  <label key={heading}>
+                    Topic 1.{idx + 1}
+                    <input
+                      aria-label={`Outline topic ${idx + 1}`}
+                      value={outlineOverrides[heading] ?? heading}
+                      onChange={(e) =>
+                        setOutlineOverrides((prev) => ({ ...prev, [heading]: e.target.value }))
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div>
             <button
@@ -318,6 +378,55 @@ export function LibraryView({
             </button>
           </div>
         </div>
+      </section>
+
+      <section className="exam-card">
+        <div className="k-section-head">
+          <div>
+            <h3>Reported Items · {activePack.title} ({reports.length})</h3>
+            <p className="k-muted-text">
+              Issues flagged during Practice appear here so you can inspect or retire bad questions locally.
+            </p>
+          </div>
+        </div>
+        {reports.length === 0 ? (
+          <p className="k-muted-text">No issues reported in this pack.</p>
+        ) : (
+          <table className="k-table">
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                <th scope="col">Reason</th>
+                <th scope="col">Note</th>
+                <th scope="col">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reports.map((r) => {
+                const exists = activePack.items.some((i) => i.id === r.itemId);
+                return (
+                  <tr key={r.id}>
+                    <td>
+                      <code>{r.itemId}</code>
+                    </td>
+                    <td>{r.reason.replace("_", " ")}</td>
+                    <td>{r.note}</td>
+                    <td>
+                      <div className="pack-card-actions">
+                        <button type="button" disabled={!exists} onClick={() => onOpenItem(r.itemId)}>
+                          Open
+                        </button>
+                        <button type="button" disabled={!exists} onClick={() => void handleRetireItem(r.itemId)}>
+                          {exists ? "Retire" : "Retired"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </section>
 
       <section className="exam-card">

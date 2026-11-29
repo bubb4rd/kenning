@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import {
+  createItemVariant,
   isReviewDue,
   primaryDomainForItem,
   TYPE_LABEL,
@@ -54,6 +55,19 @@ export function ReviewView({
   const currentCard =
     dueCards.find((c) => c.itemId === activeItemId) ?? (gradedCurrent ? examCards.find((c) => c.itemId === activeItemId) : dueCards[0]) ?? null;
   const currentItem = currentCard ? itemsById.get(currentCard.itemId) : null;
+  const isVariantRequeue = Boolean(
+    currentCard &&
+      currentItem &&
+      currentCard.lapses > 0 &&
+      currentItem.type !== "flashcard" &&
+      currentItem.type !== "short_answer" &&
+      currentItem.type !== "tf",
+  );
+  const renderedItem = useMemo(() => {
+    if (!currentItem || !currentCard || !isVariantRequeue) return currentItem;
+    const seed = currentCard.reps * 31 + currentCard.lapses * 97 + 13;
+    return createItemVariant(currentItem, seed);
+  }, [currentItem, currentCard, isVariantRequeue]);
 
   const handleGraded = async (g: Grade, response: AnyResponse) => {
     if (!currentItem) return;
@@ -98,12 +112,20 @@ export function ReviewView({
         </div>
       </header>
 
-      {currentItem && currentCard ? (
+      {renderedItem && currentCard ? (
         <section className="review-active">
           <div className="review-card-meta">
             <span>
               Stability: <strong>{currentCard.stability}d</strong> · Reps: <strong>{currentCard.reps}</strong> · Lapses:{" "}
               <strong>{currentCard.lapses}</strong>
+              {isVariantRequeue && (
+                <>
+                  {" "}
+                  <span className="storage-pill" title="Missed applied items return as shuffled/re-parameterized variants (plan §8)">
+                    Variant · re-queued after miss
+                  </span>
+                </>
+              )}
             </span>
             {gradedCurrent && (
               <button type="button" className="k-primary k-inline-btn" onClick={goNext}>
@@ -111,7 +133,11 @@ export function ReviewView({
               </button>
             )}
           </div>
-          <ItemView key={currentItem.id} item={currentItem} onGraded={(g, r) => void handleGraded(g, r)} />
+          <ItemView
+            key={`${renderedItem.id}-${currentCard.reps}-${currentCard.lapses}`}
+            item={renderedItem}
+            onGraded={(g, r) => void handleGraded(g, r)}
+          />
         </section>
       ) : (
         <section className="exam-card">

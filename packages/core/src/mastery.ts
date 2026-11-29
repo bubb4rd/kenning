@@ -182,3 +182,58 @@ export function computeReadiness(
     isEstimate: true,
   };
 }
+
+/**
+ * Carry over objective mastery from a retired exam version into a new exam blueprint
+ * using its declared `crosswalks` (plan §7 Version risk).
+ * Existing mastery records on `targetExam` are preserved untouched; carried-over scores
+ * are damped slightly toward the prior (0.5) when crosswalk weight < 1.
+ */
+export function carryOverMastery(
+  targetPackId: string,
+  targetExam: Exam,
+  priorMasteries: ObjectiveMastery[],
+  existingTargetMasteries: ObjectiveMastery[] = [],
+  nowIso = new Date().toISOString(),
+): ObjectiveMastery[] {
+  const crosswalks = targetExam.crosswalks ?? [];
+  if (crosswalks.length === 0) return [...existingTargetMasteries];
+
+  const existingByObj = new Map(existingTargetMasteries.map((m) => [m.objectiveId, m]));
+  const priorByKey = new Map(priorMasteries.map((m) => [`${m.examCode}:${m.objectiveId}`, m]));
+
+  // Group crosswalk entries by target objective id.
+  const incomingByTarget = new Map<string, Array<{ mastery: ObjectiveMastery; weight: number }>>();
+  for (const cw of crosswalks) {
+    if (existingByObj.has(cw.toObjectiveId)) continue;
+    const prev = priorByKey.get(`${cw.fromExamCode}:${cw.fromObjectiveId}`);
+    if (!prev || prev.attempts <= 0) continue;
+    const list = incomingByTarget.get(cw.toObjectiveId) ?? [];
+    list.push({ mastery: prev, weight: cw.weight });
+    incomingByTarget.set(cw.toObjectiveId, list);
+  }
+
+  const carried: ObjectiveMastery[] = [...existingTargetMasteries];
+  for (const [toObjId, sources] of incomingByTarget) {
+    const totalWeight = sources.reduce((s, x) => s + x.weight, 0);
+    if (totalWeight <= 0) continue;
+    const weightedScore =
+      sources.reduce((s, x) => {
+        const damped = DEFAULT_PRIOR + (x.mastery.score - DEFAULT_PRIOR) * x.weight;
+        return s + damped * x.weight;
+      }, 0) / totalWeight;
+    const attempts = sources.reduce((s, x) => s + x.mastery.attempts, 0);
+    const correctCount = sources.reduce((s, x) => s + x.mastery.correctCount, 0);
+    carried.push({
+      packId: targetPackId,
+      examCode: targetExam.code,
+      objectiveId: toObjId,
+      score: Math.min(MAX_MASTERY, Math.max(MIN_MASTERY, Number(weightedScore.toFixed(4)))),
+      attempts,
+      correctCount,
+      updatedAt: nowIso,
+    });
+  }
+
+  return carried;
+}

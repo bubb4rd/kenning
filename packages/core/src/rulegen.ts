@@ -8,6 +8,8 @@ export interface RuleGenOptions {
   packTitle?: string;
   /** Optional pack id slug. */
   packId?: string;
+  /** Optional user-edited topic outline overriding raw Markdown heading names (plan §10b). */
+  outlineOverrides?: Record<string, string>;
   now?: string;
 }
 
@@ -19,7 +21,29 @@ export interface RuleGenResult {
     mcq: number;
     tf: number;
     flashcard: number;
+    cloze: number;
   };
+}
+
+interface ClozeFact {
+  prompt: string;
+  answer: string;
+  hint?: string;
+  fullText: string;
+  topic: string;
+}
+
+/** Extract the proposed topic outline from Markdown headings for user editing before generation (plan §10b). */
+export function extractNoteOutline(markdown: string): string[] {
+  const topics: string[] = [];
+  for (const rawLine of markdown.split(/\r?\n/)) {
+    const m = rawLine.trim().match(/^#{1,4}\s+(.+)$/);
+    if (m) {
+      const title = m[1]!.trim();
+      if (title && !topics.includes(title)) topics.push(title);
+    }
+  }
+  return topics.length > 0 ? topics : ["General"];
 }
 
 interface TermPair {
@@ -68,7 +92,8 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
   const topics: string[] = [];
   let currentTopic = "General";
   const ensureTopic = (name: string) => {
-    const clean = name.trim() || "General";
+    const raw = name.trim() || "General";
+    const clean = (options.outlineOverrides?.[raw] ?? raw).trim() || raw;
     if (!topics.includes(clean)) topics.push(clean);
     return clean;
   };
@@ -76,6 +101,7 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
   const pairs: TermPair[] = [];
   const lists: StepList[] = [];
   const tfs: TfFact[] = [];
+  const clozes: ClozeFact[] = [];
 
   let activeList: string[] = [];
   let activeListPrompt = "";
@@ -129,6 +155,31 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
       continue;
     }
 
+    // Highlighted cloze text: `==answer==` or Anki `{{c1::answer}}` / `{{c1::answer::hint}}` (plan §10b)
+    const ankiCloze = line.match(/\{\{c\d+::([^:}]+)(?:::([^}]+))?\}\}/i);
+    const highlightCloze = !ankiCloze ? line.match(/==([^=]{2,80})==/) : null;
+    if (ankiCloze || highlightCloze) {
+      const answer = (ankiCloze ? ankiCloze[1]! : highlightCloze![1]!).trim();
+      const hint = ankiCloze?.[2]?.trim();
+      const cleaned = line.replace(/^(?:[-*]\s+)?/, "");
+      const fullText = cleaned
+        .replace(/\{\{c\d+::([^:}]+)(?:::[^}]+)?\}\}/gi, "$1")
+        .replace(/==([^=]+)==/g, "$1");
+      const prompt = ankiCloze
+        ? cleaned.replace(ankiCloze[0], hint ? `[${hint}]` : "[_____]")
+        : cleaned.replace(highlightCloze![0], "[_____]");
+      if (answer.length >= 2) {
+        clozes.push({
+          prompt,
+          answer,
+          hint,
+          fullText,
+          topic: ensureTopic(currentTopic),
+        });
+      }
+      continue;
+    }
+
     // Markdown table row: | Term | Definition |
     if (line.startsWith("|") && line.endsWith("|")) {
       const cells = line
@@ -154,7 +205,7 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
   }
   flushList();
 
-  return assemblePersonalPack(topics, pairs, lists, tfs, options);
+  return assemblePersonalPack(topics, pairs, lists, tfs, clozes, options);
 }
 
 /** Parse CSV or Quizlet-style TSV (`term,definition` or `term\tdefinition`) into a No-AI personal pack. */
@@ -177,7 +228,7 @@ export function buildPackFromCsv(text: string, options: RuleGenOptions): RuleGen
     pairs.push({ term, def, topic: "Imported Terms" });
   }
 
-  return assemblePersonalPack(["Imported Terms"], pairs, [], [], options);
+  return assemblePersonalPack(["Imported Terms"], pairs, [], [], [], options);
 }
 
 function assemblePersonalPack(
@@ -185,6 +236,7 @@ function assemblePersonalPack(
   pairs: TermPair[],
   lists: StepList[],
   tfs: TfFact[],
+  clozes: ClozeFact[],
   options: RuleGenOptions,
 ): RuleGenResult {
   const topics = rawTopics.length > 0 ? rawTopics : ["General"];
@@ -214,6 +266,7 @@ function assemblePersonalPack(
   let mcqCount = 0;
   let tfCount = 0;
   let flashcardCount = 0;
+  let clozeCount = 0;
 
   // Group pairs by topic to build Matching PBQs (up to 5 pairs per matching item) + MCQs with sibling distractors.
   const pairsByTopic = new Map<string, TermPair[]>();
@@ -357,9 +410,27 @@ function assemblePersonalPack(
     });
   }
 
+  // Cloze cards from ==highlighted== text or Anki {{c1::...}} syntax (plan §10b)
+  for (const c of clozes) {
+    const objId = objectiveByTopic.get(c.topic) ?? "1.1";
+    clozeCount++;
+    items.push({
+      id: `cloze-${slugify(c.topic)}-${clozeCount}`,
+      type: "short_answer",
+      objectives: [objId],
+      concepts: [slugify(c.answer)],
+      difficulty: 0.3,
+      provenance: prov,
+      prompt: `Fill in the blank: ${c.prompt}`,
+      accepted: [c.answer],
+      placeholder: c.hint ? `Hint: ${c.hint}` : undefined,
+      explanation: c.fullText,
+    });
+  }
+
   if (items.length === 0) {
     throw new Error(
-      "Could not extract any study items. Add 'Term: Definition' lines, a Markdown table, a numbered list (3+ steps), or CSV rows.",
+      "Could not extract any study items. Add 'Term: Definition' lines, ==highlighted cloze== text, a Markdown table, a numbered list (3+ steps), or CSV rows.",
     );
   }
 
@@ -395,6 +466,7 @@ function assemblePersonalPack(
       mcq: mcqCount,
       tf: tfCount,
       flashcard: flashcardCount,
+      cloze: clozeCount,
     },
   };
 }
