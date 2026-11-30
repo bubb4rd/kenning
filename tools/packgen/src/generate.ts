@@ -198,8 +198,43 @@ export function createProvider(name: string, model?: string): TextModelProvider 
       };
     }
 
+    case "google": {
+      const apiKey = process.env.GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY;
+      if (!apiKey) throw new Error("GEMINI_API_KEY environment variable is required for provider=google");
+      const targetModel = model ?? "gemini-2.5-flash";
+      return {
+        id: `google:${targetModel}`,
+        async generateJson(req) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: req.system }] },
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `${req.prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(req.jsonSchema)}`,
+                    },
+                  ],
+                },
+              ],
+              generationConfig: { responseMimeType: "application/json" },
+            }),
+          });
+          if (!res.ok) throw new Error(`Gemini API error ${res.status}: ${await res.text()}`);
+          const data = (await res.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("\n") ?? "";
+          return extractJsonBlock(text);
+        },
+      };
+    }
+
     default:
-      throw new Error(`Unknown provider "${name}". Supported: anthropic, openai, ollama, claude-cli`);
+      throw new Error(`Unknown provider "${name}". Supported: anthropic, openai, google, ollama, claude-cli`);
   }
 }
 
