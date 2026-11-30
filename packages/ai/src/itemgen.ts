@@ -9,9 +9,11 @@ import {
   McqMulti,
   McqSingle,
   Ordering,
+  searchChunks,
   TrueFalse,
   type ItemType,
   type Pack,
+  type SourceChunk,
 } from "@kenning/core";
 import { AIPolicyError, type AIProvider } from "./policy.ts";
 
@@ -43,6 +45,8 @@ export interface GenerateFromNotesInput {
   type: RuntimeGeneratableType;
   sourceTitle: string;
   notes: string;
+  /** Optional parsed document chunks for local BM25 grounding and page/chunk provenance. */
+  chunks?: SourceChunk[];
   /** Run cold independent-solve check before accepting the item (plan §9). */
   verify?: boolean;
 }
@@ -69,6 +73,15 @@ export async function generateItemFromNotes(input: GenerateFromNotesInput): Prom
   const schema = RUNTIME_SCHEMA[input.type];
   const now = new Date().toISOString();
 
+  const matchedChunks =
+    input.chunks && input.chunks.length > 0
+      ? searchChunks(input.chunks, `${input.objectiveId} ${objMeta?.title ?? ""}`, 4)
+      : [];
+  const contextBody =
+    matchedChunks.length > 0
+      ? matchedChunks.map((c) => `[Page ${c.page}${c.heading ? ` · ${c.heading}` : ""}]\n${c.text}`).join("\n\n")
+      : input.notes.slice(0, 6000);
+
   const raw = await input.provider.generate({
     system: [
       "You generate original study items grounded strictly in the user's provided notes.",
@@ -82,12 +95,21 @@ export async function generateItemFromNotes(input: GenerateFromNotesInput): Prom
       `Source title: ${input.sourceTitle}`,
       "",
       "User notes:",
-      input.notes.slice(0, 6000),
+      contextBody.slice(0, 6000),
     ].join("\n"),
     schema,
   });
 
   // Authoritatively stamp provenance so the model cannot forge origin/method (plan §13).
+  const sourceRef =
+    matchedChunks.length > 0
+      ? {
+          title: input.sourceTitle,
+          page: matchedChunks[0]!.page,
+          chunkIds: matchedChunks.map((c) => c.id),
+        }
+      : { title: input.sourceTitle };
+
   const stamped = {
     ...(raw as Record<string, unknown>),
     id: `ai-${input.type.replace(".", "-")}-${Date.now().toString(36)}`,
@@ -95,7 +117,7 @@ export async function generateItemFromNotes(input: GenerateFromNotesInput): Prom
     provenance: {
       origin: "personal_upload" as const,
       method: "ai_generated" as const,
-      sourceRef: { title: input.sourceTitle },
+      sourceRef,
       provider: input.provider.id,
       packVersion: `${input.pack.id}@${input.pack.version}`,
       createdAt: now,

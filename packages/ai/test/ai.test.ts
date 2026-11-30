@@ -229,6 +229,70 @@ describe("runtime AI item generation and Explain-it-Back", () => {
     });
   });
 
+  it("grounds AI generation in top-ranked uploaded chunks and stamps page + chunkIds provenance", async () => {
+    let capturedPrompt = "";
+    const provider: AIProvider = {
+      id: "openai-api",
+      name: "OpenAI",
+      kind: "api_key",
+      capabilities: { structuredOutput: true, vision: true, maxContext: 128000, allowPbq: true },
+      detect: async () => ({ available: true, detail: "ok" }),
+      generate: async ({ prompt, schema }) => {
+        capturedPrompt = prompt;
+        return schema.parse({
+          id: "tmp",
+          type: "mcq.single",
+          objectives: ["1.1"],
+          concepts: ["controls"],
+          difficulty: 0.45,
+          provenance: { origin: "personal_upload", method: "ai_generated" },
+          stem: "Which control category is exemplified by a mantrap preventing tailgating?",
+          choices: [
+            { id: "a", text: "Physical preventive control", why: "Correct. A mantrap physically blocks unauthorized entry." },
+            { id: "b", text: "Technical detective control", why: "Mantraps block entry physically rather than logging software events." },
+          ],
+          answer: "a",
+          explanation: "Mantraps are physical preventive controls.",
+        });
+      },
+    };
+
+    const res = await generateItemFromNotes({
+      provider,
+      pack: secPack,
+      examCode: "SY0-701",
+      objectiveId: "1.1",
+      type: "mcq.single",
+      sourceTitle: "Security-Handbook.pdf",
+      notes: "fallback notes",
+      chunks: [
+        {
+          id: "handbook-p1-c1",
+          sourceTitle: "Security-Handbook.pdf",
+          page: 1,
+          heading: "Cable Standards",
+          text: "Cat6a cabling supports 10 Gbps Ethernet up to 100 meters.",
+        },
+        {
+          id: "handbook-p7-c1",
+          sourceTitle: "Security-Handbook.pdf",
+          page: 7,
+          heading: "Security Controls",
+          text: "Compare and contrast various types of security controls: technical, managerial, operational, and physical preventive controls like mantraps.",
+        },
+      ],
+      verify: false,
+    });
+
+    expect(capturedPrompt).toContain("[Page 7 · Security Controls]");
+    expect(capturedPrompt).toContain("mantraps");
+    expect(res.item.provenance.sourceRef).toEqual({
+      title: "Security-Handbook.pdf",
+      page: 7,
+      chunkIds: ["handbook-p7-c1"],
+    });
+  });
+
   it("grades Explain-it-Back explanations with structured feedback", async () => {
     const provider: AIProvider = {
       id: "openai-api",

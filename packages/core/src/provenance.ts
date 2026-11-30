@@ -64,6 +64,9 @@ export function provenanceLabel(p: Provenance): { badge: string; method: string 
   let badge = ORIGIN_LABEL[p.origin];
   if (p.sourceRef && (p.origin === "personal_upload" || p.origin === "shared")) {
     badge += ` · ${p.sourceRef.title}`;
+    if (p.sourceRef.page) {
+      badge += ` · p. ${p.sourceRef.page}`;
+    }
   }
   return { badge, method: METHOD_LABEL[p.method] };
 }

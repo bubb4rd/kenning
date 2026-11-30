@@ -89,7 +89,7 @@ Missed PBQs come back as variants with new subnets, shuffled choices or re-rolle
 
 A pack is content only: a blueprint (question count, time, scoring, domain weights), objectives and items. Adding an exam needs no code. Every item shows where it came from (Kenning curated, your own notes, AI-generated, or AI-generated and reviewed by a person), and you can filter practice and simulations by source.
 
-Your own material works too. Paste Markdown notes or a CSV/Quizlet deck in **Packs**, and headings, tables, lists, numbered steps and `==cloze==` marks become questions on your machine, with no AI involved. Packs are shared as `.kpack` files, checked against their SHA-256 before install.
+Your own material works too. Import PDFs, Word (`.docx`) handouts, PowerPoint (`.pptx`) slide decks, Anki (`.apkg`) decks, Markdown notes, or CSV/Quizlet exports in **Packs** — headings, tables, lists, numbered steps, and `==cloze==` marks become questions with page or slide citations on your machine, with no AI involved. Packs are shared as `.kpack` files, checked against their SHA-256 before install.
 
 ## AI and privacy
 

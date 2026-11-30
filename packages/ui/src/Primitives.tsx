@@ -36,6 +36,7 @@ export function emblemForPack(packId: string, title = ""): EmblemKind {
   if (hay.includes("net") || hay.includes("n10")) return "netplus";
   if (hay.includes("aplus") || hay.includes("a+") || hay.includes("220-")) return "aplus";
   if (hay.includes("anki") || hay.includes("csv") || hay.includes("card")) return "anki";
+  if (hay.includes("pdf")) return "pdf";
   return "notebook";
 }
 
