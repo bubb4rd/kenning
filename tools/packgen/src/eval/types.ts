@@ -19,6 +19,21 @@ export interface EvalOptions {
   minItemsPerObjective?: number;
   /** Strict mode: treat warnings as exit code 2. */
   strict?: boolean;
+  /** Verify sourceRef URLs over HTTP (cached). */
+  checkUrls?: boolean;
+  /** Run Tier 2 behavioral/adversarial LLM graders (cached by item sha256). */
+  solve?: boolean;
+  /** Bypass .cache/kenning-eval reads/writes when true. */
+  noCache?: boolean;
+  /** Custom cache directory (defaults to .cache/kenning-eval). */
+  cacheDir?: string;
+}
+
+export interface ChoiceOnlyStats {
+  evaluated: number;
+  correct: number;
+  highConfidenceCorrect: number;
+  accuracyPct: number;
 }
 
 export interface EvalItemScore {
@@ -35,7 +50,7 @@ export interface EvalReport {
   packVersion: string;
   packTitle: string;
   evaluatedAt: string;
-  mode: "static-only" | "full";
+  mode: "static-only" | "urls" | "full";
   totalItems: number;
   evaluatedItems: number;
   unreviewedAiCount: number;
@@ -44,6 +59,8 @@ export interface EvalReport {
   passed: boolean;
   /** Exit code per CLI contract: 0 pass, 1 hard error, 2 warning under --strict. */
   exitCode: 0 | 1 | 2;
+  cacheStats?: { hits: number; misses: number };
+  choiceOnlyStats?: ChoiceOnlyStats;
   byRule: Record<string, { severity: EvalSeverity; count: number }>;
   findings: EvalFinding[];
   /** Items with findings ranked worst-first (errors desc, then warnings desc). */

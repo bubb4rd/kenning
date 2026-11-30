@@ -3,9 +3,10 @@ import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Pack, type ItemType } from "@kenning/core";
 import { createKpackBundle, verifyKpackBundle } from "./bundle.ts";
+import { selectCrossFamilyProviderName } from "./eval/behavioral.ts";
 import { formatEvalMarkdown, formatEvalTerminal } from "./eval/report.ts";
-import { evaluatePackStatic } from "./eval/static.ts";
-import { createProvider, generateItems } from "./generate.ts";
+import { runPackEval } from "./eval/run.ts";
+import { createProvider, generateItems, type TextModelProvider } from "./generate.ts";
 import { approveItems, formatItemForReview, listUnreviewed } from "./review.ts";
 import { analyzePack, formatAnalysis } from "./validate.ts";
 
@@ -14,15 +15,27 @@ const HELP = `packgen — Kenning content pack CLI
 Usage:
   packgen validate <pack.json> [--json]
   packgen stats <pack.json> [--json]
-  packgen eval <pack.json> [--static-only] [--check-urls] [--solve] [--json] [--strict] [--out <report.md>] [--filter <itemId|domain>] [--no-cache]
+  packgen eval <pack.json> [--static-only] [--check-urls] [--solve] [--judge <name>] [--fast-judge <name>] [--model <id>] [--json] [--strict] [--out <report.md>] [--filter <itemId|domain>] [--no-cache]
   packgen review <pack.json> [--item <id>] [--approve <id[,id...]> | --approve-all]
   packgen generate <pack.json> --objective <id> --type <itemType> [--count <n>] [--provider <name>] [--model <id>] [--verify] [--write]
   packgen bundle <pack.json> [--out <file.kpack>] [--strict]
   packgen verify-bundle <file.kpack>
 
 Item types: mcq.single, mcq.multi, tf, flashcard, short_answer, matching, ordering, pbq.firewall, pbq.config, pbq.log, pbq.topology, pbq.terminal, pbq.hotspot
-Providers:  anthropic, openai, ollama, claude-cli
+Providers:  anthropic, openai, google, ollama, claude-cli
 `;
+
+const BOOLEAN_FLAGS = new Set([
+  "json",
+  "strict",
+  "static-only",
+  "check-urls",
+  "solve",
+  "no-cache",
+  "approve-all",
+  "verify",
+  "write",
+]);
 
 function parseFlags(args: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
   const positional: string[] = [];
@@ -32,7 +45,7 @@ function parseFlags(args: string[]): { positional: string[]; flags: Record<strin
     if (a.startsWith("--")) {
       const key = a.slice(2);
       const next = args[i + 1];
-      if (next && !next.startsWith("--")) {
+      if (!BOOLEAN_FLAGS.has(key) && next && !next.startsWith("--")) {
         flags[key] = next;
         i++;
       } else {
@@ -81,16 +94,53 @@ async function main() {
     case "eval": {
       const file = positional[0];
       if (!file) throw new Error("Missing <pack.json> path");
-      if (flags["check-urls"] || flags.solve) {
-        throw new Error(
-          "--check-urls and --solve (Tier 2 URL verification & adversarial LLM graders) ship in PR 2. Pass --static-only for Tier 1.",
-        );
-      }
       const raw = await readJsonFile(file);
-      const report = evaluatePackStatic(raw, {
-        strict: Boolean(flags.strict),
-        filter: typeof flags.filter === "string" ? flags.filter : undefined,
-      });
+      const staticOnly = Boolean(flags["static-only"]);
+      const checkUrls = !staticOnly && Boolean(flags["check-urls"]);
+      const solve = !staticOnly && Boolean(flags.solve);
+
+      const providerCache = new Map<string, TextModelProvider>();
+      const getProvider = (name: string, model?: string) => {
+        const key = `${name}:${model ?? ""}`;
+        let p = providerCache.get(key);
+        if (!p) {
+          p = createProvider(name, model);
+          providerCache.set(key, p);
+        }
+        return p;
+      };
+
+      const explicitJudge = typeof flags.judge === "string" ? flags.judge : undefined;
+      const judgeModel = typeof flags.model === "string" ? flags.model : undefined;
+      const fastJudgeName = typeof flags["fast-judge"] === "string" ? flags["fast-judge"] : undefined;
+
+      const report = await runPackEval(
+        raw,
+        {
+          strict: Boolean(flags.strict),
+          filter: typeof flags.filter === "string" ? flags.filter : undefined,
+          checkUrls,
+          solve,
+          noCache: Boolean(flags["no-cache"]),
+        },
+        solve
+          ? {
+              expertJudge: explicitJudge ? getProvider(explicitJudge, judgeModel) : undefined,
+              fastJudge: fastJudgeName ? getProvider(fastJudgeName) : undefined,
+              judgeForItem: explicitJudge
+                ? undefined
+                : (item) => {
+                    const pick = selectCrossFamilyProviderName(item.provenance.provider, {
+                      hasAnthropic: Boolean(process.env.ANTHROPIC_API_KEY),
+                      hasOpenAi: Boolean(process.env.OPENAI_API_KEY),
+                      hasGoogle: Boolean(process.env.GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY),
+                      hasClaudeCli: true,
+                    });
+                    return getProvider(pick.provider, judgeModel);
+                  },
+            }
+          : {},
+      );
 
       if (typeof flags.out === "string") {
         await writeFile(resolvePath(flags.out), `${formatEvalMarkdown(report)}\n`, "utf8");

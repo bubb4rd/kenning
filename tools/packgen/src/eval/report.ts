@@ -10,6 +10,15 @@ export function formatEvalTerminal(report: EvalReport): string {
   lines.push(
     `Scope: ${report.evaluatedItems}/${report.totalItems} items | Errors: ${report.errorCount} | Warnings: ${report.warningCount} | Unreviewed AI: ${report.unreviewedAiCount}`,
   );
+  if (report.choiceOnlyStats && report.choiceOnlyStats.evaluated > 0) {
+    const c = report.choiceOnlyStats;
+    lines.push(
+      `Choice-only blind guess: ${c.correct}/${c.evaluated} (${c.accuracyPct}%, high-conf: ${c.highConfidenceCorrect})`,
+    );
+  }
+  if (report.cacheStats) {
+    lines.push(`Cache: ${report.cacheStats.hits} hit(s), ${report.cacheStats.misses} miss(es)`);
+  }
 
   const ruleEntries = Object.entries(report.byRule).sort(
     (a, b) => (a[1].severity === "error" ? -1 : 1) - (b[1].severity === "error" ? -1 : 1) || b[1].count - a[1].count,
@@ -57,6 +66,15 @@ export function formatEvalMarkdown(report: EvalReport): string {
   lines.push(`- **Status:** ${report.passed ? "PASS" : `FAIL (exit ${report.exitCode})`}`);
   lines.push(`- **Evaluated:** ${report.evaluatedItems} / ${report.totalItems} items`);
   lines.push(`- **Errors:** ${report.errorCount} | **Warnings:** ${report.warningCount} | **Unreviewed AI:** ${report.unreviewedAiCount}`);
+  if (report.choiceOnlyStats && report.choiceOnlyStats.evaluated > 0) {
+    const c = report.choiceOnlyStats;
+    lines.push(
+      `- **Choice-only blind guessing:** ${c.correct}/${c.evaluated} (${c.accuracyPct}%, high-confidence: ${c.highConfidenceCorrect})`,
+    );
+  }
+  if (report.cacheStats) {
+    lines.push(`- **Cache:** ${report.cacheStats.hits} hits, ${report.cacheStats.misses} misses`);
+  }
   lines.push("");
 
   const ruleEntries = Object.entries(report.byRule).sort((a, b) => b[1].count - a[1].count);
