@@ -17,6 +17,7 @@ jobs:
           node-version: 20.19.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm release:check
       - run: pnpm test
       - run: pnpm typecheck
       - run: pnpm packgen validate packs/secplus-701/pack.json
@@ -48,4 +49,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @kenning/desktop build
       - working-directory: apps/desktop/src-tauri
-        run: cargo check
+        run: cargo test

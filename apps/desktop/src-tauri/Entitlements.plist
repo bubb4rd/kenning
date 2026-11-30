@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Required by WKWebView JavaScriptCore JIT under Hardened Runtime -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <!-- Required by WebKit / WASM (sql.js, pdfjs-dist) under Hardened Runtime -->
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <!-- Required for optional AI API calls and manual app update checks -->
+  <key>com.apple.security.network.client</key>
+  <true/>
+</dict>
+</plist>

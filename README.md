@@ -103,9 +103,11 @@ Everything except the optional tutor works offline: curated packs, practice, sim
 
 <p align="center"><img src="docs/assets/privacy.png" width="760" alt="AI & privacy: Nothing leaves this computer, a No-AI mode switch, and local model providers that aren't running"></p>
 
-## Build from source
+## Build from source & releases
 
-There are no signed releases yet. You need Node 20.19+, pnpm 9 and stable Rust.
+Desktop installers (signed & notarized macOS universal `.dmg`, Windows `.exe`/`.msi`, Tauri updater metadata, and `.kpack` bundles) are built by [`.github/workflows/release.yml`](.github/workflows/release.yml) on `v*` tags — see [docs/releasing.md](docs/releasing.md) for signing setup and verification.
+
+To build from source, you need Node 20.19+, pnpm 9 and stable Rust:
 
 ```sh
 pnpm install

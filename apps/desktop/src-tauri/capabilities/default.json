@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Main window with local SQLite persistence.",
   "windows": ["main"],
-  "permissions": ["core:default", "sql:default"]
+  "permissions": ["core:default", "sql:default", "updater:default", "process:default"]
 }
