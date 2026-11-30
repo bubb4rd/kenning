@@ -33,6 +33,19 @@ export const PRIMARY_SOURCE_ALLOWLIST = new Set([
   "aicpa-cima.com",
   "first.org",
   "iso.org",
+  "iana.org",
+  "learn.microsoft.com",
+  "support.apple.com",
+  "developer.android.com",
+  "man7.org",
+  "usb.org",
+  "uefi.org",
+  "nvmexpress.org",
+  "pcisig.com",
+  "bluetooth.com",
+  "nfc-forum.org",
+  "vesa.org",
+  "snia.org",
 ]);
 
 /** Known untrusted, crowd-edited, blog, or brain-dump hosts that must hard-fail. */
