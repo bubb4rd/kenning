@@ -553,7 +553,7 @@
         "eap-tls",
         "radius"
       ],
-      "difficulty": 0.6,
+      "difficulty": 0.65,
       "provenance": {
         "origin": "kenning_curated",
         "method": "ai_generated",
@@ -1000,7 +1000,7 @@
         "sourceRef": {
           "title": "MITRE ATT&CK Enterprise Matrix — Adversary Tactics & Techniques",
           "publisher": "MITRE",
-          "url": "https://attack.mitre.org/"
+          "url": "https://attack.mitre.org/matrices/enterprise/"
         }
       },
       "prompt": "Match each observed log or traffic indicator to the most likely attack type. Not every attack type is used.",
@@ -1471,7 +1471,7 @@
           "url": "https://datatracker.ietf.org/doc/html/rfc6066"
         }
       },
-      "stem": "A privacy-focused web platform wants clients to verify TLS certificate revocation status without each client contacting the CA's OCSP responder directly during the handshake. Which mechanism meets this goal?",
+      "stem": "A privacy-focused web platform wants clients to verify TLS certificate revocation status without each client contacting the Certificate Authority directly during the handshake. Which mechanism meets this goal?",
       "choices": [
         {
           "id": "a",
@@ -1566,7 +1566,7 @@
         "sourceRef": {
           "title": "MITRE ATT&CK Enterprise Matrix — Adversary Tactics & Techniques",
           "publisher": "MITRE",
-          "url": "https://attack.mitre.org/"
+          "url": "https://attack.mitre.org/matrices/enterprise/"
         }
       },
       "stem": "Attackers targeting aerospace engineers compromise an industry standards forum that the engineers visit weekly, injecting drive-by exploit code into the login page. What type of attack vector is this?",
@@ -1715,7 +1715,7 @@
         "sourceRef": {
           "title": "MITRE ATT&CK Enterprise Matrix — Adversary Tactics & Techniques",
           "publisher": "MITRE",
-          "url": "https://attack.mitre.org/"
+          "url": "https://attack.mitre.org/matrices/enterprise/"
         }
       },
       "stem": "A SOC analyst notices a single workstation sending thousands of unusually long, high-entropy TXT subdomain queries every hour to an obscure newly registered domain. What is the MOST likely malicious activity?",
@@ -1972,7 +1972,7 @@
         "sourceRef": {
           "title": "PCI Data Security Standard (PCI DSS) v4.0",
           "publisher": "PCI Security Standards Council",
-          "url": "https://www.pcisecuritystandards.org/"
+          "url": "https://www.pcisecuritystandards.org/document_library/"
         }
       },
       "stem": "A retailer replaces customer credit card numbers in its analytics database with random, non-mathematical placeholder strings mapped inside an isolated vault so the analytics environment is excluded from PCI DSS scope. Which technique is this?",
@@ -2291,7 +2291,7 @@
         },
         {
           "id": "b",
-          "text": "Suppress scanner-IP alerts only during its authorized window",
+          "text": "Tune the SIEM rule to exclude that source IP during its maintenance window",
           "why": "Correct. Scoped alert tuning eliminates known-benign noise while preserving detection for unauthorized scanning at all other times."
         },
         {
@@ -2944,7 +2944,7 @@
         "sourceRef": {
           "title": "CISA Phishing & Social Engineering Guidance",
           "publisher": "CISA",
-          "url": "https://www.cisa.gov/topics/cyber-threats-and-advisories/phishing"
+          "url": "https://www.cisa.gov/news-events/news/avoiding-social-engineering-and-phishing-attacks"
         }
       },
       "stem": "An attacker emails an accounts-payable clerk posing as the CFO, demanding an urgent wire transfer within 20 minutes to close a confidential acquisition and instructing the clerk not to call anyone. Which TWO social-engineering principles are being exploited?",
@@ -3475,7 +3475,7 @@
         "sourceRef": {
           "title": "MITRE ATT&CK Enterprise Matrix — Adversary Tactics & Techniques",
           "publisher": "MITRE",
-          "url": "https://attack.mitre.org/"
+          "url": "https://attack.mitre.org/matrices/enterprise/"
         }
       },
       "stem": "A SOC team places a fake AWS API key inside an internal Confluence page so that any attempt to authenticate with that key immediately triggers a high-confidence intrusion alert. What deception technique is this?",
@@ -3615,7 +3615,7 @@
         "ecdhe",
         "forward-secrecy"
       ],
-      "difficulty": 0.55,
+      "difficulty": 0.65,
       "provenance": {
         "origin": "kenning_curated",
         "method": "ai_generated",
@@ -3726,7 +3726,7 @@
         "sourceRef": {
           "title": "MITRE ATT&CK Enterprise Matrix — Adversary Tactics & Techniques",
           "publisher": "MITRE",
-          "url": "https://attack.mitre.org/"
+          "url": "https://attack.mitre.org/matrices/enterprise/"
         }
       },
       "scenario": "A bastion host (`bastion-01`) generated a spike in authentication logs overnight. Inspect `/var/log/auth.log` below to identify the attack pattern, attacker IP, compromised account, and best preventive control.",
@@ -3789,7 +3789,7 @@
         "sourceRef": {
           "title": "MITRE ATT&CK Enterprise Matrix — Adversary Tactics & Techniques",
           "publisher": "MITRE",
-          "url": "https://attack.mitre.org/"
+          "url": "https://attack.mitre.org/matrices/enterprise/"
         }
       },
       "stem": "A defense contractor discovers custom zero-day implants sitting quietly on its R&D network for 14 months, exfiltrating jet-engine schematics without demanding ransom. Which threat actor profile fits BEST?",
@@ -3888,7 +3888,7 @@
         "sourceRef": {
           "title": "CISA Phishing & Social Engineering Guidance",
           "publisher": "CISA",
-          "url": "https://www.cisa.gov/topics/cyber-threats-and-advisories/phishing"
+          "url": "https://www.cisa.gov/news-events/news/avoiding-social-engineering-and-phishing-attacks"
         }
       },
       "stem": "Employees receive text messages claiming their corporate VPN token expires in 10 minutes and linking to a lookalike login page hosted on a mobile-friendly domain. Which attack vector is this?",
@@ -4089,7 +4089,7 @@
         "sourceRef": {
           "title": "MITRE ATT&CK Enterprise Matrix — Adversary Tactics & Techniques",
           "publisher": "MITRE",
-          "url": "https://attack.mitre.org/"
+          "url": "https://attack.mitre.org/matrices/enterprise/"
         }
       },
       "stem": "An identity provider logs a successful sign-in for `m.chen` from Chicago at 09:05 UTC, followed by another successful sign-in for `m.chen` from Singapore at 09:18 UTC without corporate VPN exit nodes in either city. What indicator is this?",
@@ -4189,7 +4189,7 @@
         "sourceRef": {
           "title": "MITRE ATT&CK Enterprise Matrix — Adversary Tactics & Techniques",
           "publisher": "MITRE",
-          "url": "https://attack.mitre.org/"
+          "url": "https://attack.mitre.org/matrices/enterprise/"
         }
       },
       "stem": "Instead of dropping a custom `.exe` to disk, an intruder uses built-in Windows `PowerShell -EncodedCommand`, `WMI`, and `certutil` to move laterally and evade signature-based antivirus. What technique is this?",
@@ -4297,7 +4297,7 @@
         "sourceRef": {
           "title": "CISA Understanding and Responding to Distributed Denial-of-Service Attacks",
           "publisher": "CISA",
-          "url": "https://www.cisa.gov/sites/default/files/2023-03/understanding-and-responding-to-ddos-attacks_508c.pdf"
+          "url": "https://www.cisa.gov/sites/default/files/publications/understanding-and-responding-to-ddos-attacks_508c.pdf"
         }
       },
       "stem": "An online ticketing portal expects volumetric and application-layer DDoS attacks during a major concert launch. Which TWO controls BEST preserve availability?",
@@ -4868,7 +4868,7 @@
         "dmarc",
         "email-security"
       ],
-      "difficulty": 0.55,
+      "difficulty": 0.65,
       "provenance": {
         "origin": "kenning_curated",
         "method": "ai_generated",
@@ -5774,7 +5774,7 @@
         "sourceRef": {
           "title": "PCI Data Security Standard (PCI DSS) v4.0",
           "publisher": "PCI Security Standards Council",
-          "url": "https://www.pcisecuritystandards.org/"
+          "url": "https://www.pcisecuritystandards.org/document_library/"
         }
       },
       "stem": "A merchant suffers a cardholder data breach after failing to maintain PCI DSS controls. Which consequence is MOST directly tied to PCI DSS non-compliance (rather than criminal statute)?",
@@ -5985,7 +5985,7 @@
         "sourceRef": {
           "title": "CISA Phishing & Social Engineering Guidance",
           "publisher": "CISA",
-          "url": "https://www.cisa.gov/topics/cyber-threats-and-advisories/phishing"
+          "url": "https://www.cisa.gov/news-events/news/avoiding-social-engineering-and-phishing-attacks"
         }
       },
       "stem": "An attacker registers `acrne-billing.com` (replacing the letter `m` with `r` and `n`) and sends fake invoice reminders to a company's customers to harvest portal logins. Which threat vector best describes this domain tactic?",
@@ -6025,7 +6025,7 @@
         "cloud-metadata",
         "web-vulnerabilities"
       ],
-      "difficulty": 0.55,
+      "difficulty": 0.65,
       "provenance": {
         "origin": "kenning_curated",
         "method": "ai_generated",
@@ -6136,7 +6136,7 @@
         "sourceRef": {
           "title": "MITRE ATT&CK Enterprise Matrix — Adversary Tactics & Techniques",
           "publisher": "MITRE",
-          "url": "https://attack.mitre.org/"
+          "url": "https://attack.mitre.org/matrices/enterprise/"
         }
       },
       "stem": "Attackers increasingly use living-off-the-land binaries (PowerShell, WMI) and in-memory payloads that never write a known malware file to disk. Why is Endpoint Detection and Response (EDR) more effective here than signature-only antivirus?",
@@ -6568,7 +6568,7 @@
         "hsts",
         "perfect-forward-secrecy"
       ],
-      "difficulty": 0.6,
+      "difficulty": 0.65,
       "provenance": {
         "origin": "kenning_curated",
         "method": "ai_generated",
