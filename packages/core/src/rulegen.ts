@@ -31,6 +31,7 @@ interface ClozeFact {
   hint?: string;
   fullText: string;
   topic: string;
+  page?: number;
 }
 
 /** Extract the proposed topic outline from Markdown headings for user editing before generation (plan §10b). */
@@ -50,18 +51,21 @@ interface TermPair {
   term: string;
   def: string;
   topic: string;
+  page?: number;
 }
 
 interface StepList {
   prompt: string;
   steps: string[];
   topic: string;
+  page?: number;
 }
 
 interface TfFact {
   statement: string;
   answer: boolean;
   topic: string;
+  page?: number;
 }
 
 function slugify(input: string): string {
@@ -105,6 +109,8 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
 
   let activeList: string[] = [];
   let activeListPrompt = "";
+  let activeListPage: number | undefined;
+  let currentPage: number | undefined;
 
   const flushList = () => {
     if (activeList.length >= 3) {
@@ -112,16 +118,27 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
         prompt: activeListPrompt || `Put the steps for ${currentTopic} in order.`,
         steps: [...activeList],
         topic: ensureTopic(currentTopic),
+        page: activeListPage,
       });
     }
     activeList = [];
     activeListPrompt = "";
+    activeListPage = undefined;
   };
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) {
       flushList();
+      continue;
+    }
+
+    // Page/slide marker emitted by PDF/DOCX/PPTX extractors
+    const pageMarker = line.match(/^<!--\s*kenning:page=(\d+)\s*-->$/i);
+    if (pageMarker) {
+      flushList();
+      const num = Number(pageMarker[1]);
+      if (Number.isInteger(num) && num > 0) currentPage = num;
       continue;
     }
 
@@ -138,6 +155,7 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
     if (numbered) {
       if (activeList.length === 0) {
         activeListPrompt = `Put the steps for "${currentTopic}" in the right order.`;
+        activeListPage = currentPage;
       }
       activeList.push(numbered[1]!.trim());
       continue;
@@ -151,6 +169,7 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
         answer: tfMatch[1]!.toLowerCase() === "true",
         statement: tfMatch[2]!.trim(),
         topic: ensureTopic(currentTopic),
+        page: currentPage,
       });
       continue;
     }
@@ -175,6 +194,7 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
           hint,
           fullText,
           topic: ensureTopic(currentTopic),
+          page: currentPage,
         });
       }
       continue;
@@ -191,7 +211,7 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
         const isSeparator = /^[-:\s]+$/.test(a!) && /^[-:\s]+$/.test(b!);
         const isHeader = /^(term|concept|protocol|item|name)$/i.test(a!);
         if (!isSeparator && !isHeader && a && b) {
-          pairs.push({ term: a, def: b, topic: ensureTopic(currentTopic) });
+          pairs.push({ term: a, def: b, topic: ensureTopic(currentTopic), page: currentPage });
         }
       }
       continue;
@@ -200,7 +220,7 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
     // Bullet or bare "Term - Definition" or "Term: Definition"
     const kv = line.match(/^(?:[-*]\s+)?(?:\*\*)?([^:*–—-]{2,60})(?:\*\*)?\s*(?::|–|—|\s-\s)\s+(.{4,})$/);
     if (kv) {
-      pairs.push({ term: kv[1]!.trim(), def: kv[2]!.trim(), topic: ensureTopic(currentTopic) });
+      pairs.push({ term: kv[1]!.trim(), def: kv[2]!.trim(), topic: ensureTopic(currentTopic), page: currentPage });
     }
   }
   flushList();
@@ -251,14 +271,14 @@ function assemblePersonalPack(
     return { id, domainId: "1", title };
   });
 
-  const prov = {
+  const provFor = (page?: number) => ({
     origin: "personal_upload" as const,
     method: "rule_generated" as const,
-    sourceRef: { title: options.sourceTitle },
+    sourceRef: page ? { title: options.sourceTitle, page } : { title: options.sourceTitle },
     provider: null,
     packVersion: `${packId}@0.1.0`,
     createdAt: now,
-  };
+  });
 
   const items: Item[] = [];
   let matchingCount = 0;
@@ -291,7 +311,7 @@ function assemblePersonalPack(
         objectives: [objId],
         concepts: [slugify(p.term)],
         difficulty: 0.25,
-        provenance: prov,
+        provenance: provFor(p.page),
         front: p.term,
         back: p.def,
         explanation: `${p.term}: ${p.def}`,
@@ -315,7 +335,7 @@ function assemblePersonalPack(
         objectives: [objId],
         concepts: [slugify(topic)],
         difficulty: 0.4,
-        provenance: prov,
+        provenance: provFor(chunk[0]?.page),
         prompt: `Match each term from "${topic}" to its definition.`,
         left,
         right: rotated,
@@ -362,7 +382,7 @@ function assemblePersonalPack(
           objectives: [objId],
           concepts: [slugify(target.term)],
           difficulty: 0.35,
-          provenance: prov,
+          provenance: provFor(target.page),
           stem: `Based on ${options.sourceTitle} (${topic}), which description BEST matches "${target.term}"?`,
           choices,
           answer: answerId,
@@ -385,7 +405,7 @@ function assemblePersonalPack(
       objectives: [objId],
       concepts: [slugify(list.topic)],
       difficulty: 0.45,
-      provenance: prov,
+      provenance: provFor(list.page),
       prompt: list.prompt,
       steps: shuffledSteps,
       correctOrder,
@@ -403,7 +423,7 @@ function assemblePersonalPack(
       objectives: [objId],
       concepts: [slugify(fact.topic)],
       difficulty: 0.25,
-      provenance: prov,
+      provenance: provFor(fact.page),
       statement: fact.statement,
       answer: fact.answer,
       explanation: `Marked ${fact.answer ? "True" : "False"} in ${options.sourceTitle}.`,
@@ -420,7 +440,7 @@ function assemblePersonalPack(
       objectives: [objId],
       concepts: [slugify(c.answer)],
       difficulty: 0.3,
-      provenance: prov,
+      provenance: provFor(c.page),
       prompt: `Fill in the blank: ${c.prompt}`,
       accepted: [c.answer],
       placeholder: c.hint ? `Hint: ${c.hint}` : undefined,

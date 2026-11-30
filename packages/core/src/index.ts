@@ -9,4 +9,5 @@ export * from "./mastery.ts";
 export * from "./exam.ts";
 export * from "./fsrs.ts";
 export * from "./rulegen.ts";
+export * from "./uploads.ts";
 export * from "./variants.ts";

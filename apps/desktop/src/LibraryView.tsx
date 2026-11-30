@@ -4,7 +4,17 @@ import {
   type AIConfig,
   type RuntimeGeneratableType,
 } from "@kenning/ai";
-import { buildPackFromCsv, buildPackFromNotes, checkPack, extractNoteOutline, isNoAiPack, Pack } from "@kenning/core";
+import {
+  buildPackFromApkg,
+  buildPackFromCsv,
+  buildPackFromNotes,
+  checkPack,
+  extractNoteOutline,
+  extractUploadedDocument,
+  isNoAiPack,
+  Pack,
+  type SourceChunk,
+} from "@kenning/core";
 import type { ItemReport, Repository } from "@kenning/storage";
 import {
   Button,
@@ -67,6 +77,7 @@ export function LibraryView({
 
   const [sourceTitle, setSourceTitle] = useState("My Study Notes.md");
   const [notesText, setNotesText] = useState("");
+  const [sourceChunks, setSourceChunks] = useState<SourceChunk[]>([]);
   const [format, setFormat] = useState<"markdown" | "csv">("markdown");
   const [outlineOverrides, setOutlineOverrides] = useState<Record<string, string>>({});
   const [reports, setReports] = useState<ItemReport[]>([]);
@@ -74,6 +85,7 @@ export function LibraryView({
   const [aiObjective, setAiObjective] = useState(activeExam.objectives[0]!.id);
   const [aiVerify, setAiVerify] = useState(true);
   const [aiBusy, setAiBusy] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
   const [sharedBy, setSharedBy] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -148,13 +160,15 @@ export function LibraryView({
         type: aiType,
         sourceTitle: sourceTitle.trim() || "Personal Notes",
         notes: notesText,
+        chunks: sourceChunks.length > 0 ? sourceChunks : undefined,
         verify: aiVerify,
       });
       const updated: Pack = { ...activePack, items: [...activePack.items, item] };
       await repo.upsertPack(updated);
       await onPackInstalled(updated);
+      const pageTag = item.provenance.sourceRef?.page ? ` · p. ${item.provenance.sourceRef.page}` : "";
       setStatus(
-        `Generated "${item.id}" via ${provider.name}${verified ? " (passed independent-solve check)" : ""} — badged Personal Upload · AI-generated.`,
+        `Generated "${item.id}" via ${provider.name}${verified ? " (passed independent-solve check)" : ""} — badged Personal Upload${pageTag} · AI-generated.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -187,9 +201,34 @@ export function LibraryView({
     if (!file) return;
     setError(null);
     setStatus(null);
+    setUploadBusy(true);
     try {
-      const text = await file.text();
-      if (file.name.endsWith(".kpack") || file.name.endsWith(".json")) {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith(".apkg")) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const res = await buildPackFromApkg(bytes, { sourceTitle: file.name });
+        await repo.upsertPack(res.pack);
+        await onPackInstalled(res.pack);
+        setStatus(
+          `Imported Anki deck "${res.pack.title}" (${res.pack.items.length} items: ${res.stats.flashcard} cards, ${res.stats.cloze} cloze, ${res.stats.mcq} MCQs) — badged No-AI Verified.`,
+        );
+      } else if (lower.endsWith(".pdf") || lower.endsWith(".docx") || lower.endsWith(".pptx")) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const workerSrc = lower.endsWith(".pdf")
+          ? (await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url")).default
+          : undefined;
+        const doc = await extractUploadedDocument(file.name, bytes, { workerSrc });
+        setSourceTitle(file.name);
+        setFormat("markdown");
+        setOutlineOverrides({});
+        setNotesText(doc.markdown);
+        setSourceChunks(doc.chunks);
+        const unit = doc.format === "pptx" ? "slide" : "page";
+        setStatus(
+          `Extracted "${file.name}" (${doc.pageCount} ${unit}${doc.pageCount === 1 ? "" : "s"}, ${doc.chunks.length} searchable chunks) into the generator below. Review the outline and click Generate.`,
+        );
+      } else if (lower.endsWith(".kpack") || lower.endsWith(".json")) {
+        const text = await file.text();
         const raw = JSON.parse(text) as Record<string, unknown>;
         const isKpack = raw.format === "kenning.kpack.v1" && raw.pack;
         if (isKpack) {
@@ -234,14 +273,18 @@ export function LibraryView({
           `Imported pack "${finalPack.title}" v${finalPack.version} (${finalPack.items.length} items)${friend ? ` · badged Shared · ${friend}` : ""}.`,
         );
       } else {
+        const text = await file.text();
         setSourceTitle(file.name);
-        setFormat(file.name.endsWith(".csv") || file.name.endsWith(".tsv") ? "csv" : "markdown");
+        setFormat(lower.endsWith(".csv") || lower.endsWith(".tsv") ? "csv" : "markdown");
+        setOutlineOverrides({});
+        setSourceChunks([]);
         setNotesText(text);
         setStatus(`Loaded "${file.name}" into the No-AI generator below.`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
+      setUploadBusy(false);
       e.target.value = "";
     }
   };
@@ -314,8 +357,13 @@ export function LibraryView({
         <div className="pack-import">
           <label className="file-upload-btn">
             <UploadIcon size={14} />
-            <span>Import a pack or notes file</span>
-            <input type="file" accept=".kpack,.json,.md,.txt,.csv,.tsv" onChange={(e) => void handleFileUpload(e)} />
+            <span>{uploadBusy ? "Reading file…" : "Import pack, PDF, slides, or Anki"}</span>
+            <input
+              type="file"
+              accept=".kpack,.json,.md,.txt,.csv,.tsv,.pdf,.docx,.pptx,.apkg"
+              disabled={uploadBusy}
+              onChange={(e) => void handleFileUpload(e)}
+            />
           </label>
           <label className="pack-import-from">
             <span>Shared by</span>
@@ -325,7 +373,9 @@ export function LibraryView({
               onChange={(e) => setSharedBy(e.target.value)}
             />
           </label>
-          <span className="k-muted-text">.kpack files are checked against their SHA-256 before install.</span>
+          <span className="k-muted-text">
+            .kpack files are checked by SHA-256; PDF, DOCX, PPTX, Markdown, CSV, and Anki .apkg are parsed locally.
+          </span>
         </div>
       </section>
 
@@ -336,7 +386,7 @@ export function LibraryView({
               Make a pack from your notes
             </h2>
             <p className="k-muted-text">
-              Headings, tables, lists, numbered steps and CSV decks become questions on this machine. No AI involved.
+              PDFs, DOCX/PPTX decks, Markdown notes, and CSV decks become questions on this machine. No AI involved.
             </p>
           </div>
           <Button
@@ -346,6 +396,8 @@ export function LibraryView({
             onClick={() => {
               setFormat("markdown");
               setSourceTitle("Sample Lecture Notes.md");
+              setOutlineOverrides({});
+              setSourceChunks([]);
               setNotesText(SAMPLE_NOTES);
             }}
           >
@@ -362,7 +414,7 @@ export function LibraryView({
             <label className="field-label">
               <span>Input format</span>
               <select value={format} onChange={(e) => setFormat(e.target.value as "markdown" | "csv")}>
-                <option value="markdown">Markdown notes (tables, lists, headings)</option>
+                <option value="markdown">Markdown / extracted document notes</option>
                 <option value="csv">CSV / Quizlet TSV (term,definition)</option>
               </select>
             </label>
@@ -405,6 +457,11 @@ export function LibraryView({
             <Button variant="primary" disabled={!notesText.trim()} onClick={() => void handleGenerateNoAi()}>
               Generate No-AI pack
             </Button>
+            {sourceChunks.length > 0 && (
+              <span className="k-muted-text">
+                {sourceChunks.length} indexed chunks ready with page/slide citations for AI generation.
+              </span>
+            )}
           </div>
         </div>
       </section>
