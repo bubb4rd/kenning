@@ -103,6 +103,7 @@ fn run_cli_bridge(provider: String, prompt: String, json_schema: String) -> Resu
     let result = match provider.as_str() {
         "claude-cli" => Command::new("claude")
             .current_dir(&sandbox)
+            .stdin(Stdio::null())
             .args([
                 "-p",
                 &prompt,
@@ -392,7 +393,7 @@ fn run_acp_agent(command: String, prompt: String) -> Result<String, String> {
                 "params": {
                     "protocolVersion": 1,
                     "clientCapabilities": {},
-                    "clientInfo": { "name": "kenning", "version": "0.1.0" }
+                    "clientInfo": { "name": "kenning", "version": env!("CARGO_PKG_VERSION") }
                 }
             }),
         )?;
@@ -446,7 +447,9 @@ fn run_acp_agent(command: String, prompt: String) -> Result<String, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_sql::Builder::default().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             store_api_key,
             get_api_key,
@@ -497,5 +500,20 @@ mod tests {
         .unwrap();
         let v2: Value = serde_json::from_str(String::from_utf8(buf2).unwrap().trim()).unwrap();
         assert_eq!(v2["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn tauri_config_updater_and_version_are_valid() {
+        let raw: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(
+            raw["version"].as_str(),
+            Some(env!("CARGO_PKG_VERSION")),
+            "tauri.conf.json version must match Cargo.toml"
+        );
+        let updater_cfg: tauri_plugin_updater::Config =
+            serde_json::from_value(raw["plugins"]["updater"].clone())
+                .expect("plugins.updater must deserialize cleanly for plugin startup");
+        assert!(!updater_cfg.endpoints.is_empty());
+        assert_eq!(updater_cfg.endpoints[0].scheme(), "https");
     }
 }

@@ -8,6 +8,8 @@
     "tauri": "pnpm --filter @kenning/desktop tauri",
     "packgen": "pnpm --filter @kenning/packgen packgen",
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "release:check": "node scripts/release-version.mjs check",
+    "release:bump": "node scripts/release-version.mjs bump"
   }
 }

@@ -21,6 +21,12 @@ import {
   isTauriRuntime,
   storeApiKey,
 } from "./aiRuntime.ts";
+import {
+  checkForAppUpdate,
+  getAppVersion,
+  relaunchApp,
+  type UpdateCheckResult,
+} from "./updater.ts";
 
 export function SettingsView({
   config,
@@ -33,6 +39,45 @@ export function SettingsView({
   const [draftKeys, setDraftKeys] = useState<Partial<Record<ProviderId, string>>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
+  const [appVersion, setAppVersion] = useState<string>("0.1.0");
+  const [updateState, setUpdateState] = useState<UpdateCheckResult | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [installProgress, setInstallProgress] = useState<number | null>(null);
+  const [installedVersion, setInstalledVersion] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getAppVersion().then(setAppVersion);
+  }, []);
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    setInstalledVersion(null);
+    try {
+      const res = await checkForAppUpdate();
+      setUpdateState(res);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (!updateState || updateState.status !== "available") return;
+    setInstallingUpdate(true);
+    setInstallProgress(0);
+    try {
+      await updateState.downloadAndInstall((pct) => setInstallProgress(pct));
+      setInstalledVersion(updateState.version);
+    } catch (err) {
+      setUpdateState({
+        status: "error",
+        currentVersion: updateState.currentVersion,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setInstallingUpdate(false);
+    }
+  };
 
   const runDetectAll = useCallback(async () => {
     setDetecting(true);
@@ -328,6 +373,76 @@ export function SettingsView({
           )}
         </section>
       ))}
+
+      <section className="sheet">
+        <div className="provider-head">
+          <div>
+            <h2 className="sheet-title" style={{ marginBottom: 4 }}>
+              App &amp; updates
+            </h2>
+            <p className="k-muted-text provider-group-sub" style={{ marginBottom: 0 }}>
+              Kenning v{appVersion}. Update checks are manual only — nothing phones home in the background.
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<RefreshIcon size={14} />}
+            disabled={checkingUpdate || installingUpdate}
+            onClick={() => void handleCheckUpdate()}
+          >
+            {checkingUpdate ? "Checking…" : "Check for updates"}
+          </Button>
+        </div>
+
+        {installedVersion ? (
+          <div className="provider-controls" style={{ marginTop: 12 }}>
+            <StatusBadge status="correct" label={`v${installedVersion} installed`} />
+            <Button variant="primary" size="sm" onClick={() => void relaunchApp()}>
+              Restart Kenning to finish update
+            </Button>
+          </div>
+        ) : updateState ? (
+          <div style={{ marginTop: 12 }}>
+            {updateState.status === "up_to_date" && (
+              <p className="k-muted-text">You are on the latest release (v{updateState.currentVersion}).</p>
+            )}
+            {updateState.status === "unavailable" && (
+              <p className="k-muted-text">{updateState.reason}</p>
+            )}
+            {updateState.status === "error" && (
+              <p className="provider-notice">Could not check for updates: {updateState.message}</p>
+            )}
+            {updateState.status === "available" && (
+              <div className="provider-row is-active">
+                <div className="provider-head">
+                  <div className="provider-title-row">
+                    <strong>Kenning v{updateState.version} available</strong>
+                    <StatusBadge status="correct" label="Signed update" />
+                  </div>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={installingUpdate}
+                    onClick={() => void handleInstallUpdate()}
+                  >
+                    {installingUpdate
+                      ? installProgress !== null
+                        ? `Downloading (${installProgress}%)…`
+                        : "Installing…"
+                      : "Download & install"}
+                  </Button>
+                </div>
+                {updateState.body && (
+                  <p className="k-muted-text provider-desc" style={{ whiteSpace: "pre-line" }}>
+                    {updateState.body}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        ) : null}
+      </section>
     </div>
   );
 }
