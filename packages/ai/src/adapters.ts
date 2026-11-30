@@ -177,7 +177,8 @@ export function createProviderAdapter(
           throw new Error("CLI bridge requires the Tauri desktop runtime.");
         }
         return generateWithRetry(req, async (prompt, jsonSchema) => {
-          const stdout = await deps.cliBridge!.run(bridgeId, `${req.system}\n\n${prompt}`, JSON.stringify(jsonSchema));
+          const { $schema: _ignored, ...cleanSchema } = jsonSchema;
+          const stdout = await deps.cliBridge!.run(bridgeId, `${req.system}\n\n${prompt}`, JSON.stringify(cleanSchema));
           try {
             const parsed = JSON.parse(stdout) as { structured_output?: unknown; result?: string };
             if (parsed.structured_output !== undefined) return parsed.structured_output;
