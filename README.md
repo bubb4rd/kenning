@@ -84,8 +84,8 @@ Missed PBQs come back as variants with new subnets, shuffled choices or re-rolle
 | Pack | Exams | Questions | PBQs |
 |---|---|---|---|
 | CompTIA Security+ | SY0-701 (28 objectives) | 116 | 22 |
-| CompTIA A+ | 220-1201 Core 1, 220-1202 Core 2 | 64 | 10 |
-| CompTIA Network+ | N10-009 (17 objectives) | 54 | 9 |
+| CompTIA A+ | 220-1201 Core 1, 220-1202 Core 2 | 66 | 10 |
+| CompTIA Network+ | N10-009 (17 objectives) | 55 | 9 |
 
 A pack is content only: a blueprint (question count, time, scoring, domain weights), objectives and items. Adding an exam needs no code. Every item shows where it came from (Kenning curated, your own notes, AI-generated, or AI-generated and reviewed by a person), and you can filter practice and simulations by source.
 
