@@ -167,12 +167,15 @@ async function evaluateSingleItemBehavioral(
   fast: TextModelProvider,
   urlRecords?: Map<string, UrlCheckRecord>,
 ): Promise<CachedItemVerdict> {
-  const findings: EvalFinding[] = [];
   const itemHash = canonicalItemHash(item);
-  let choiceOnly: CachedItemVerdict["choiceOnly"];
 
   // 1. Choice-Only Blind Guessing Test (MCQs only)
-  if (item.type === "mcq.single" || item.type === "mcq.multi") {
+  const choicePromise = (async (): Promise<{
+    choiceOnly?: CachedItemVerdict["choiceOnly"];
+    findings: EvalFinding[];
+  }> => {
+    const out: EvalFinding[] = [];
+    if (item.type !== "mcq.single" && item.type !== "mcq.multi") return { findings: out };
     const schema = item.type === "mcq.single" ? ChoiceOnlySingleSchema : ChoiceOnlyMultiSchema;
     const rawGuess = await fast.generateJson({
       system:
@@ -190,28 +193,30 @@ async function evaluateSingleItemBehavioral(
     });
 
     const parsed = schema.safeParse(rawGuess);
-    if (parsed.success) {
-      const g = grade(item as never, parsed.data as never);
-      choiceOnly = {
-        correct: g.correct,
-        confidence: parsed.data.confidence,
-        reasoning: parsed.data.reasoning,
-      };
-      if (g.correct && parsed.data.confidence === "high") {
-        findings.push({
-          ruleId: "mcq/choice-only-guessable",
-          severity: "warning",
-          tier: "tier2",
-          itemId: item.id,
-          message: `blind choice-only guesser picked the right answer with HIGH confidence without seeing the stem`,
-          detail: parsed.data.reasoning,
-        });
-      }
+    if (!parsed.success) return { findings: out };
+    const g = grade(item as never, parsed.data as never);
+    const choiceOnly: CachedItemVerdict["choiceOnly"] = {
+      correct: g.correct,
+      confidence: parsed.data.confidence,
+      reasoning: parsed.data.reasoning,
+    };
+    if (g.correct && parsed.data.confidence === "high") {
+      out.push({
+        ruleId: "mcq/choice-only-guessable",
+        severity: "warning",
+        tier: "tier2",
+        itemId: item.id,
+        message: `blind choice-only guesser picked the right answer with HIGH confidence without seeing the stem`,
+        detail: parsed.data.reasoning,
+      });
     }
-  }
+    return { choiceOnly, findings: out };
+  })();
 
   // 2. Blind Expert Solver Test (all graded types except self-rated flashcard)
-  if (item.type !== "flashcard") {
+  const solvePromise = (async (): Promise<EvalFinding[]> => {
+    const out: EvalFinding[] = [];
+    if (item.type === "flashcard") return out;
     const respSchema = ResponseSchemas[item.type];
     const ExpertSchema = z.object({
       response: respSchema,
@@ -226,7 +231,7 @@ async function evaluateSingleItemBehavioral(
     });
     const parsed = ExpertSchema.safeParse(rawSolve);
     if (!parsed.success) {
-      findings.push({
+      out.push({
         ruleId: "item/expert-disagreement",
         severity: "warning",
         tier: "tier2",
@@ -236,7 +241,7 @@ async function evaluateSingleItemBehavioral(
     } else {
       const g = grade(item as never, parsed.data.response as never);
       if (!g.correct) {
-        findings.push({
+        out.push({
           ruleId: "item/expert-disagreement",
           severity: "error",
           tier: "tier2",
@@ -245,7 +250,7 @@ async function evaluateSingleItemBehavioral(
           detail: parsed.data.reasoning,
         });
       } else if (parsed.data.alternateDefensible) {
-        findings.push({
+        out.push({
           ruleId: "item/expert-disagreement",
           severity: "warning",
           tier: "tier2",
@@ -255,10 +260,13 @@ async function evaluateSingleItemBehavioral(
         });
       }
     }
-  }
+    return out;
+  })();
 
   // 3. Source-Claim Entailment Critic
-  if (item.provenance.sourceRef) {
+  const entailPromise = (async (): Promise<EvalFinding[]> => {
+    const out: EvalFinding[] = [];
+    if (!item.provenance.sourceRef) return out;
     const ref = item.provenance.sourceRef;
     const excerpt = ref.url ? urlRecords?.get(ref.url)?.excerpt : undefined;
     const rawEntail = await expert.generateJson({
@@ -274,7 +282,7 @@ async function evaluateSingleItemBehavioral(
     const parsed = EntailmentSchema.safeParse(rawEntail);
     if (parsed.success) {
       if (!parsed.data.supported) {
-        findings.push({
+        out.push({
           ruleId: "source/claim-mismatch",
           severity: "error",
           tier: "tier2",
@@ -282,7 +290,7 @@ async function evaluateSingleItemBehavioral(
           message: `claim does not match cited standard "${ref.title}": ${parsed.data.issue}`,
         });
       } else if (parsed.data.deprecatedGuidance) {
-        findings.push({
+        out.push({
           ruleId: "source/claim-mismatch",
           severity: "warning",
           tier: "tier2",
@@ -291,10 +299,13 @@ async function evaluateSingleItemBehavioral(
         });
       }
     }
-  }
+    return out;
+  })();
 
   // 4. Exam-Authenticity Rubric (structured boolean pass/fail flags)
-  if (item.type === "mcq.single" || item.type === "mcq.multi") {
+  const authPromise = (async (): Promise<EvalFinding[]> => {
+    const out: EvalFinding[] = [];
+    if (item.type !== "mcq.single" && item.type !== "mcq.multi") return out;
     const rawAuth = await expert.generateJson({
       system:
         "Evaluate this CompTIA-style item strictly on three objective binary criteria:\n" +
@@ -320,7 +331,7 @@ async function evaluateSingleItemBehavioral(
       if (!parsed.data.sameConceptualLayerDistractors) failedFlags.push("mixed-layer distractors");
       if (!parsed.data.explanationTeachesMentalModel) failedFlags.push("explanation only restates answer");
       if (failedFlags.length > 0) {
-        findings.push({
+        out.push({
           ruleId: "item/low-authenticity",
           severity: "warning",
           tier: "tier2",
@@ -330,14 +341,22 @@ async function evaluateSingleItemBehavioral(
         });
       }
     }
-  }
+    return out;
+  })();
+
+  const [choiceRes, solveFindings, entailFindings, authFindings] = await Promise.all([
+    choicePromise,
+    solvePromise,
+    entailPromise,
+    authPromise,
+  ]);
 
   return {
     itemHash,
     judgeId: expert.id,
     checkedAt: new Date().toISOString(),
-    choiceOnly,
-    findings,
+    choiceOnly: choiceRes.choiceOnly,
+    findings: [...choiceRes.findings, ...solveFindings, ...entailFindings, ...authFindings],
   };
 }
 

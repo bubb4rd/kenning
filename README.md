@@ -83,7 +83,7 @@ Missed PBQs come back as variants with new subnets, shuffled choices or re-rolle
 
 | Pack | Exams | Questions | PBQs |
 |---|---|---|---|
-| CompTIA Security+ | SY0-701 (28 objectives) | 116 | 22 |
+| CompTIA Security+ | SY0-701 (28 objectives) | 300 | 26 |
 | CompTIA A+ | 220-1201 Core 1, 220-1202 Core 2 | 66 | 10 |
 | CompTIA Network+ | N10-009 (17 objectives) | 55 | 9 |
 

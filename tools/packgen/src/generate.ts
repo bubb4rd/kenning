@@ -1,8 +1,7 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { z } from "zod";
 import {
   checkItem,
@@ -26,7 +25,25 @@ import {
   type Pack,
 } from "@kenning/core";
 
-const execFileAsync = promisify(execFile);
+function spawnNoStdin(cmd: string, args: string[], cwd: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    child.stdout.on("data", (d: Buffer) => out.push(d));
+    child.stderr.on("data", (d: Buffer) => err.push(d));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) resolve(Buffer.concat(out).toString("utf8"));
+      else reject(new Error(`${cmd} exited ${code}: ${Buffer.concat(err).toString("utf8").trim()}`));
+    });
+  });
+}
+
+function stripJsonSchemaMeta(schema: Record<string, unknown>): Record<string, unknown> {
+  const { $schema: _ignored, ...rest } = schema;
+  return rest;
+}
 
 export interface StructuredRequest {
   system: string;
@@ -178,15 +195,12 @@ export function createProvider(name: string, model?: string): TextModelProvider 
               "--output-format",
               "json",
               "--json-schema",
-              JSON.stringify(req.jsonSchema),
+              JSON.stringify(stripJsonSchemaMeta(req.jsonSchema)),
               "--tools",
               "",
             ];
             if (model) args.push("--model", model);
-            const { stdout } = await execFileAsync("claude", args, {
-              cwd: sandboxDir,
-              maxBuffer: 4 * 1024 * 1024,
-            });
+            const stdout = await spawnNoStdin("claude", args, sandboxDir);
             const envelope = JSON.parse(stdout) as { structured_output?: unknown; result?: string };
             if (envelope.structured_output !== undefined) return envelope.structured_output;
             if (envelope.result) return extractJsonBlock(envelope.result);

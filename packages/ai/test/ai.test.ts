@@ -101,18 +101,23 @@ describe("AI provider adapters", () => {
     expect(chatCalls).toBe(2);
   });
 
-  it("invokes CLI bridge only when opted in and returns structured output", async () => {
+  it("invokes CLI bridge only when opted in, strips $schema metadata, and returns structured output", async () => {
     const cfg = { ...DEFAULT_AI_CONFIG, bridgeOptIn: { "claude-cli": true } };
+    let capturedSchema = "";
     const adapter = createProviderAdapter("claude-cli", cfg, {
       secrets: { getKey: async () => null },
       cliBridge: {
         detect: async () => ({ available: true, detail: "claude 1.x" }),
-        run: async () => JSON.stringify({ structured_output: { answer: "from-cli", score: 0.9 } }),
+        run: async (_bridgeId, _prompt, schema) => {
+          capturedSchema = schema;
+          return JSON.stringify({ structured_output: { answer: "from-cli", score: 0.9 } });
+        },
       },
     });
     expect((await adapter.detect()).available).toBe(true);
     const out = await adapter.generate({ system: "sys", prompt: "hi", schema: SampleSchema });
     expect(out).toEqual({ answer: "from-cli", score: 0.9 });
+    expect(JSON.parse(capturedSchema)).not.toHaveProperty("$schema");
   });
 
   it("extracts fenced JSON and retries Zod failures over the locked-down ACP client", async () => {

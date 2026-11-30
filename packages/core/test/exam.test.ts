@@ -56,8 +56,10 @@ describe("exam simulation", () => {
 
   it("scores answered and unanswered items accurately (unanswered firewall scores 0)", () => {
     const session = buildExamSimulation(pack, "SY0-701", { seed: 7 });
-    // Leave firewall PBQ unanswered, answer MCQ single correctly.
-    const mcq = pack.items.find((i) => i.type === "mcq.single")!;
+    // Leave firewall PBQ unanswered, answer an MCQ single present in this exam session correctly.
+    const mcq = session.itemIds
+      .map((id) => pack.items.find((i) => i.id === id)!)
+      .find((i) => i.type === "mcq.single")!;
     if (mcq.type !== "mcq.single") throw new Error("unreachable");
     session.answers[mcq.id] = { choice: mcq.answer };
     session.remainingSeconds = session.durationSeconds - 125;
