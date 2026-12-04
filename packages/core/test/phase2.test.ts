@@ -3,6 +3,7 @@ import {
   buildExamSimulation,
   buildPackFromCsv,
   buildPackFromNotes,
+  canProduceVariant,
   carryOverMastery,
   checkItem,
   checkPack,
@@ -10,6 +11,8 @@ import {
   createItemVariant,
   EXAM_ELIGIBLE,
   extractNoteOutline,
+  findRelatedItems,
+  findSiblingItem,
   grade,
   gradeToRating,
   isNoAiPack,
@@ -372,5 +375,100 @@ SHA-256: Cryptographic hash function
     expect(obj12.score).toBeCloseTo(0.74);
     // Existing SY0-801 mastery on 2.2 must NOT be overwritten
     expect(obj22.score).toBeCloseTo(0.85);
+  });
+
+  it("guarantees MCQ answer slot changes and shuffles pbq.log dropdown options in createItemVariant", () => {
+    const mcq = secPack.items.find((i) => i.type === "mcq.single")!;
+    if (mcq.type !== "mcq.single") throw new Error("missing mcq.single");
+    const origAnswerIdx = mcq.choices.findIndex((c) => c.id === mcq.answer);
+    expect(canProduceVariant(mcq)).toBe(true);
+
+    for (let seed = 1; seed <= 30; seed++) {
+      const variant = createItemVariant(mcq, seed);
+      expect(checkItem(variant)).toEqual([]);
+      expect(variant.choices.findIndex((c) => c.id === variant.answer)).not.toBe(origAnswerIdx);
+      expect(grade(variant, { choice: variant.answer }).correct).toBe(true);
+    }
+
+    const multi = secPack.items.find((i) => i.type === "mcq.multi");
+    if (multi && multi.type === "mcq.multi") {
+      const ans = new Set(multi.answers);
+      const origMask = multi.choices.map((c) => (ans.has(c.id) ? "1" : "0")).join("");
+      for (let seed = 1; seed <= 20; seed++) {
+        const variant = createItemVariant(multi, seed);
+        expect(checkItem(variant)).toEqual([]);
+        const nextMask = variant.choices.map((c) => (ans.has(c.id) ? "1" : "0")).join("");
+        expect(nextMask).not.toBe(origMask);
+      }
+    }
+
+    const logItem = secPack.items.find(
+      (i): i is ItemOf<"pbq.log"> => i.type === "pbq.log" && i.questions.some((q) => (q.options?.length ?? 0) > 1),
+    );
+    if (logItem) {
+      expect(canProduceVariant(logItem)).toBe(true);
+      const variant = createItemVariant(logItem, 42);
+      expect(checkItem(variant)).toEqual([]);
+      const qIdx = logItem.questions.findIndex((q) => (q.options?.length ?? 0) > 1);
+      expect(variant.questions[qIdx]!.options).not.toEqual(logItem.questions[qIdx]!.options);
+    }
+
+    const tfItem = secPack.items.find((i) => i.type === "tf");
+    if (tfItem) expect(canProduceVariant(tfItem)).toBe(false);
+  });
+
+  it("finds related sibling questions prioritizing shared concepts and unsolved items", () => {
+    const exam = secPack.exams[0]!;
+    const base: ItemOf<"mcq.single"> = {
+      id: "sib-base",
+      type: "mcq.single",
+      objectives: ["1.2"],
+      concepts: ["least-privilege", "rbac"],
+      difficulty: 0.5,
+      provenance: { origin: "kenning_curated", method: "human" },
+      stem: "Base question",
+      choices: [
+        { id: "a", text: "A", why: "Right" },
+        { id: "b", text: "B", why: "Wrong" },
+      ],
+      answer: "a",
+      explanation: "Base explanation",
+    };
+    const objOnly: ItemOf<"mcq.single"> = {
+      ...base,
+      id: "sib-obj-only",
+      concepts: ["different-topic"],
+    };
+    const conceptSolved: ItemOf<"mcq.single"> = {
+      ...base,
+      id: "sib-concept-solved",
+      concepts: ["rbac"],
+    };
+    const conceptFresh: ItemOf<"mcq.single"> = {
+      ...base,
+      id: "sib-concept-fresh",
+      concepts: ["rbac"],
+    };
+    const unrelated: ItemOf<"mcq.single"> = {
+      ...base,
+      id: "sib-unrelated",
+      objectives: ["4.5"],
+      concepts: ["firewall"],
+    };
+
+    const pool = [base, objOnly, conceptSolved, conceptFresh, unrelated];
+    const ranked = findRelatedItems(base, pool, {
+      exam,
+      solvedIds: new Set(["sib-concept-solved"]),
+    });
+    expect(ranked.map((r) => r.item.id)).toEqual(["sib-concept-fresh", "sib-concept-solved", "sib-obj-only"]);
+    expect(ranked[0]!.reason).toBe("Same concept: rbac");
+
+    const nextExcludingFresh = findSiblingItem(base, pool, {
+      exam,
+      excludeIds: new Set(["sib-concept-fresh"]),
+      solvedIds: new Set(["sib-concept-solved"]),
+    });
+    expect(nextExcludingFresh?.item.id).toBe("sib-concept-solved");
   });
 });

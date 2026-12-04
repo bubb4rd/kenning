@@ -7,11 +7,13 @@ import {
   askTutor,
   assertAcpCommandAllowed,
   assertProviderAllowed,
+  canRephraseItem,
   createProviderAdapter,
   DEFAULT_AI_CONFIG,
   generateItemFromNotes,
   gradeExplainItBack,
   PROVIDER_CATALOG,
+  rephraseItemForRetry,
   type AIProvider,
 } from "../src/index.ts";
 
@@ -337,5 +339,46 @@ describe("runtime AI item generation and Explain-it-Back", () => {
       question: "Why don't I need a deny-all rule at the bottom?",
     });
     expect(reply.keyTakeaway).toContain("implicit deny");
+  });
+
+  it("rephrases a missed item into a valid, shuffled variant stamped with AI provenance", async () => {
+    const pack = Pack.parse(rawSecPlus);
+    const mcq = pack.items.find((i) => i.type === "mcq.single")!;
+    if (mcq.type !== "mcq.single") throw new Error("missing mcq.single");
+    const fw = pack.items.find((i) => i.type === "pbq.firewall")!;
+
+    expect(canRephraseItem(mcq)).toBe(true);
+    expect(canRephraseItem(fw)).toBe(false);
+
+    const provider: AIProvider = {
+      id: "openai-api",
+      name: "OpenAI",
+      kind: "api_key",
+      capabilities: { structuredOutput: true, vision: true, maxContext: 128000, allowPbq: false },
+      detect: async () => ({ available: true, detail: "ok" }),
+      generate: async ({ schema }) =>
+        schema.parse({
+          ...mcq,
+          stem: "A freshly worded scenario testing the exact same concept.",
+          choices: mcq.choices.map((c, idx) => ({
+            ...c,
+            text: `Rephrased option ${idx + 1}: ${c.text}`,
+          })),
+        }),
+    };
+
+    const rewritten = await rephraseItemForRetry(provider, mcq, 1337);
+    expect(rewritten.type).toBe("mcq.single");
+    expect(rewritten.id).not.toBe(mcq.id);
+    expect(rewritten.objectives).toEqual(mcq.objectives);
+    expect(rewritten.concepts).toEqual(mcq.concepts);
+    expect(rewritten.provenance.method).toBe("ai_generated");
+    expect(rewritten.provenance.provider).toBe("openai-api");
+    if (rewritten.type === "mcq.single") {
+      expect(rewritten.stem).toContain("freshly worded");
+      const origIdx = mcq.choices.findIndex((c) => c.id === mcq.answer);
+      const nextIdx = rewritten.choices.findIndex((c) => c.id === rewritten.answer);
+      expect(nextIdx).not.toBe(origIdx);
+    }
   });
 });

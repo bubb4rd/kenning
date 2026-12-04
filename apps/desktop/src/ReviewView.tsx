@@ -11,7 +11,17 @@ import {
   type ReviewCard,
 } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
-import { Button, CheckCircleIcon, ChevronRightIcon, ClipboardCheckIcon, ItemView, StatusBadge } from "@kenning/ui";
+import {
+  Button,
+  CelebrationBurst,
+  CheckCircleIcon,
+  ChevronRightIcon,
+  ClipboardCheckIcon,
+  ItemView,
+  SparkleIcon,
+  StatusBadge,
+  StreakPill,
+} from "@kenning/ui";
 
 function formatDue(iso: string): string {
   const diffMs = Date.parse(iso) - Date.now();
@@ -76,6 +86,7 @@ export function ReviewView({
   const [activeItemId, setActiveItemId] = useState<string | null>(dueCards[0]?.itemId ?? null);
   const [gradedCurrent, setGradedCurrent] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
+  const [reviewStreak, setReviewStreak] = useState(0);
   const openedAt = useRef(Date.now());
 
   const currentCard =
@@ -111,6 +122,7 @@ export function ReviewView({
     });
     setGradedCurrent(true);
     setReviewedCount((n) => n + 1);
+    setReviewStreak((st) => (g.correct ? st + 1 : 0));
     await onReviewed();
   };
 
@@ -129,6 +141,7 @@ export function ReviewView({
   );
   const nextDue = upcoming.find((c) => !isReviewDue(c));
   const sessionTotal = reviewedCount + dueCards.length;
+  const allClearedThisSession = reviewedCount > 0 && dueCards.length === 0 && !renderedItem;
 
   return (
     <div className="stack-page">
@@ -143,6 +156,9 @@ export function ReviewView({
                 : `Nothing due. ${examCards.length} cards scheduled`}
           </p>
         </div>
+        <div className="head-actions">
+          <StreakPill streak={reviewStreak} />
+        </div>
       </header>
 
       {sessionTotal > 0 && (
@@ -155,7 +171,10 @@ export function ReviewView({
             aria-valuemax={sessionTotal}
             aria-valuenow={reviewedCount}
           >
-            <span style={{ width: `${(reviewedCount / sessionTotal) * 100}%` }} />
+            <span
+              className={dueCards.length === 0 && reviewedCount > 0 ? "is-complete" : undefined}
+              style={{ width: `${(reviewedCount / sessionTotal) * 100}%` }}
+            />
           </div>
           <span className="tabular">
             {reviewedCount} reviewed, {dueCards.length} to go
@@ -175,7 +194,13 @@ export function ReviewView({
               />
             )}
             {gradedCurrent && (
-              <Button variant="primary" size="sm" icon={<ChevronRightIcon size={14} />} onClick={goNext}>
+              <Button
+                variant="primary"
+                size="sm"
+                className="btn-next-pop"
+                icon={<ChevronRightIcon size={14} />}
+                onClick={goNext}
+              >
                 {dueCards.length > 0 ? "Next card" : "Finish"}
               </Button>
             )}
@@ -183,6 +208,7 @@ export function ReviewView({
           <ItemView
             key={`${renderedItem.id}-${currentCard.reps}-${currentCard.lapses}`}
             item={renderedItem}
+            streak={reviewStreak}
             onGraded={(g, r) => void handleGraded(g, r)}
           />
         </section>
@@ -198,11 +224,22 @@ export function ReviewView({
           </Button>
         </section>
       ) : (
-        <section className="sheet review-empty">
+        <section className={`sheet review-empty ${allClearedThisSession ? "sheet-celebrate" : ""}`}>
+          <CelebrationBurst active={allClearedThisSession} triggerKey={reviewedCount} tone="emerald" count={28} spread={1.1} />
+          {allClearedThisSession && (
+            <span className="celebrate-kicker">
+              <SparkleIcon size={13} />
+              <span>Review session complete</span>
+            </span>
+          )}
           <h2 className="sheet-title">
-            <CheckCircleIcon size={18} /> All caught up
+            <CheckCircleIcon size={19} className={allClearedThisSession ? "k-icon-draw" : undefined} />
+            <span>All caught up</span>
           </h2>
           <p className="k-muted-text tabular">
+            {allClearedThisSession
+              ? `You cleared ${reviewedCount} review card${reviewedCount === 1 ? "" : "s"} this session. `
+              : ""}
             {nextDue ? `The next card is due ${formatDue(nextDue.dueAt).toLowerCase()}.` : "No cards are scheduled."}
           </p>
         </section>

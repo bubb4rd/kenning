@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { IS_PBQ, TYPE_LABEL, type ExamSession, type Pack } from "@kenning/core";
+import { CelebrationBurst } from "./Celebration.tsx";
 import { ChevronLeftIcon, FlagIcon, PlayIcon } from "./Icons.tsx";
 import { ItemView } from "./ItemView.tsx";
 import { BarStrip, Button, ScoreRing, Segmented, StatusBadge } from "./Primitives.tsx";
@@ -52,7 +53,8 @@ export function ExamReportView({
 
   return (
     <div className="k-report">
-      <header className="k-report-hero">
+      <header className={`k-report-hero ${report.passed ? "is-celebrate" : ""}`}>
+        <CelebrationBurst active={report.passed} triggerKey={session.id} tone="emerald" count={32} spread={1.25} />
         <div className="k-report-ring">
           <ScoreRing
             score={report.estimatedScaledScore}
