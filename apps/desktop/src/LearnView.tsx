@@ -1,5 +1,8 @@
 import { useMemo, useRef, useState } from "react";
+import type { AIConfig } from "@kenning/ai";
 import {
+  createItemVariant,
+  findSiblingItem,
   IS_PBQ,
   normalizeObjectiveId,
   TYPE_LABEL,
@@ -12,14 +15,30 @@ import {
 import type { Repository } from "@kenning/storage";
 import {
   Button,
+  CelebrationBurst,
   CheckCircleIcon,
   ChevronRightIcon,
   ItemView,
+  MasteryRing,
   PlayIcon,
   RefreshIcon,
+  ScoreCountUp,
+  SparkleIcon,
+  StatusBadge,
+  StreakPill,
+  type RetryActions,
 } from "@kenning/ui";
+import { useRephrase } from "./useRephrase.ts";
 
-type LearnStage = "walkthrough" | "recall" | "applied" | "done";
+type LearnStage = "walkthrough" | "recall" | "applied" | "mistakes" | "done";
+
+interface MistakeEntry {
+  baseItem: Item;
+  presentedItem: Item;
+  mode: "sibling" | "shuffled";
+  reason: string;
+  seed: number;
+}
 
 const RECALL_TYPES = new Set<Item["type"]>(["flashcard", "short_answer", "tf"]);
 
@@ -27,12 +46,14 @@ export function LearnView({
   pack,
   examCode,
   masteries,
+  aiConfig,
   repo,
   onGraded,
 }: {
   pack: Pack;
   examCode: string;
   masteries: ObjectiveMastery[];
+  aiConfig: AIConfig;
   repo: Repository;
   onGraded: () => Promise<void>;
 }) {
@@ -51,7 +72,15 @@ export function LearnView({
   const [stage, setStage] = useState<LearnStage>("walkthrough");
   const [recallIndex, setRecallIndex] = useState(0);
   const [gradedCurrent, setGradedCurrent] = useState(false);
+  const [lastGradeCorrect, setLastGradeCorrect] = useState(false);
   const [sessionScores, setSessionScores] = useState<number[]>([]);
+  const [lessonStreak, setLessonStreak] = useState(0);
+  const [completionRun, setCompletionRun] = useState(0);
+  const [lessonMistakes, setLessonMistakes] = useState<Item[]>([]);
+  const [mistakeQueue, setMistakeQueue] = useState<MistakeEntry[]>([]);
+  const [mistakeTotal, setMistakeTotal] = useState(0);
+  const [mistakeCleared, setMistakeCleared] = useState(0);
+  const rephrase = useRephrase(aiConfig);
   const openedAt = useRef(Date.now());
 
   const objective = exam.objectives.find((o) => o.id === objectiveId) ?? exam.objectives[0]!;
@@ -80,12 +109,33 @@ export function LearnView({
     return { concepts: conceptList, takeaways: notes, recallItems: warmup, appliedItem: applied };
   }, [pack, exam, objective.id]);
 
+  // The question the current step shows; a rewrite only renders if it was made for this exact item.
+  const stepItem: Item | null =
+    stage === "recall"
+      ? (recallItems[recallIndex] ?? null)
+      : stage === "applied"
+        ? appliedItem
+        : stage === "mistakes"
+          ? (mistakeQueue[0]?.presentedItem ?? null)
+          : null;
+  const rephrasedOverride = rephrase.rewriteFor(stepItem?.id);
+
+  // Every step transition calls this, which also drops any in-flight rephrase response.
+  const clearRephraseState = rephrase.reset;
+
   const selectObjective = (nextId: string) => {
     setObjectiveId(nextId);
     setStage("walkthrough");
     setRecallIndex(0);
     setGradedCurrent(false);
+    setLastGradeCorrect(false);
     setSessionScores([]);
+    setLessonStreak(0);
+    setLessonMistakes([]);
+    setMistakeQueue([]);
+    setMistakeTotal(0);
+    setMistakeCleared(0);
+    clearRephraseState();
     openedAt.current = Date.now();
   };
 
@@ -101,12 +151,71 @@ export function LearnView({
       elapsedMs,
     });
     setSessionScores((s) => [...s, g.score]);
+    setLessonStreak((st) => (g.correct ? st + 1 : 0));
     setGradedCurrent(true);
+    setLastGradeCorrect(g.correct);
+    if (stage === "recall" || stage === "applied") {
+      setLessonMistakes((prev) => {
+        if (g.correct) return prev.filter((m) => m.id !== item.id);
+        return prev.some((m) => m.id === item.id) ? prev : [...prev, item];
+      });
+    }
     await onGraded();
   };
 
-  const advanceFromWalkthrough = () => {
+  const finishLesson = () => {
+    clearRephraseState();
+    setCompletionRun((n) => n + 1);
+    setStage("done");
+  };
+
+  const enterMistakesOrFinish = () => {
+    clearRephraseState();
     setGradedCurrent(false);
+    setLastGradeCorrect(false);
+    openedAt.current = Date.now();
+    if (lessonMistakes.length === 0) {
+      finishLesson();
+      return;
+    }
+
+    const usedIds = new Set<string>([
+      ...recallItems.map((i) => i.id),
+      ...(appliedItem ? [appliedItem.id] : []),
+    ]);
+    const baseSeed = Date.now();
+    const queue: MistakeEntry[] = lessonMistakes.map((missed, idx) => {
+      const sibling = findSiblingItem(missed, pack.items, { exam, excludeIds: usedIds });
+      const seed = baseSeed + (idx + 1) * 131;
+      if (sibling) {
+        usedIds.add(sibling.item.id);
+        return {
+          baseItem: missed,
+          presentedItem: createItemVariant(sibling.item, seed),
+          mode: "sibling",
+          reason: sibling.reason,
+          seed,
+        };
+      }
+      return {
+        baseItem: missed,
+        presentedItem: createItemVariant(missed, seed),
+        mode: "shuffled",
+        reason: "Shuffled retry",
+        seed,
+      };
+    });
+
+    setMistakeQueue(queue);
+    setMistakeTotal(queue.length);
+    setMistakeCleared(0);
+    setStage("mistakes");
+  };
+
+  const advanceFromWalkthrough = () => {
+    clearRephraseState();
+    setGradedCurrent(false);
+    setLastGradeCorrect(false);
     openedAt.current = Date.now();
     if (recallItems.length > 0) {
       setRecallIndex(0);
@@ -114,20 +223,72 @@ export function LearnView({
     } else if (appliedItem) {
       setStage("applied");
     } else {
-      setStage("done");
+      finishLesson();
     }
   };
 
   const advanceFromRecall = () => {
+    clearRephraseState();
     setGradedCurrent(false);
+    setLastGradeCorrect(false);
     openedAt.current = Date.now();
     if (recallIndex + 1 < recallItems.length) {
       setRecallIndex(recallIndex + 1);
     } else if (appliedItem) {
       setStage("applied");
     } else {
-      setStage("done");
+      enterMistakesOrFinish();
     }
+  };
+
+  const advanceFromMistake = () => {
+    clearRephraseState();
+    setGradedCurrent(false);
+    openedAt.current = Date.now();
+    const current = mistakeQueue[0];
+    if (!current) {
+      finishLesson();
+      return;
+    }
+    const rest = mistakeQueue.slice(1);
+    if (lastGradeCorrect) {
+      setMistakeCleared((c) => c + 1);
+      setMistakeQueue(rest);
+      if (rest.length === 0) {
+        finishLesson();
+      }
+    } else {
+      const nextSeed = current.seed + 197;
+      const rotated: MistakeEntry = {
+        ...current,
+        presentedItem: createItemVariant(current.presentedItem, nextSeed),
+        seed: nextSeed,
+        reason:
+          current.mode === "sibling"
+            ? current.reason.endsWith(" · shuffled")
+              ? current.reason
+              : `${current.reason} · shuffled`
+            : "Shuffled retry",
+      };
+      setMistakeQueue([...rest, rotated]);
+    }
+    setLastGradeCorrect(false);
+  };
+
+  const handleRephrase = (target: Item) => {
+    void rephrase.request(target, () => {
+      setGradedCurrent(false);
+      openedAt.current = Date.now();
+    });
+  };
+
+  const buildRetryActions = (target: Item): RetryActions | undefined => {
+    if (!rephrase.canRephrase(target)) return undefined;
+    return {
+      onRephrase: () => handleRephrase(target),
+      rephrasing: rephrase.isPending(target.id),
+      rephraseError: rephrase.errorFor(target.id),
+    };
   };
 
   const avgScore =
@@ -140,9 +301,25 @@ export function LearnView({
     return exam.objectives[(idx + 1) % exam.objectives.length];
   }, [exam.objectives, objective.id]);
 
+  const showMistakesStep = lessonMistakes.length > 0 || stage === "mistakes" || mistakeTotal > 0;
   const walkthroughDone = stage !== "walkthrough";
-  const recallDone = stage === "applied" || stage === "done";
-  const appliedDone = stage === "done";
+  const recallDone = stage === "applied" || stage === "mistakes" || stage === "done";
+  const appliedDone = stage === "mistakes" || stage === "done";
+  const mistakesDone = stage === "done" && mistakeTotal > 0;
+
+  const baseSteps = 1 + recallItems.length + (appliedItem ? 1 : 0);
+  const totalSteps = baseSteps + (stage === "mistakes" || mistakeTotal > 0 ? mistakeTotal : lessonMistakes.length);
+  const completedSteps =
+    stage === "done"
+      ? totalSteps
+      : stage === "walkthrough"
+        ? 0
+        : stage === "recall"
+          ? 1 + recallIndex + (gradedCurrent ? 1 : 0)
+          : stage === "applied"
+            ? 1 + recallItems.length + (gradedCurrent ? 1 : 0)
+            : baseSteps + mistakeCleared + (gradedCurrent && lastGradeCorrect ? 1 : 0);
+  const progressPct = totalSteps > 0 ? Math.min(100, Math.round((completedSteps / totalSteps) * 100)) : 100;
 
   const startedCount = exam.objectives.filter((o) => (masteryByObj.get(o.id)?.attempts ?? 0) > 0).length;
   const stepClass = (active: boolean, done: boolean) => (active ? "step-active" : done ? "step-done" : "");
@@ -155,6 +332,9 @@ export function LearnView({
           <p className="screen-sub tabular">
             {startedCount} of {exam.objectives.length} objectives started
           </p>
+        </div>
+        <div className="head-actions">
+          <StreakPill streak={lessonStreak} />
         </div>
       </header>
 
@@ -206,126 +386,278 @@ export function LearnView({
         </nav>
 
         <div className="learn-main">
-      <ol className="learn-steps" aria-label="Lesson progress">
-        <li className={stepClass(stage === "walkthrough", walkthroughDone)}>
-          {walkthroughDone ? <CheckCircleIcon size={14} /> : <span className="learn-step-n">1</span>}
-          <span>Read</span>
-        </li>
-        <li className={stepClass(stage === "recall", recallDone)}>
-          {recallDone ? <CheckCircleIcon size={14} /> : <span className="learn-step-n">2</span>}
-          <span className="tabular">
-            Recall{recallItems.length > 0 ? ` (${recallItems.length})` : ""}
-          </span>
-        </li>
-        <li className={stepClass(stage === "applied", appliedDone)}>
-          {appliedDone ? <CheckCircleIcon size={14} /> : <span className="learn-step-n">3</span>}
-          <span>Apply</span>
-        </li>
-      </ol>
-
-      {stage === "walkthrough" && (
-        <section className="sheet">
-          <h2 className="sheet-title">
-            <span className="tabular">{objective.id}</span> {objective.title}
-          </h2>
-          {concepts.length > 0 && (
-            <div className="concept-row">
-              {concepts.map((c) => (
-                <span key={c} className="concept-tag">
-                  {c}
-                </span>
-              ))}
+          <div className="learn-progress-wrap">
+            <div
+              className="review-progress-track learn-progress-track"
+              role="progressbar"
+              aria-label="Lesson progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressPct}
+            >
+              <span
+                className={stage === "done" ? "is-complete" : undefined}
+                style={{ width: `${progressPct}%` }}
+              />
             </div>
-          )}
-          <div className="learn-notes">
-            <strong>What to know</strong>
-            {takeaways.length > 0 ? (
-              <ul className="learn-notes-list">
-                {takeaways.map((t, i) => (
-                  <li key={i}>{t}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="k-muted-text">No study items are mapped to this objective yet.</p>
-            )}
+            <ol className="learn-steps" aria-label="Lesson steps">
+              <li className={stepClass(stage === "walkthrough", walkthroughDone)}>
+                {walkthroughDone ? (
+                  <CheckCircleIcon size={15} className="learn-step-check" />
+                ) : (
+                  <span className="learn-step-n">1</span>
+                )}
+                <span>Read</span>
+              </li>
+              <li className={stepClass(stage === "recall", recallDone)}>
+                {recallDone ? (
+                  <CheckCircleIcon size={15} className="learn-step-check" />
+                ) : (
+                  <span className="learn-step-n">2</span>
+                )}
+                <span className="tabular">
+                  Recall{recallItems.length > 0 ? ` (${recallItems.length})` : ""}
+                </span>
+              </li>
+              <li className={stepClass(stage === "applied", appliedDone)}>
+                {appliedDone ? (
+                  <CheckCircleIcon size={15} className="learn-step-check" />
+                ) : (
+                  <span className="learn-step-n">3</span>
+                )}
+                <span>Apply</span>
+              </li>
+              {showMistakesStep && (
+                <li className={`${stepClass(stage === "mistakes", mistakesDone)} step-mistakes`}>
+                  {mistakesDone ? (
+                    <CheckCircleIcon size={15} className="learn-step-check" />
+                  ) : (
+                    <span className="learn-step-n">4</span>
+                  )}
+                  <span className="tabular">
+                    Fix mistakes ({stage === "mistakes" ? mistakeQueue.length : lessonMistakes.length})
+                  </span>
+                </li>
+              )}
+            </ol>
           </div>
-          <Button
-            variant="primary"
-            icon={<PlayIcon size={14} />}
-            disabled={recallItems.length === 0 && !appliedItem}
-            onClick={advanceFromWalkthrough}
-          >
-            {recallItems.length > 0 ? "Check what you recall" : "Try the applied question"}
-          </Button>
-        </section>
-      )}
 
-      {stage === "recall" && recallItems[recallIndex] && (
-        <section className="stage-active">
-          <div className="stage-meta-bar">
-            <span className="tabular">
-              Recall {recallIndex + 1} of {recallItems.length},{" "}
-              <strong>{TYPE_LABEL[recallItems[recallIndex]!.type]}</strong>
-            </span>
-            {gradedCurrent && (
-              <Button variant="primary" size="sm" icon={<ChevronRightIcon size={14} />} onClick={advanceFromRecall}>
-                {recallIndex + 1 < recallItems.length ? "Next recall item" : "Move to applied check"}
-              </Button>
-            )}
-          </div>
-          <ItemView
-            key={`learn-recall-${recallItems[recallIndex]!.id}`}
-            item={recallItems[recallIndex]!}
-            onGraded={(g, r) => void recordItemGrade(recallItems[recallIndex]!, g, r)}
-          />
-        </section>
-      )}
-
-      {stage === "applied" && appliedItem && (
-        <section className="stage-active">
-          <div className="stage-meta-bar">
-            <span>
-              Applied question, <strong>{TYPE_LABEL[appliedItem.type]}</strong>
-            </span>
-            {gradedCurrent && (
-              <Button variant="primary" size="sm" icon={<CheckCircleIcon size={14} />} onClick={() => setStage("done")}>
-                Finish lesson
-              </Button>
-            )}
-          </div>
-          <ItemView
-            key={`learn-applied-${appliedItem.id}`}
-            item={appliedItem}
-            onGraded={(g, r) => void recordItemGrade(appliedItem, g, r)}
-          />
-        </section>
-      )}
-
-      {stage === "done" && (
-        <section className="sheet">
-          <h2 className="sheet-title">
-            <span className="tabular">{objective.id}</span> {objective.title}: done
-          </h2>
-          <p className="k-muted-text" style={{ marginBottom: 16 }}>
-            <span className="tabular">{sessionScores.length}</span> check{sessionScores.length === 1 ? "" : "s"} answered
-            {avgScore !== null ? `, ${avgScore}% on average` : ""}. Missed items will come back in Review.
-          </p>
-          <div className="form-actions">
-            <Button variant="secondary" icon={<RefreshIcon size={14} />} onClick={() => selectObjective(objective.id)}>
-              Repeat lesson
-            </Button>
-            {nextObjective && (
+          {stage === "walkthrough" && (
+            <section key={`walk-${objective.id}`} className="sheet sheet-enter">
+              <h2 className="sheet-title">
+                <span className="tabular">{objective.id}</span> {objective.title}
+              </h2>
+              {concepts.length > 0 && (
+                <div className="concept-row">
+                  {concepts.map((c) => (
+                    <span key={c} className="concept-tag">
+                      {c}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="learn-notes">
+                <strong>What to know</strong>
+                {takeaways.length > 0 ? (
+                  <ul className="learn-notes-list">
+                    {takeaways.map((t, i) => (
+                      <li key={i}>{t}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="k-muted-text">No study items are mapped to this objective yet.</p>
+                )}
+              </div>
               <Button
                 variant="primary"
-                icon={<ChevronRightIcon size={14} />}
-                onClick={() => selectObjective(nextObjective.id)}
+                icon={<PlayIcon size={14} />}
+                disabled={recallItems.length === 0 && !appliedItem}
+                onClick={advanceFromWalkthrough}
               >
-                Next: {nextObjective.id} {nextObjective.title}
+                {recallItems.length > 0 ? "Check what you recall" : "Try the applied question"}
               </Button>
-            )}
-          </div>
-        </section>
-      )}
+            </section>
+          )}
+
+          {stage === "recall" && recallItems[recallIndex] && (
+            <section className="stage-active">
+              <div className="stage-meta-bar">
+                <span className="tabular">
+                  Recall {recallIndex + 1} of {recallItems.length},{" "}
+                  <strong>{TYPE_LABEL[recallItems[recallIndex]!.type]}</strong>
+                </span>
+                <div className="stage-meta-actions">
+                  {rephrasedOverride && <StatusBadge status="info" label="AI rephrased" />}
+                  {gradedCurrent && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="btn-next-pop"
+                      icon={<ChevronRightIcon size={14} />}
+                      onClick={advanceFromRecall}
+                    >
+                      {recallIndex + 1 < recallItems.length
+                        ? "Next recall item"
+                        : appliedItem
+                          ? "Move to applied check"
+                          : lessonMistakes.length > 0
+                            ? "Fix mistakes"
+                            : "Finish lesson"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <ItemView
+                key={`learn-recall-${recallItems[recallIndex]!.id}-${rephrasedOverride?.id ?? "base"}`}
+                item={rephrasedOverride ?? recallItems[recallIndex]!}
+                streak={lessonStreak}
+                retryActions={buildRetryActions(recallItems[recallIndex]!)}
+                onGraded={(g, r) => void recordItemGrade(recallItems[recallIndex]!, g, r)}
+              />
+            </section>
+          )}
+
+          {stage === "applied" && appliedItem && (
+            <section className="stage-active">
+              <div className="stage-meta-bar">
+                <span>
+                  Applied question, <strong>{TYPE_LABEL[appliedItem.type]}</strong>
+                </span>
+                <div className="stage-meta-actions">
+                  {rephrasedOverride && <StatusBadge status="info" label="AI rephrased" />}
+                  {gradedCurrent && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="btn-next-pop"
+                      icon={lessonMistakes.length > 0 ? <ChevronRightIcon size={14} /> : <CheckCircleIcon size={14} />}
+                      onClick={enterMistakesOrFinish}
+                    >
+                      {lessonMistakes.length > 0
+                        ? `Fix ${lessonMistakes.length} mistake${lessonMistakes.length === 1 ? "" : "s"}`
+                        : "Finish lesson"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <ItemView
+                key={`learn-applied-${appliedItem.id}-${rephrasedOverride?.id ?? "base"}`}
+                item={rephrasedOverride ?? appliedItem}
+                streak={lessonStreak}
+                retryActions={buildRetryActions(appliedItem)}
+                onGraded={(g, r) => void recordItemGrade(appliedItem, g, r)}
+              />
+            </section>
+          )}
+
+          {stage === "mistakes" && mistakeQueue[0] && (
+            <section className="stage-active">
+              <div className="stage-meta-bar stage-meta-mistakes">
+                <span className="tabular">
+                  <strong>Fix mistakes</strong> · {mistakeQueue.length} remaining
+                </span>
+                <div className="stage-meta-actions">
+                  <StatusBadge
+                    status={mistakeQueue[0].mode === "sibling" ? "info" : "learning"}
+                    label={mistakeQueue[0].reason}
+                  />
+                  {rephrasedOverride && <StatusBadge status="info" label="AI rephrased" />}
+                  {gradedCurrent ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="btn-next-pop"
+                      icon={
+                        lastGradeCorrect && mistakeQueue.length === 1 ? (
+                          <CheckCircleIcon size={14} />
+                        ) : (
+                          <ChevronRightIcon size={14} />
+                        )
+                      }
+                      onClick={advanceFromMistake}
+                    >
+                      {lastGradeCorrect
+                        ? mistakeQueue.length === 1
+                          ? "Finish lesson"
+                          : "Next mistake"
+                        : "Re-queue & continue"}
+                    </Button>
+                  ) : (
+                    <Button variant="quiet" size="sm" onClick={finishLesson}>
+                      Skip to summary
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <ItemView
+                key={`learn-mistake-${mistakeQueue[0].presentedItem.id}-${mistakeQueue[0].seed}-${rephrasedOverride?.id ?? "base"}`}
+                item={rephrasedOverride ?? mistakeQueue[0].presentedItem}
+                streak={lessonStreak}
+                retryActions={buildRetryActions(mistakeQueue[0].presentedItem)}
+                onGraded={(g, r) =>
+                  void recordItemGrade(
+                    mistakeQueue[0]!.mode === "sibling" ? mistakeQueue[0]!.presentedItem : mistakeQueue[0]!.baseItem,
+                    g,
+                    r,
+                  )
+                }
+              />
+            </section>
+          )}
+
+          {stage === "done" && (
+            <section key={`done-${objective.id}-${completionRun}`} className="sheet sheet-celebrate">
+              <CelebrationBurst
+                active
+                triggerKey={`${objective.id}-${completionRun}`}
+                tone={avgScore !== null && avgScore >= 75 ? "emerald" : "cobalt"}
+                count={30}
+                spread={1.15}
+              />
+              <div className="celebrate-head">
+                <MasteryRing
+                  value={(avgScore ?? 100) / 100}
+                  size={56}
+                  stroke={5}
+                  tone={avgScore === null || avgScore >= 75 ? "emerald" : avgScore >= 50 ? "amber" : "cobalt"}
+                />
+                <div>
+                  <span className="celebrate-kicker">
+                    <SparkleIcon size={13} />
+                    <span>Lesson complete</span>
+                  </span>
+                  <h2 className="sheet-title" style={{ margin: "2px 0 0" }}>
+                    <span className="tabular">{objective.id}</span> {objective.title}
+                  </h2>
+                </div>
+              </div>
+              <p className="k-muted-text" style={{ marginBottom: 18 }}>
+                <span className="tabular">{sessionScores.length}</span> check{sessionScores.length === 1 ? "" : "s"} answered
+                {avgScore !== null ? (
+                  <>
+                    , <strong className="tabular"><ScoreCountUp value={avgScore} suffix="%" /></strong> average
+                  </>
+                ) : (
+                  ""
+                )}
+                . Missed items are queued for Review.
+              </p>
+              <div className="form-actions">
+                <Button variant="secondary" icon={<RefreshIcon size={14} />} onClick={() => selectObjective(objective.id)}>
+                  Repeat lesson
+                </Button>
+                {nextObjective && (
+                  <Button
+                    variant="primary"
+                    icon={<ChevronRightIcon size={14} />}
+                    onClick={() => selectObjective(nextObjective.id)}
+                  >
+                    Next: {nextObjective.id} {nextObjective.title}
+                  </Button>
+                )}
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </div>

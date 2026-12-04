@@ -2198,6 +2198,319 @@ body {
   }
 }
 
+/* ===== Motion & Tactile Gamification Polish ===== */
+
+@keyframes k-screen-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes k-scrim-fade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes k-palette-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes k-progress-sheen {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+@keyframes k-trail-pop {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.25) scaleX(0.7);
+  }
+  65% {
+    opacity: 1;
+    transform: scaleY(1.18) scaleX(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1) scaleX(1);
+  }
+}
+
+.screen-stage {
+  animation: k-screen-enter 210ms var(--ease-snappy) both;
+}
+
+/* Command palette smooth open */
+.palette-scrim {
+  animation: k-scrim-fade 160ms var(--ease-snappy) both;
+  backdrop-filter: blur(2px);
+}
+
+.palette-dialog {
+  animation: k-palette-pop 220ms var(--ease-spring) both;
+}
+
+/* Tutor drawer & messages */
+.tutor-body {
+  animation: k-hint-enter 240ms var(--ease-snappy) both;
+}
+
+.tutor-msg {
+  animation: k-feedback-enter 220ms var(--ease-snappy) both;
+}
+
+/* Duolingo-smooth lesson & review progress bars */
+.learn-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.learn-progress-track {
+  flex: none;
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+}
+
+.review-progress-track span {
+  position: relative;
+  overflow: hidden;
+  border-radius: inherit;
+  transition:
+    width 460ms var(--ease-snappy),
+    background-color var(--dur-medium) var(--ease-studio);
+}
+
+.review-progress-track span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+  animation: k-progress-sheen 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.review-progress-track span.is-complete {
+  background: var(--sem-emerald-fill);
+}
+
+.review-progress-track span.is-complete::after {
+  animation: none;
+  opacity: 0;
+}
+
+.learn-step-n {
+  transition:
+    background-color var(--dur-fast) var(--ease-studio),
+    border-color var(--dur-fast) var(--ease-studio),
+    color var(--dur-fast) var(--ease-studio),
+    transform var(--dur-fast) var(--ease-spring);
+}
+
+.learn-steps li.step-active .learn-step-n {
+  transform: scale(1.06);
+}
+
+.learn-step-check {
+  animation: k-badge-pop 340ms var(--ease-spring) both;
+}
+
+/* Stage transitions, celebration sheets & next-step CTA pop */
+.sheet-enter {
+  animation: k-card-enter 280ms var(--ease-snappy) both;
+}
+
+.sheet-celebrate {
+  position: relative;
+  overflow: visible;
+  border-color: var(--sem-emerald-border);
+  box-shadow:
+    0 14px 32px -20px rgba(15, 157, 104, 0.3),
+    var(--shadow-sheet);
+  animation: k-card-enter 380ms var(--ease-snappy) both;
+}
+
+.celebrate-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.celebrate-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--type-micro);
+  font-weight: 600;
+  color: var(--sem-emerald);
+  letter-spacing: 0.01em;
+  animation: k-badge-pop 360ms var(--ease-spring) 60ms both;
+}
+
+.stage-celebrate-host {
+  position: relative;
+}
+
+.btn-next-pop {
+  animation: k-badge-pop 320ms var(--ease-spring) both;
+}
+
+/* Drill trail marks */
+.drill-trail-mark {
+  transform-origin: bottom center;
+  animation: k-trail-pop 280ms var(--ease-spring) both;
+}
+
+/* Practice queue, exam nav, warnings & status banners */
+.queue-item {
+  transition:
+    background-color var(--dur-fast) var(--ease-studio),
+    border-color var(--dur-fast) var(--ease-studio);
+}
+
+.queue-mark {
+  animation: k-badge-pop 280ms var(--ease-spring) both;
+}
+
+.exam-timer {
+  transition:
+    background-color var(--dur-base) var(--ease-studio),
+    border-color var(--dur-base) var(--ease-studio),
+    color var(--dur-base) var(--ease-studio);
+}
+
+.exam-timer-warn {
+  animation: k-warn-pulse 1.8s var(--ease-studio) infinite;
+}
+
+.exam-warning {
+  animation:
+    k-feedback-enter 240ms var(--ease-snappy) both,
+    k-partial-pulse 460ms var(--ease-snappy);
+}
+
+.pack-issues {
+  animation: k-feedback-enter 240ms var(--ease-snappy) both;
+}
+
+.library-status {
+  animation: k-feedback-enter 240ms var(--ease-snappy) both;
+}
+
+.exam-nav-btn {
+  transition:
+    background-color var(--dur-fast) var(--ease-studio),
+    border-color var(--dur-fast) var(--ease-studio),
+    color var(--dur-fast) var(--ease-studio),
+    box-shadow var(--dur-fast) var(--ease-studio),
+    transform var(--dur-fast) var(--ease-spring);
+}
+
+.exam-nav-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+/* Smooth bar & meter fill transitions */
+.learn-rail-meter span {
+  transition: width 460ms var(--ease-snappy);
+}
+
+.domain-row-fill,
+.exam-score-fill {
+  transition: width 520ms var(--ease-snappy);
+}
+
+.review-forecast-bar span {
+  transition: height 480ms var(--ease-snappy);
+}
+
+.explain-terms li {
+  transition: color var(--dur-fast) var(--ease-studio);
+}
+
+.explain-terms li.is-used svg {
+  animation: k-badge-pop 280ms var(--ease-spring) both;
+}
+
+/* Smart retry: Practice delayed re-test banner & Learn mistakes round */
+.retest-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--sem-amber-border);
+  background: var(--sem-amber-soft);
+  color: var(--ink-primary);
+  font-size: var(--type-small);
+  animation: k-feedback-enter 260ms var(--ease-snappy) both;
+}
+
+.retest-banner-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.retest-banner-copy svg {
+  color: var(--sem-amber);
+  flex: none;
+}
+
+.stage-meta-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stage-meta-mistakes {
+  border-color: var(--sem-amber-border);
+  background: var(--sem-amber-soft);
+}
+
+.learn-steps li.step-mistakes {
+  animation: k-badge-pop 300ms var(--ease-spring) both;
+}
+
+.learn-steps li.step-mistakes.step-active .learn-step-n {
+  border-color: var(--sem-amber);
+  background: var(--sem-amber);
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-progress-track span::after,
+  .exam-timer-warn {
+    animation: none;
+  }
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

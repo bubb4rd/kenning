@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
+  canProduceVariant,
+  createItemVariant,
   grade as gradeItem,
   isResponseAnswered,
   runTerminalCommand,
@@ -13,18 +15,39 @@ import {
 } from "@kenning/core";
 import { EMPTY_RULE, FirewallEditor } from "./FirewallEditor.tsx";
 import {
+  AlertCircleIcon,
   ArrowDownIcon,
   ArrowUpIcon,
   CheckCircleIcon,
   CheckIcon,
+  FlameIcon,
   GripIcon,
+  LightbulbIcon,
   RefreshIcon,
+  SparkleIcon,
+  TargetIcon,
   TerminalIcon,
+  TimerIcon,
   XCircleIcon,
 } from "./Icons.tsx";
 import { ProvenanceBadge } from "./ProvenanceBadge.tsx";
 
 export type ItemViewMode = "practice" | "exam" | "review";
+
+export interface RetryActions {
+  /** Button label for jumping to a related question (defaults to "Try another on this concept"). */
+  siblingLabel?: string;
+  /** Human-readable match reason, e.g. "Same concept: TLS 1.3". */
+  siblingReason?: string;
+  onTrySibling?: () => void;
+  /** True once this item has been queued in the session's delayed mistake queue. */
+  retestQueued?: boolean;
+  onRetestLater?: () => void;
+  /** Optional AI rephrase action (only passed when AI is connected and No-AI mode is off). */
+  onRephrase?: () => void;
+  rephrasing?: boolean;
+  rephraseError?: string | null;
+}
 
 export interface ItemViewProps {
   item: Item;
@@ -37,6 +60,12 @@ export interface ItemViewProps {
   grade?: Grade | null;
   /** Called in practice mode when the user submits an answer. */
   onGraded?: (g: Grade, response: AnyResponse) => void;
+  /** Optional current study streak for celebratory correct callouts. */
+  streak?: number;
+  /** Enable progressive hint toggle in practice mode (never shown in exam/review). */
+  showHint?: boolean;
+  /** Smart anti-memorization actions shown after a miss in practice mode. */
+  retryActions?: RetryActions;
 }
 
 type BodyProps<T extends Item["type"]> = {
@@ -46,7 +75,17 @@ type BodyProps<T extends Item["type"]> = {
   onChange: (r: ResponseFor<T>) => void;
   grade: Extract<Grade, { type: T }> | null;
   submit: (r: ResponseFor<T>) => void;
+  eliminatedIds?: ReadonlySet<string>;
 };
+
+const PRAISE_LINES = ["Nailed it", "Spot on", "Clean solve", "Sharp recall"];
+
+function correctCallout(streak: number, attempt: number, idSeed: string): string {
+  if (streak >= 5) return `${streak} in a row — on fire`;
+  if (streak >= 2) return `${streak} in a row`;
+  const idx = (idSeed.length + attempt) % PRAISE_LINES.length;
+  return PRAISE_LINES[idx]!;
+}
 
 /**
  * Renders any item in practice (immediate feedback), exam (no feedback until submit),
@@ -59,13 +98,54 @@ export function ItemView({
   onResponseChange,
   grade: externalGrade,
   onGraded,
+  streak = 0,
+  showHint = true,
+  retryActions,
 }: ItemViewProps) {
+  const [prevPropItem, setPrevPropItem] = useState(item);
+  const [retryItem, setRetryItem] = useState<Item | null>(null);
   const [practiceGrade, setPracticeGrade] = useState<Grade | null>(null);
   const [practiceResponse, setPracticeResponse] = useState<AnyResponse | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
+  const [hintOpen, setHintOpen] = useState(false);
+  const [eliminatedIds, setEliminatedIds] = useState<string[]>([]);
+
+  if (item !== prevPropItem) {
+    setPrevPropItem(item);
+    setRetryItem(null);
+    setPracticeGrade(null);
+    setPracticeResponse(undefined);
+    setAttempt(0);
+    setHintOpen(false);
+    setEliminatedIds([]);
+  }
+
+  const activeItem = retryItem ?? item;
+  const supportsVariant = canProduceVariant(activeItem);
 
   const activeGrade = mode === "practice" ? practiceGrade : mode === "review" ? (externalGrade ?? null) : null;
   const activeResponse = mode === "practice" ? practiceResponse : response;
+
+  const eliminatedSet = useMemo(() => new Set(eliminatedIds), [eliminatedIds]);
+
+  const remainingDistractors = useMemo(() => {
+    if (activeItem.type === "mcq.single") {
+      const wrong = activeItem.choices.filter((c) => c.id !== activeItem.answer && !eliminatedSet.has(c.id));
+      // Always keep at least 1 distractor visible so the user still has to decide.
+      return wrong.length > 1 ? wrong : [];
+    }
+    if (activeItem.type === "mcq.multi") {
+      const wrong = activeItem.choices.filter((c) => !activeItem.answers.includes(c.id) && !eliminatedSet.has(c.id));
+      return wrong.length > 1 ? wrong : [];
+    }
+    return [];
+  }, [activeItem, eliminatedSet]);
+
+  const canShowHint =
+    mode === "practice" &&
+    showHint &&
+    !activeGrade &&
+    (activeItem.concepts.length > 0 || remainingDistractors.length > 0 || activeItem.objectives.length > 0);
 
   const handleChange = (next: AnyResponse) => {
     if (mode === "practice") {
@@ -76,75 +156,244 @@ export function ItemView({
   };
 
   const handleSubmit = (r: AnyResponse) => {
-    const g = gradeItem(item as never, r as never);
+    const g = gradeItem(activeItem as never, r as never);
     setPracticeResponse(r);
     setPracticeGrade(g);
     onGraded?.(g, r);
   };
 
   const retry = () => {
+    const nextAttempt = attempt + 1;
+    if (supportsVariant) {
+      setRetryItem(createItemVariant(activeItem, Date.now() + nextAttempt * 97));
+    }
     setPracticeGrade(null);
     setPracticeResponse(undefined);
-    setAttempt((a) => a + 1);
+    setHintOpen(false);
+    setEliminatedIds([]);
+    setAttempt(nextAttempt);
   };
 
-  const unansweredInReview = mode === "review" && !isResponseAnswered(item, activeResponse);
+  const eliminateOneDistractor = () => {
+    const target = remainingDistractors[0];
+    if (!target) return;
+    setEliminatedIds((prev) => [...prev, target.id]);
+    // Clear selection if the eliminated choice was picked.
+    if (activeItem.type === "mcq.single" && (practiceResponse as ResponseFor<"mcq.single"> | undefined)?.choice === target.id) {
+      setPracticeResponse(undefined);
+    } else if (activeItem.type === "mcq.multi") {
+      const picked = (practiceResponse as ResponseFor<"mcq.multi"> | undefined)?.choices ?? [];
+      if (picked.includes(target.id)) {
+        setPracticeResponse({ choices: picked.filter((x) => x !== target.id) });
+      }
+    }
+  };
+
+  const unansweredInReview = mode === "review" && !isResponseAnswered(activeItem, activeResponse);
+  const isPartial = Boolean(activeGrade && !activeGrade.correct && activeGrade.score > 0);
+  const feedbackToneClass = activeGrade
+    ? activeGrade.correct
+      ? "k-correct"
+      : isPartial
+        ? "k-partial"
+        : "k-incorrect"
+    : "";
+
+  const hasSmartRetryBar = Boolean(
+    mode === "practice" &&
+      activeGrade &&
+      !activeGrade.correct &&
+      (retryActions?.onTrySibling || retryActions?.onRetestLater || retryActions?.onRephrase),
+  );
+
+  const retryBtnLabel = supportsVariant ? "Retry shuffled" : "Try again";
+
+  const itemStateClass = [
+    "k-item",
+    attempt > 0 ? "k-item-retry" : "k-item-enter",
+    activeGrade?.correct ? "is-graded-right" : "",
+    activeGrade && !activeGrade.correct && !isPartial ? "is-graded-wrong" : "",
+    isPartial ? "is-graded-partial" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <article className="k-item" aria-labelledby={`item-${item.id}-type`}>
+    <article key={`article-${attempt}`} className={itemStateClass} aria-labelledby={`item-${activeItem.id}-type`}>
       <header className="k-item-head">
-        <span id={`item-${item.id}-type`} className="k-type">
-          {TYPE_LABEL[item.type]}
+        <span id={`item-${activeItem.id}-type`} className="k-type">
+          {TYPE_LABEL[activeItem.type]}
         </span>
         {mode !== "exam" && (
-          <span className="k-objectives tabular">Objective {item.objectives.join(", ")}</span>
+          <span className="k-objectives tabular">Objective {activeItem.objectives.join(", ")}</span>
         )}
-        <ProvenanceBadge provenance={item.provenance} />
+        {retryItem && (
+          <span className="k-retry-badge" title="Choices or values were reshuffled for this retry">
+            Shuffled
+          </span>
+        )}
+        {canShowHint && (
+          <button
+            type="button"
+            className={`k-hint-toggle ${hintOpen ? "is-open" : ""}`}
+            aria-expanded={hintOpen}
+            onClick={() => setHintOpen((o) => !o)}
+          >
+            <LightbulbIcon size={13} />
+            <span>{hintOpen ? "Hide hint" : "Hint"}</span>
+          </button>
+        )}
+        <ProvenanceBadge provenance={activeItem.provenance} />
       </header>
 
+      {hintOpen && mode === "practice" && !activeGrade && (
+        <aside className="k-hint-box" role="note" aria-label="Study hint">
+          <div className="k-hint-box-head">
+            <span className="k-hint-box-title">
+              <LightbulbIcon size={14} className="k-hint-bulb" />
+              <span>Focus cue</span>
+            </span>
+            {remainingDistractors.length > 0 && (
+              <button type="button" className="k-hint-narrow-btn" onClick={eliminateOneDistractor}>
+                Eliminate 1 distractor
+              </button>
+            )}
+          </div>
+          {activeItem.concepts.length > 0 ? (
+            <div className="k-hint-concepts">
+              <span className="k-hint-label">Key concepts:</span>
+              {activeItem.concepts.map((c) => (
+                <span key={c} className="k-hint-chip">
+                  {c}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="k-hint-copy">
+              Focus on Objective <strong className="tabular">{activeItem.objectives.join(", ")}</strong> and check each requirement carefully.
+            </p>
+          )}
+          {eliminatedIds.length > 0 && (
+            <p className="k-hint-meta tabular">
+              {eliminatedIds.length} distractor{eliminatedIds.length === 1 ? "" : "s"} crossed out.
+            </p>
+          )}
+        </aside>
+      )}
+
       <Body
-        key={`${item.id}-${attempt}`}
-        item={item}
+        key={`${activeItem.id}-${attempt}`}
+        item={activeItem}
         mode={mode}
         value={activeResponse}
         onChange={handleChange}
         grade={activeGrade}
         submit={handleSubmit}
+        eliminatedIds={eliminatedSet}
       />
 
       {activeGrade && (
-        <section className={`k-feedback ${activeGrade.correct ? "k-correct" : "k-incorrect"}`} aria-live="polite">
+        <section
+          key={`fb-${activeItem.id}-${attempt}`}
+          className={`k-feedback ${feedbackToneClass}`}
+          aria-live="polite"
+        >
           <div className="k-feedback-head">
             <span className="k-feedback-title">
-              {activeGrade.correct ? <CheckCircleIcon size={16} /> : <XCircleIcon size={16} />}
+              {activeGrade.correct ? (
+                <CheckCircleIcon size={17} className="k-icon-draw" />
+              ) : isPartial ? (
+                <AlertCircleIcon size={17} className="k-icon-warn" />
+              ) : (
+                <XCircleIcon size={17} className="k-icon-wrong" />
+              )}
               <span>
                 {activeGrade.correct
                   ? "Correct"
-                  : unansweredInReview
-                    ? "Unanswered · 0%"
-                    : `Not quite · ${Math.round(activeGrade.score * 100)}%`}
+                  : isPartial
+                    ? `Partial credit · ${Math.round(activeGrade.score * 100)}%`
+                    : unansweredInReview
+                      ? "Unanswered · 0%"
+                      : `Not quite · ${Math.round(activeGrade.score * 100)}%`}
               </span>
+              {activeGrade.correct && mode === "practice" && (
+                <span className={`k-float-callout ${streak >= 3 ? "is-streak" : ""}`}>
+                  {streak >= 2 ? <FlameIcon size={12} /> : <SparkleIcon size={12} />}
+                  <span>{correctCallout(streak, attempt, activeItem.id)}</span>
+                </span>
+              )}
             </span>
-            {mode === "practice" && (
+            {mode === "practice" && !hasSmartRetryBar && (
               <button type="button" className="k-btn k-btn-secondary k-btn-sm" onClick={retry}>
                 <RefreshIcon size={13} />
-                <span>Try again</span>
+                <span>{retryBtnLabel}</span>
               </button>
             )}
           </div>
-          <p className="k-feedback-copy">{item.explanation}</p>
-          {item.provenance.sourceRef && (
+          <p className="k-feedback-copy">{activeItem.explanation}</p>
+          {hasSmartRetryBar && (
+            <div className="k-retry-bar" aria-label="Next step after a miss">
+              <div className="k-retry-bar-actions">
+                {retryActions?.onTrySibling && (
+                  <button
+                    type="button"
+                    className="k-btn k-btn-primary k-btn-sm"
+                    title={retryActions.siblingReason}
+                    onClick={retryActions.onTrySibling}
+                  >
+                    <TargetIcon size={13} />
+                    <span>{retryActions.siblingLabel ?? "Try another on this concept"}</span>
+                  </button>
+                )}
+                {retryActions?.onRetestLater && (
+                  <button
+                    type="button"
+                    className={`k-btn k-btn-sm ${retryActions.retestQueued ? "k-retry-queued-btn" : "k-btn-secondary"}`}
+                    disabled={retryActions.retestQueued}
+                    onClick={retryActions.onRetestLater}
+                  >
+                    {retryActions.retestQueued ? <CheckIcon size={13} /> : <TimerIcon size={13} />}
+                    <span>{retryActions.retestQueued ? "Queued for later" : "Re-test me later"}</span>
+                  </button>
+                )}
+                {retryActions?.onRephrase && (
+                  <button
+                    type="button"
+                    className="k-btn k-btn-secondary k-btn-sm"
+                    disabled={retryActions.rephrasing}
+                    onClick={retryActions.onRephrase}
+                  >
+                    <SparkleIcon size={13} />
+                    <span>{retryActions.rephrasing ? "Rephrasing…" : "Rephrase (AI)"}</span>
+                  </button>
+                )}
+                <button type="button" className="k-btn k-btn-quiet k-btn-sm" onClick={retry}>
+                  <RefreshIcon size={13} />
+                  <span>{retryBtnLabel}</span>
+                </button>
+              </div>
+              {retryActions?.siblingReason && (
+                <p className="k-retry-bar-note">{retryActions.siblingReason}</p>
+              )}
+              {retryActions?.rephraseError && (
+                <p className="k-retry-bar-error" role="alert">
+                  {retryActions.rephraseError}
+                </p>
+              )}
+            </div>
+          )}
+          {activeItem.provenance.sourceRef && (
             <p className="k-feedback-source">
               <span className="k-feedback-source-label">Reference:</span>{" "}
-              {item.provenance.sourceRef.url ? (
-                <a href={item.provenance.sourceRef.url} target="_blank" rel="noreferrer">
-                  {item.provenance.sourceRef.title}
+              {activeItem.provenance.sourceRef.url ? (
+                <a href={activeItem.provenance.sourceRef.url} target="_blank" rel="noreferrer">
+                  {activeItem.provenance.sourceRef.title}
                 </a>
               ) : (
-                <span>{item.provenance.sourceRef.title}</span>
+                <span>{activeItem.provenance.sourceRef.title}</span>
               )}
-              {item.provenance.sourceRef.publisher && (
-                <span className="k-feedback-source-pub"> · {item.provenance.sourceRef.publisher}</span>
+              {activeItem.provenance.sourceRef.publisher && (
+                <span className="k-feedback-source-pub"> · {activeItem.provenance.sourceRef.publisher}</span>
               )}
             </p>
           )}
@@ -161,6 +410,7 @@ function Body({
   onChange,
   grade,
   submit,
+  eliminatedIds,
 }: {
   item: Item;
   mode: ItemViewMode;
@@ -168,6 +418,7 @@ function Body({
   onChange: (r: AnyResponse) => void;
   grade: Grade | null;
   submit: (r: AnyResponse) => void;
+  eliminatedIds?: ReadonlySet<string>;
 }) {
   switch (item.type) {
     case "mcq.single":
@@ -179,6 +430,7 @@ function Body({
           onChange={onChange}
           grade={grade as BodyProps<"mcq.single">["grade"]}
           submit={submit}
+          eliminatedIds={eliminatedIds}
         />
       );
     case "mcq.multi":
@@ -190,6 +442,7 @@ function Body({
           onChange={onChange}
           grade={grade as BodyProps<"mcq.multi">["grade"]}
           submit={submit}
+          eliminatedIds={eliminatedIds}
         />
       );
     case "tf":
@@ -329,7 +582,7 @@ function CheckFooter({ disabled, onClick, hint }: { disabled: boolean; onClick: 
 
 const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
-function McqSingleBody({ item, mode, value, onChange, grade, submit }: BodyProps<"mcq.single">) {
+function McqSingleBody({ item, mode, value, onChange, grade, submit, eliminatedIds }: BodyProps<"mcq.single">) {
   const choice = value?.choice ?? null;
   const locked = mode === "review" || !!grade;
   return (
@@ -339,7 +592,8 @@ function McqSingleBody({ item, mode, value, onChange, grade, submit }: BodyProps
         {item.choices.map((c, idx) => {
           const isAnswer = c.id === item.answer;
           const isPicked = c.id === choice;
-          const cls = choiceClass(grade, isAnswer, isPicked);
+          const isEliminated = !grade && Boolean(eliminatedIds?.has(c.id));
+          const cls = `${choiceClass(grade, isAnswer, isPicked)}${isEliminated ? " k-opt-eliminated" : ""}`;
           const keyLabel = LETTERS[idx] ?? String(idx + 1);
           return (
             <label key={c.id} className={cls} style={{ ["--i" as string]: idx }}>
@@ -348,10 +602,11 @@ function McqSingleBody({ item, mode, value, onChange, grade, submit }: BodyProps
                 className="k-sr"
                 name={`${mode}-${item.id}`}
                 checked={isPicked}
+                disabled={locked || isEliminated}
                 onChange={() => onChange({ choice: c.id })}
               />
               <span className="k-choice-key tabular" aria-hidden="true">
-                {keyLabel}
+                {grade && isAnswer ? <CheckIcon size={13} /> : keyLabel}
               </span>
               <span className="k-choice-body">
                 <span className="k-choice-text">{c.text}</span>
@@ -359,6 +614,7 @@ function McqSingleBody({ item, mode, value, onChange, grade, submit }: BodyProps
               </span>
               {grade && isAnswer && <span className="k-choice-verdict is-right">Correct</span>}
               {grade && isPicked && !isAnswer && <span className="k-choice-verdict is-wrong">Your pick</span>}
+              {isEliminated && <span className="k-choice-verdict is-elim">Ruled out</span>}
             </label>
           );
         })}
@@ -370,7 +626,7 @@ function McqSingleBody({ item, mode, value, onChange, grade, submit }: BodyProps
   );
 }
 
-function McqMultiBody({ item, mode, value, onChange, grade, submit }: BodyProps<"mcq.multi">) {
+function McqMultiBody({ item, mode, value, onChange, grade, submit, eliminatedIds }: BodyProps<"mcq.multi">) {
   const picked = value?.choices ?? [];
   const n = item.answers.length;
   const locked = mode === "review" || !!grade;
@@ -388,10 +644,17 @@ function McqMultiBody({ item, mode, value, onChange, grade, submit }: BodyProps<
         {item.choices.map((c, idx) => {
           const isAnswer = item.answers.includes(c.id);
           const isPicked = picked.includes(c.id);
-          const cls = `${choiceClass(grade, isAnswer, isPicked)} is-multi`;
+          const isEliminated = !grade && Boolean(eliminatedIds?.has(c.id));
+          const cls = `${choiceClass(grade, isAnswer, isPicked)} is-multi${isEliminated ? " k-opt-eliminated" : ""}`;
           return (
             <label key={c.id} className={cls} style={{ ["--i" as string]: idx }}>
-              <input type="checkbox" className="k-sr" checked={isPicked} onChange={() => toggle(c.id)} />
+              <input
+                type="checkbox"
+                className="k-sr"
+                checked={isPicked}
+                disabled={locked || isEliminated}
+                onChange={() => toggle(c.id)}
+              />
               <span className="k-choice-key" aria-hidden="true">
                 {isPicked || (grade && isAnswer) ? <CheckIcon size={13} /> : LETTERS[idx] ?? idx + 1}
               </span>
@@ -402,6 +665,7 @@ function McqMultiBody({ item, mode, value, onChange, grade, submit }: BodyProps<
               {grade && isAnswer && isPicked && <span className="k-choice-verdict is-right">Correct</span>}
               {grade && isAnswer && !isPicked && <span className="k-choice-verdict is-right">Missed</span>}
               {grade && !isAnswer && isPicked && <span className="k-choice-verdict is-wrong">Wrong</span>}
+              {isEliminated && <span className="k-choice-verdict is-elim">Ruled out</span>}
             </label>
           );
         })}
@@ -425,7 +689,7 @@ function TrueFalseBody({ item, mode, value, onChange, grade, submit }: BodyProps
     <div className="k-tf">
       <p className="k-stem">{item.statement}</p>
       <div className="k-tf-buttons">
-        {[true, false].map((v) => {
+        {[true, false].map((v, idx) => {
           let cls = "k-choice k-tf-opt";
           if (grade) {
             if (v === item.answer) cls += " k-opt-right";
@@ -438,6 +702,7 @@ function TrueFalseBody({ item, mode, value, onChange, grade, submit }: BodyProps
               key={String(v)}
               type="button"
               className={cls}
+              style={{ ["--i" as string]: idx }}
               disabled={locked}
               onClick={() => {
                 if (mode === "practice") submit({ answer: v });
@@ -477,10 +742,11 @@ function FlashcardBody({ item, mode, value, grade, submit }: BodyProps<"flashcar
           <p className="k-card-answer">{item.back}</p>
           {!locked && (
             <div className="k-rating-row">
-              {ratings.map((r) => (
+              {ratings.map((r, idx) => (
                 <button
                   key={r.id}
                   type="button"
+                  style={{ ["--i" as string]: idx }}
                   className={`k-grade-key k-grade-${r.tone} ${picked === r.id ? "is-picked" : ""}`}
                   onClick={() => submit({ confidence: r.id })}
                 >
@@ -586,6 +852,7 @@ function OrderingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
   const order = value?.order ?? defaultOrder;
   const locked = mode === "review" || !!grade;
   const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const text = (id: string) => item.steps.find((s) => s.id === id)?.text;
   const move = (i: number, d: -1 | 1) => {
     const next = [...order];
@@ -593,12 +860,16 @@ function OrderingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
     onChange({ order: next });
   };
   const dropOn = (target: number) => {
-    if (dragIdx === null || dragIdx === target || locked) return;
+    if (dragIdx === null || dragIdx === target || locked) {
+      setDragOverIdx(null);
+      return;
+    }
     const next = [...order];
     const [moved] = next.splice(dragIdx, 1);
     next.splice(target, 0, moved!);
     onChange({ order: next });
     setDragIdx(null);
+    setDragOverIdx(null);
   };
 
   return (
@@ -611,11 +882,20 @@ function OrderingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
             draggable={!locked}
             onDragStart={() => setDragIdx(i)}
             onDragOver={(e) => {
-              if (!locked) e.preventDefault();
+              if (!locked) {
+                e.preventDefault();
+                if (dragOverIdx !== i) setDragOverIdx(i);
+              }
+            }}
+            onDragLeave={() => {
+              if (dragOverIdx === i) setDragOverIdx(null);
             }}
             onDrop={() => dropOn(i)}
-            onDragEnd={() => setDragIdx(null)}
-            className={`${grade ? (grade.positionCorrect[i] ? "k-pass" : "k-fail") : ""} ${dragIdx === i ? "is-dragging" : ""}`.trim()}
+            onDragEnd={() => {
+              setDragIdx(null);
+              setDragOverIdx(null);
+            }}
+            className={`${grade ? (grade.positionCorrect[i] ? "k-pass" : "k-fail") : ""} ${dragIdx === i ? "is-dragging" : ""} ${dragOverIdx === i && dragIdx !== i ? "is-drop-target" : ""}`.trim()}
           >
             <span className="k-order-pos tabular">{i + 1}</span>
             {!locked && (
@@ -806,6 +1086,7 @@ function LogBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.
 function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.topology">) {
   const placements = value?.placements ?? {};
   const locked = mode === "review" || !!grade;
+  const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
   const allSlots = item.zones.flatMap((z) => z.slots);
   const complete = allSlots.every((s) => Boolean(placements[s.id]));
   const deviceLabel = (id: string) => item.devices.find((d) => d.id === id)?.text ?? id;
@@ -823,6 +1104,7 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
               className="k-topo-chip"
               draggable={!locked}
               onDragStart={(e) => e.dataTransfer.setData("text/plain", dev.id)}
+              onDragEnd={() => setDragOverSlot(null)}
             >
               <GripIcon size={12} />
               <span>{dev.text}</span>
@@ -844,13 +1126,20 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                 return (
                   <div
                     key={slot.id}
-                    className={`k-topo-slot ${grade ? (ok ? "k-pass" : "k-fail") : ""}`}
+                    className={`k-topo-slot ${grade ? (ok ? "k-pass" : "k-fail") : ""} ${dragOverSlot === slot.id ? "is-drop-target" : ""}`.trim()}
                     onDragOver={(e) => {
-                      if (!locked) e.preventDefault();
+                      if (!locked) {
+                        e.preventDefault();
+                        if (dragOverSlot !== slot.id) setDragOverSlot(slot.id);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverSlot === slot.id) setDragOverSlot(null);
                     }}
                     onDrop={(e) => {
                       if (locked) return;
                       e.preventDefault();
+                      setDragOverSlot(null);
                       const devId = e.dataTransfer.getData("text/plain");
                       if (item.devices.some((d) => d.id === devId)) {
                         onChange({ placements: { ...placements, [slot.id]: devId } });

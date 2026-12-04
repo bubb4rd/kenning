@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   checkItem,
   ConfigPbq,
+  createItemVariant,
   grade,
   IS_PBQ,
   Item,
@@ -11,7 +12,6 @@ import {
   Ordering,
   searchChunks,
   TrueFalse,
-  type ItemType,
   type Pack,
   type SourceChunk,
 } from "@kenning/core";
@@ -258,4 +258,79 @@ export async function askTutor(
       .join("\n"),
     schema: TutorReply,
   });
+}
+
+const REPHRASABLE_TYPES = new Set<string>(Object.keys(RUNTIME_SCHEMA));
+
+/** True when `rephraseItemForRetry` supports rewriting this item type. */
+export function canRephraseItem(item: Item): boolean {
+  return REPHRASABLE_TYPES.has(item.type);
+}
+
+/**
+ * Rewrite a missed study item into a fresh scenario testing the exact same concept/objective
+ * so the learner must reason through the concept rather than recognizing the original wording.
+ */
+export async function rephraseItemForRetry(
+  provider: AIProvider,
+  item: Item,
+  seed = Date.now(),
+): Promise<Item> {
+  if (!canRephraseItem(item)) {
+    throw new Error(`AI rephrase is not supported for ${item.type} items yet.`);
+  }
+  const targetType = item.type as RuntimeGeneratableType;
+  if (IS_PBQ[targetType] && !provider.capabilities.allowPbq) {
+    throw new AIPolicyError(
+      `Provider "${provider.name}" has PBQ generation disabled. Enable it in AI Settings to rephrase ${targetType} items.`,
+    );
+  }
+
+  const schema = RUNTIME_SCHEMA[targetType];
+  const now = new Date().toISOString();
+
+  const raw = await provider.generate({
+    system: [
+      "You rewrite a missed certification study question into a fresh scenario so the student cannot rely on rote memorization.",
+      "Keep the exact same `type`, exam objective, and underlying technical concept, but change the scenario details, phrasing, and distractor wording.",
+      "Do NOT reuse the same opening sentence or identical distractor strings. Every choice must keep a clear `why`.",
+      "Output valid JSON matching the schema.",
+    ].join("\n"),
+    prompt: [
+      `Target type: ${targetType}`,
+      `Objectives: ${item.objectives.join(", ")}`,
+      item.concepts.length > 0 ? `Concepts: ${item.concepts.join(", ")}` : "",
+      "",
+      "Original item to rephrase (do not copy verbatim):",
+      JSON.stringify(item, null, 2),
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    schema,
+  });
+
+  const stamped = {
+    ...(raw as Record<string, unknown>),
+    id: `${item.id}-rephrase-${(seed >>> 0).toString(36)}`,
+    type: targetType,
+    objectives: item.objectives,
+    concepts: item.concepts,
+    difficulty: item.difficulty,
+    provenance: {
+      origin: item.provenance.origin,
+      method: "ai_generated" as const,
+      sourceRef: item.provenance.sourceRef,
+      provider: provider.id,
+      packVersion: item.provenance.packVersion,
+      createdAt: now,
+    },
+  };
+
+  const parsed = Item.parse(stamped);
+  const issues = checkItem(parsed);
+  if (issues.length > 0) {
+    throw new Error(`Rephrased item failed semantic check: ${issues.map((i) => i.message).join("; ")}`);
+  }
+
+  return createItemVariant(parsed, seed);
 }

@@ -1,4 +1,5 @@
-import React, { useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { ScoreCountUp } from "./Celebration.tsx";
 import {
   AlertCircleIcon,
   AnkiEmblem,
@@ -250,6 +251,12 @@ export function ScoreRing({
   size?: number;
   caption?: string;
 }) {
+  const [entered, setEntered] = useState(false);
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setEntered(true));
+    return () => window.cancelAnimationFrame(id);
+  }, [score]);
+
   const r = 96;
   const C = 2 * Math.PI * r;
   const sweep = 0.75;
@@ -263,6 +270,7 @@ export function ScoreRing({
   const lbl = tick(r + 26);
   const above = score >= pass;
   const hasBand = low !== undefined && high !== undefined;
+  const displayArc = entered ? arc * frac(score) : 0;
 
   return (
     <div className="k-score-ring" style={{ width: size, height: size }}>
@@ -305,7 +313,7 @@ export function ScoreRing({
             stroke={above ? "var(--accent-cobalt)" : "var(--sem-amber-fill)"}
             strokeWidth="14"
             strokeLinecap="round"
-            strokeDasharray={`${arc * frac(score)} ${C}`}
+            strokeDasharray={`${displayArc} ${C}`}
             className="k-ring-value"
           />
         </g>
@@ -323,7 +331,9 @@ export function ScoreRing({
         </text>
       </svg>
       <div className="k-score-ring-center">
-        <span className="k-score-ring-value tabular">{score}</span>
+        <span className="k-score-ring-value tabular">
+          <ScoreCountUp value={score} from={min} durationMs={650} />
+        </span>
         <span className="k-score-ring-caption">
           {hasBand ? (
             <>
@@ -416,6 +426,7 @@ export function BarStrip({
         <span
           key={i}
           className={`k-bar-seg ${i < filled ? "is-on" : ""} ${i === markAt ? "is-mark" : ""}`}
+          style={{ ["--seg-i" as string]: i }}
         />
       ))}
     </span>

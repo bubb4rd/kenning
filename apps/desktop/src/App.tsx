@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   checkPack,
   createItemVariant,
+  findSiblingItem,
   IS_PBQ,
   isNoAiPack,
   isReviewDue,
@@ -29,6 +30,7 @@ import {
   Button,
   CalendarIcon,
   CardsIcon,
+  CelebrationBurst,
   ChartLineIcon,
   CheckIcon,
   ClipboardCheckIcon,
@@ -49,9 +51,11 @@ import {
   SearchIcon,
   SidebarIcon,
   StatusBadge,
+  StreakPill,
   TargetIcon,
   TimerIcon,
   WifiOffIcon,
+  type RetryActions,
 } from "@kenning/ui";
 import rawAplus from "../../../packs/aplus/pack.json";
 import rawNetPlus from "../../../packs/netplus-009/pack.json";
@@ -68,6 +72,7 @@ import { ReviewView } from "./ReviewView.tsx";
 import { SettingsView } from "./SettingsView.tsx";
 import { openRepository, type StorageHandle } from "./storage.ts";
 import { TutorDrawer } from "./TutorDrawer.tsx";
+import { useRephrase } from "./useRephrase.ts";
 
 const BUNDLED_PACKS: Pack[] = [rawSecPlus, rawAplus, rawNetPlus]
   .map((r) => Pack.safeParse(r))
@@ -296,6 +301,12 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const [recentPractice, setRecentPractice] = useState<Array<{ id: string; type: ItemType }>>([]);
   const [adaptiveReason, setAdaptiveReason] = useState<string | null>(null);
   const [variantSeed, setVariantSeed] = useState<number | null>(null);
+  const [practiceStreak, setPracticeStreak] = useState(0);
+  const [practiceBurstKey, setPracticeBurstKey] = useState(0);
+  const [retestQueue, setRetestQueue] = useState<Array<{ itemId: string; dueAfter: number; seed: number }>>([]);
+  const [visitedSiblings, setVisitedSiblings] = useState<string[]>([]);
+  const rephrase = useRephrase(aiConfig);
+  const resetRephrase = rephrase.reset;
 
   // Report issue UI state
   const [reportOpen, setReportOpen] = useState(false);
@@ -304,6 +315,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const [reportStatus, setReportStatus] = useState<string | null>(null);
 
   const itemOpenedAt = useRef<number>(Date.now());
+  const pendingVariantSeedRef = useRef<number | null>(null);
 
   // Reset exam/filter when pack changes.
   useEffect(() => {
@@ -311,13 +323,23 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setSource("all");
     setObjectiveFilter("all");
     setAdaptiveReason(null);
-  }, [pack.id]);
+    setPracticeStreak(0);
+    setPracticeBurstKey(0);
+    setRetestQueue([]);
+    setVisitedSiblings([]);
+    resetRephrase();
+  }, [pack.id, resetRephrase]);
 
   // Reset objective filter when exam changes.
   useEffect(() => {
     setObjectiveFilter("all");
     setAdaptiveReason(null);
-  }, [exam.code]);
+    setPracticeStreak(0);
+    setPracticeBurstKey(0);
+    setRetestQueue([]);
+    setVisitedSiblings([]);
+    resetRephrase();
+  }, [exam.code, resetRephrase]);
 
   // Global keyboard shortcuts (Cmd+K palette, Cmd+\ sidebar, Cmd+1..0 tabs)
   useEffect(() => {
@@ -415,11 +437,41 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
   const [selectedId, setSelectedId] = useState(items[0]?.id);
   const selected = items.find((i) => i.id === selectedId) ?? items[0];
-  const renderedItem: Item | undefined = useMemo(
-    () => (selected && variantSeed !== null ? createItemVariant(selected, variantSeed) : selected),
-    [selected, variantSeed],
-  );
+  // Keyed by the selected item's id, so a rewrite can never render on a different question.
+  const rephrasedItem = rephrase.rewriteFor(selected?.id);
+  const renderedItem: Item | undefined = useMemo(() => {
+    if (rephrasedItem) return rephrasedItem;
+    return selected && variantSeed !== null ? createItemVariant(selected, variantSeed) : selected;
+  }, [selected, variantSeed, rephrasedItem]);
   const origins = [...new Set(examItems.map((i) => i.provenance.origin))];
+
+  const solvedPracticeIds = useMemo(
+    () =>
+      new Set(
+        Object.entries(results)
+          .filter(([, g]) => g.correct)
+          .map(([id]) => id),
+      ),
+    [results],
+  );
+
+  const practiceSibling = useMemo(() => {
+    if (!selected) return null;
+    const exclude = new Set(visitedSiblings);
+    return (
+      findSiblingItem(selected, items, { exam, excludeIds: exclude, solvedIds: solvedPracticeIds }) ??
+      findSiblingItem(selected, examItems, { exam, excludeIds: exclude, solvedIds: solvedPracticeIds }) ??
+      findSiblingItem(selected, examItems, { exam, solvedIds: solvedPracticeIds })
+    );
+  }, [selected, items, examItems, exam, visitedSiblings, solvedPracticeIds]);
+
+  const dueRetests = useMemo(
+    () =>
+      retestQueue.filter(
+        (entry) => entry.dueAfter <= 0 && entry.itemId !== selected?.id && examItems.some((i) => i.id === entry.itemId),
+      ),
+    [retestQueue, selected?.id, examItems],
+  );
 
   const dueCount = useMemo(() => {
     const examItemIds = new Set(examItems.map((i) => i.id));
@@ -428,14 +480,45 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
   useEffect(() => {
     itemOpenedAt.current = Date.now();
-    setVariantSeed(null);
+    setVariantSeed(pendingVariantSeedRef.current);
+    pendingVariantSeedRef.current = null;
+    resetRephrase();
     setReportOpen(false);
     setReportNote("");
     setReportStatus(null);
-  }, [selected?.id]);
+  }, [selected?.id, resetRephrase]);
+
+  const openRetestItem = (entry: { itemId: string; seed: number }) => {
+    setRetestQueue((q) => q.filter((x) => x.itemId !== entry.itemId));
+    if (!items.some((i) => i.id === entry.itemId)) {
+      setSource("all");
+      setObjectiveFilter("all");
+    }
+    pendingVariantSeedRef.current = entry.seed;
+    setVariantSeed(entry.seed);
+    resetRephrase();
+    setSelectedId(entry.itemId);
+    setAdaptiveReason("Re-test · shuffled variant of a missed question");
+  };
 
   const handlePracticeGraded = async (g: Grade, response: AnyResponse) => {
     if (!selected) return;
+    const wasSolved = Boolean(results[selected.id]?.correct);
+    const nextStreak = g.correct ? practiceStreak + 1 : 0;
+    const completedSet =
+      g.correct &&
+      !wasSolved &&
+      items.length > 1 &&
+      items.every((i) => (i.id === selected.id ? true : Boolean(results[i.id]?.correct)));
+    setPracticeStreak(nextStreak);
+    if (completedSet || nextStreak === 3 || (nextStreak >= 5 && nextStreak % 5 === 0)) {
+      setPracticeBurstKey((k) => k + 1);
+    }
+    setRetestQueue((prev) =>
+      prev
+        .filter((entry) => !(g.correct && entry.itemId === selected.id))
+        .map((entry) => (entry.itemId === selected.id ? entry : { ...entry, dueAfter: Math.max(0, entry.dueAfter - 1) })),
+    );
     setResults((r) => ({ ...r, [selected.id]: g }));
     setRecentPractice((prev) => [...prev.slice(-8), { id: selected.id, type: selected.type }]);
     if (!storage) return;
@@ -453,12 +536,57 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   };
 
   const pickAdaptiveNext = () => {
+    if (dueRetests.length > 0) {
+      openRetestItem(dueRetests[0]!);
+      return;
+    }
     const masteries = masteriesByExam[exam.code] ?? [];
     const pick = selectNextAdaptiveItem(exam, items, masteries, recentPractice);
     if (!pick) return;
     setSelectedId(pick.item.id);
     setAdaptiveReason(pick.reason);
   };
+
+  const handlePracticeTrySibling = () => {
+    if (!selected || !practiceSibling) return;
+    setVisitedSiblings((prev) => [...prev.slice(-12), selected.id, practiceSibling.item.id]);
+    if (!items.some((i) => i.id === practiceSibling.item.id)) {
+      setSource("all");
+      setObjectiveFilter("all");
+    }
+    const seed = Date.now() + 53;
+    pendingVariantSeedRef.current = seed;
+    setVariantSeed(seed);
+    resetRephrase();
+    setSelectedId(practiceSibling.item.id);
+    setAdaptiveReason(practiceSibling.reason);
+  };
+
+  const handlePracticeQueueRetest = () => {
+    if (!selected) return;
+    setRetestQueue((prev) => {
+      if (prev.some((e) => e.itemId === selected.id)) return prev;
+      return [...prev, { itemId: selected.id, dueAfter: 2, seed: Date.now() + 89 }];
+    });
+  };
+
+  const handlePracticeRephrase = (target: Item) => {
+    void rephrase.request(target, () => {
+      itemOpenedAt.current = Date.now();
+    });
+  };
+
+  const practiceRetryActions: RetryActions | undefined = selected
+    ? {
+        siblingReason: practiceSibling?.reason,
+        onTrySibling: practiceSibling ? handlePracticeTrySibling : undefined,
+        retestQueued: retestQueue.some((e) => e.itemId === selected.id),
+        onRetestLater: handlePracticeQueueRetest,
+        onRephrase: rephrase.canRephrase(selected) ? () => handlePracticeRephrase(selected) : undefined,
+        rephrasing: rephrase.isPending(selected.id),
+        rephraseError: rephrase.errorFor(selected.id),
+      }
+    : undefined;
 
   const handleReportSubmit = async () => {
     if (!storage || !selected || !reportNote.trim()) return;
@@ -710,6 +838,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               </div>
             )}
 
+            <div key={tab} className="screen-stage">
             {tab === "practice" && (
               <div className="practice-screen">
                 <header className="screen-head">
@@ -724,6 +853,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     </p>
                   </div>
                   <div className="head-actions">
+                    <StreakPill streak={practiceStreak} />
                     <Button variant="secondary" size="sm" icon={<TargetIcon size={14} />} onClick={pickAdaptiveNext}>
                       Adaptive next
                     </Button>
@@ -731,22 +861,67 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                       variant="secondary"
                       size="sm"
                       icon={<RefreshIcon size={14} />}
-                      onClick={() => setVariantSeed((s) => (s === null ? Date.now() : s + 17))}
+                      onClick={() => {
+                        resetRephrase();
+                        setVariantSeed((s) => (s === null ? Date.now() : s + 17));
+                      }}
                       title="Shuffle choices or re-roll firewall subnets"
                     >
                       New variant
                     </Button>
-                    {variantSeed !== null && <StatusBadge status="info" label="Variant" />}
+                    {rephrasedItem ? (
+                      <StatusBadge status="info" label="AI rephrased" />
+                    ) : (
+                      variantSeed !== null && <StatusBadge status="info" label="Variant" />
+                    )}
+                    {retestQueue.length > 0 && (
+                      <StatusBadge
+                        status="learning"
+                        label={`${retestQueue.length} queued`}
+                        title="Missed questions scheduled to come back shuffled"
+                      />
+                    )}
                   </div>
                 </header>
 
+                {dueRetests.length > 0 && (
+                  <div className="retest-banner" role="status">
+                    <span className="retest-banner-copy">
+                      <TimerIcon size={15} />
+                      <span>
+                        <strong>
+                          {dueRetests.length} missed question{dueRetests.length === 1 ? "" : "s"}
+                        </strong>{" "}
+                        ready for a shuffled re-test
+                      </span>
+                    </span>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="btn-next-pop"
+                      onClick={() => openRetestItem(dueRetests[0]!)}
+                    >
+                      Re-test now
+                    </Button>
+                  </div>
+                )}
+
                 <div className="practice-layout">
-                  <div className="practice-main">
+                  <div className="practice-main stage-celebrate-host">
+                    <CelebrationBurst
+                      active={practiceBurstKey > 0}
+                      triggerKey={practiceBurstKey}
+                      tone="mixed"
+                      count={26}
+                      spread={1.05}
+                    />
                     {selected && renderedItem ? (
                       <>
                         <ItemView
                           key={`${renderedItem.id}-${variantSeed ?? "base"}`}
                           item={renderedItem}
+                          streak={practiceStreak}
+                          retryActions={practiceRetryActions}
                           onGraded={(g, r) => void handlePracticeGraded(g, r)}
                         />
                         <TutorDrawer
@@ -901,6 +1076,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 pack={pack}
                 examCode={exam.code}
                 masteries={masteriesByExam[exam.code] ?? []}
+                aiConfig={aiConfig}
                 repo={storage.repo}
                 onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
               />
@@ -911,6 +1087,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 key={`drill-${pack.id}-${exam.code}`}
                 pack={pack}
                 examCode={exam.code}
+                aiConfig={aiConfig}
                 repo={storage.repo}
                 onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
               />
@@ -1002,6 +1179,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             )}
 
             {tab === "settings" && <SettingsView config={aiConfig} onChange={updateAiConfig} />}
+            </div>
           </div>
         </main>
       </div>
