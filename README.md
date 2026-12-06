@@ -95,7 +95,7 @@ Each screen has one job.
 
 <kbd>⌘</kbd><kbd>K</kbd> (<kbd>Ctrl</kbd><kbd>K</kbd> on Windows) opens search and jump, <kbd>⌘</kbd><kbd>\</kbd> toggles the sidebar, <kbd>⌘</kbd><kbd>1</kbd>–<kbd>⌘</kbd><kbd>0</kbd> switches screens in sidebar order, <kbd>⌘</kbd><kbd>,</kbd> opens AI & privacy, and <kbd>⌘</kbd><kbd>[</kbd> / <kbd>⌘</kbd><kbd>]</kbd> go back and forward. Kenning reopens on the pack and exam you last studied.
 
-While answering, <kbd>A</kbd>–<kbd>H</kbd> or <kbd>1</kbd>–<kbd>8</kbd> pick a choice, <kbd>T</kbd> / <kbd>F</kbd> answer true or false, <kbd>Space</kbd> flips a flashcard, and <kbd>Enter</kbd> checks the answer and then moves to the next question.
+While answering, <kbd>A</kbd>–<kbd>H</kbd> or <kbd>1</kbd>–<kbd>8</kbd> pick a choice, <kbd>T</kbd> / <kbd>F</kbd> answer true or false, <kbd>Space</kbd> flips a flashcard, and <kbd>Enter</kbd> checks the answer and then moves to the next question. In an exam simulation the same keys answer, <kbd>Enter</kbd> or <kbd>N</kbd> goes to the next question, <kbd>P</kbd> goes back, and <kbd>M</kbd> flags it for review.
 
 <table>
   <tr>

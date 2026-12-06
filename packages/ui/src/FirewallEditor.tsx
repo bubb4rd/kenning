@@ -1,4 +1,5 @@
 import type { FirewallRule, Grade, ItemOf } from "@kenning/core";
+import { inlineCode } from "./inline.tsx";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -36,7 +37,7 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
 
   return (
     <div className="k-fw">
-      <p className="k-scenario">{item.scenario}</p>
+      <p className="k-scenario">{inlineCode(item.scenario)}</p>
 
       <div className="k-zones" aria-label="Network zones">
         {item.topology.zones.map((z) => (

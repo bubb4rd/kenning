@@ -17,7 +17,6 @@ import type { Repository } from "@kenning/storage";
 import {
   Button,
   ChevronLeftIcon,
-  ChevronRightIcon,
   ExamReportView,
   FlagIcon,
   ItemView,
@@ -89,6 +88,10 @@ export function ExamMode({
   const sessionRef = useRef<ExamSession | null>(activeSession);
   sessionRef.current = activeSession;
   const submittingRef = useRef(false);
+  /** Live handlers for the question keys; null whenever no question is on screen. */
+  const keyActionsRef = useRef<{ next: () => void; prev: () => void; flag: () => void } | null>(null);
+  keyActionsRef.current = null;
+  const navRef = useRef<HTMLElement | null>(null);
 
   const persistSession = async (next: ExamSession) => {
     setActiveSession(next);
@@ -169,6 +172,39 @@ export function ExamMode({
     }, 1000);
     return () => window.clearInterval(id);
   }, [view, paused, activeSession?.id, activeSession?.status]);
+
+  // N or Enter moves on, P goes back, M flags. Answer keys live in ItemView.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const actions = keyActionsRef.current;
+      if (!actions || e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const tag = target?.tagName ?? "";
+      const isChoiceInput =
+        target instanceof HTMLInputElement && (target.type === "radio" || target.type === "checkbox");
+      if (!isChoiceInput && (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tag))) return;
+      const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+      if (key === "Enter" && /^(BUTTON|A|SUMMARY)$/.test(tag)) return;
+      const action =
+        key === "Enter" || key === "N" ? actions.next : key === "P" ? actions.prev : key === "M" ? actions.flag : null;
+      if (!action) return;
+      e.preventDefault();
+      action();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Keep the current question's tile in view inside the navigator without moving the page.
+  const navIndex = view === "exam" && !paused ? (activeSession?.currentIndex ?? -1) : -1;
+  useEffect(() => {
+    const nav = navRef.current;
+    const tile = nav?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!nav || !tile) return;
+    const offset = tile.getBoundingClientRect().top - nav.getBoundingClientRect().top;
+    nav.scrollTop += offset - (nav.clientHeight - tile.offsetHeight) / 2;
+  }, [navIndex]);
 
   const startNewExam = async () => {
     const maxQuestions =
@@ -426,7 +462,8 @@ export function ExamMode({
     setView("exam");
   };
 
-  const lowTime = activeSession.remainingSeconds <= 600;
+  // Last tenth of the clock, capped at ten minutes, so a short simulation doesn't open in the red.
+  const lowTime = activeSession.remainingSeconds <= Math.min(600, Math.round(activeSession.durationSeconds / 10));
 
   const topBar = (
     <header className="exam-topbar">
@@ -574,6 +611,18 @@ export function ExamMode({
     );
   }
 
+  const isLast = activeSession.currentIndex >= totalQuestions - 1;
+  const goNext = () => (isLast ? setView("review_screen") : goToIndex(activeSession.currentIndex + 1));
+  if (!paused) {
+    keyActionsRef.current = {
+      next: goNext,
+      prev: () => {
+        if (activeSession.currentIndex > 0) goToIndex(activeSession.currentIndex - 1);
+      },
+      flag: () => toggleFlag(currentItemId),
+    };
+  }
+
   return (
     <div className="stack-page">
       {topBar}
@@ -592,7 +641,7 @@ export function ExamMode({
         </section>
       ) : (
         <div className="exam-workspace">
-          <aside className="exam-nav" aria-label="Question navigator">
+          <aside className="exam-nav" aria-label="Question navigator" ref={navRef}>
             {activeSession.itemIds.map((id, idx) => {
               const it = itemsById.get(id);
               const answered = it ? isResponseAnswered(it, activeSession.answers[id]) : false;
@@ -625,6 +674,7 @@ export function ExamMode({
                 key={currentItem.id}
                 item={currentItem}
                 mode="exam"
+                hotkeys
                 response={activeSession.answers[currentItem.id]}
                 onResponseChange={(resp) => updateAnswer(currentItem.id, resp)}
               />
@@ -634,10 +684,12 @@ export function ExamMode({
               </section>
             )}
 
+            {/* tells-ok: fake-shortcut P, M, N and Enter are bound in the keydown listener above */}
             <footer className="exam-footer">
               <Button
                 variant="secondary"
                 icon={<ChevronLeftIcon size={14} />}
+                kbd="P"
                 disabled={activeSession.currentIndex === 0}
                 onClick={() => goToIndex(activeSession.currentIndex - 1)}
               >
@@ -648,24 +700,16 @@ export function ExamMode({
                 variant="secondary"
                 className={flaggedSet.has(currentItemId) ? "exam-flag-active" : undefined}
                 icon={<FlagIcon size={14} />}
+                kbd="M"
+                aria-pressed={flaggedSet.has(currentItemId)}
                 onClick={() => toggleFlag(currentItemId)}
               >
                 {flaggedSet.has(currentItemId) ? "Flagged" : "Flag for review"}
               </Button>
 
-              {activeSession.currentIndex < totalQuestions - 1 ? (
-                <Button
-                  variant="primary"
-                  icon={<ChevronRightIcon size={14} />}
-                  onClick={() => goToIndex(activeSession.currentIndex + 1)}
-                >
-                  Next
-                </Button>
-              ) : (
-                <Button variant="primary" icon={<ChevronRightIcon size={14} />} onClick={() => setView("review_screen")}>
-                  Review & submit
-                </Button>
-              )}
+              <Button variant="primary" kbd="↵" onClick={goNext}>
+                {isLast ? "Review and submit" : "Next"}
+              </Button>
             </footer>
           </div>
         </div>

@@ -156,6 +156,14 @@ body {
   }
 }
 
+/* Too little height to give a pinned bar: let the exam clock scroll with the page. */
+@media (max-height: 680px) {
+  .app .exam-topbar {
+    position: static;
+    box-shadow: var(--shadow-sheet);
+  }
+}
+
 .nav-group-label {
   padding: 0 10px 3px;
   font-size: var(--type-micro);
@@ -1379,13 +1387,20 @@ body {
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-sheet);
+  /* The canvas-coloured layer fills the strip above the pinned bar so the question doesn't show through. */
+  box-shadow:
+    var(--shadow-sheet),
+    0 -10px 0 6px var(--bg-canvas);
   padding: 12px 18px;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  /* The clock stays in sight however far the question scrolls. */
+  position: sticky;
+  top: 12px;
+  z-index: 4;
 }
 
 .exam-topbar-left {
@@ -1437,8 +1452,10 @@ body {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
-  max-height: 70vh;
+  max-height: calc(100vh - var(--titlebar-h) - 150px);
   overflow-y: auto;
+  position: sticky;
+  top: 106px;
 }
 
 .exam-nav-btn {
@@ -1497,6 +1514,13 @@ body {
   align-items: center;
   gap: 10px;
   max-width: 920px;
+  /* Previous, flag and next stay reachable under a long question. */
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin: -14px 0 -16px;
+  padding: 14px 0 16px;
+  background: linear-gradient(to bottom, transparent, var(--bg-canvas) 14px);
 }
 
 .exam-flag-active {
@@ -2672,6 +2696,13 @@ body {
 
   .exam-workspace {
     grid-template-columns: 1fr;
+  }
+
+  /* Stacked above the question: a short strip of small tiles instead of a pinned column. */
+  .exam-nav {
+    position: static;
+    grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+    max-height: 108px;
   }
 
   .learn-layout,

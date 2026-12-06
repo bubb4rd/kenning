@@ -94,6 +94,12 @@ code {
   border-radius: 4px;
 }
 
+/* Inline code inside pack prose. Translucent so it sits on tinted choices and feedback alike. */
+.k-code {
+  background: rgba(20, 20, 19, 0.06);
+  overflow-wrap: anywhere;
+}
+
 pre code {
   background: transparent;
   padding: 0;
@@ -1352,10 +1358,30 @@ tr.k-fail,
   box-shadow: 0 0 0 2px var(--accent-cobalt);
 }
 
+.k-review-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+}
+
 .k-review-meta {
   font-size: var(--type-small);
   color: var(--ink-secondary);
-  margin: 0 0 10px;
+  margin: 0;
+}
+
+.k-review-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--type-small);
+}
+
+.k-review-step .k-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* ===== Config, Log, Topology, Terminal, Hotspot PBQs ===== */
