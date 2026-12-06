@@ -1165,14 +1165,22 @@ body {
 .stage-line {
   display: flex;
   align-items: center;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
   min-height: 32px;
   font-size: var(--type-small);
   color: var(--ink-secondary);
 }
 
-.stage-line .k-btn {
+.stage-line > .k-btn,
+.stage-line-actions {
   margin-left: auto;
+}
+
+.stage-line-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .review-progress {
@@ -1292,6 +1300,91 @@ body {
 
 .drill-trail-mark.is-wrong {
   background: var(--sem-rose-fill);
+}
+
+.drill-grasp-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 10px 2px 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  font-size: var(--type-micro);
+  color: var(--ink-secondary);
+}
+
+.drill-grasp-meter.is-close {
+  border-color: var(--sem-emerald-border);
+  background: var(--sem-emerald-soft);
+}
+
+.drill-grasp-pct {
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.drill-grasp-meter.is-close .drill-grasp-pct {
+  color: var(--sem-emerald);
+}
+
+.drill-grasp-hint {
+  color: var(--ink-tertiary);
+}
+
+.drill-grasp-card {
+  margin-top: 14px;
+  padding: 18px 22px;
+}
+
+.drill-grasp-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 20px;
+}
+
+.drill-grasp-lead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 340px;
+}
+
+.drill-grasp-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.drill-grasp-title {
+  font-size: var(--type-section);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: var(--ink-primary);
+  text-wrap: balance;
+}
+
+.drill-grasp-meta {
+  font-size: var(--type-small);
+  color: var(--ink-secondary);
+}
+
+.drill-grasp-next {
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+.drill-grasp-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  flex: none;
 }
 
 .switch-row {

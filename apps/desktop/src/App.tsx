@@ -1345,6 +1345,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 key={`drill-${pack.id}-${exam.code}`}
                 pack={pack}
                 examCode={exam.code}
+                masteries={masteriesByExam[exam.code] ?? []}
                 aiConfig={aiConfig}
                 repo={storage.repo}
                 onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
