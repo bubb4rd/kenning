@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   checkPack,
   createItemVariant,
@@ -28,11 +28,12 @@ import {
   AlertCircleIcon,
   BookOpenIcon,
   Button,
-  CalendarIcon,
   CardsIcon,
   CelebrationBurst,
   ChartLineIcon,
   CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   ClipboardCheckIcon,
   CpuIcon,
   DatabaseIcon,
@@ -52,6 +53,7 @@ import {
   SidebarIcon,
   StatusBadge,
   StreakPill,
+  SunIcon,
   TargetIcon,
   TimerIcon,
   WifiOffIcon,
@@ -70,6 +72,7 @@ import { LibraryView } from "./LibraryView.tsx";
 import { MasteryView } from "./MasteryView.tsx";
 import { ReviewView } from "./ReviewView.tsx";
 import { SettingsView } from "./SettingsView.tsx";
+import { TodayView } from "./TodayView.tsx";
 import { openRepository, type StorageHandle } from "./storage.ts";
 import { TutorDrawer } from "./TutorDrawer.tsx";
 import { useRephrase } from "./useRephrase.ts";
@@ -80,6 +83,7 @@ const BUNDLED_PACKS: Pack[] = [rawSecPlus, rawAplus, rawNetPlus]
   .map((r) => r.data);
 
 export type AppTab =
+  | "today"
   | "learn"
   | "practice"
   | "drill"
@@ -100,24 +104,81 @@ interface NavEntry {
   key: string;
 }
 
-const NAV_ITEMS: NavEntry[] = [
-  { id: "learn", label: "Learn", Icon: BookOpenIcon, key: "1" },
-  { id: "practice", label: "Practice", Icon: ClipboardCheckIcon, key: "2" },
-  { id: "drill", label: "Drill", Icon: TargetIcon, key: "3" },
-  { id: "review", label: "Review", Icon: CardsIcon, key: "4" },
-  { id: "exam", label: "Exam", Icon: TimerIcon, key: "5" },
-  { id: "explain", label: "Explain", Icon: MessageIcon, key: "6" },
-  { id: "mastery", label: "Mastery", Icon: ChartLineIcon, key: "7" },
-  { id: "library", label: "Packs", Icon: LibraryIcon, key: "8" },
-  { id: "author", label: "Author", Icon: PencilIcon, key: "9" },
-  { id: "settings", label: "AI & privacy", Icon: GearIcon, key: "0" },
+interface NavGroup {
+  label: string | null;
+  items: NavEntry[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: null,
+    items: [
+      { id: "today", label: "Today", Icon: SunIcon, key: "1" },
+      { id: "mastery", label: "Mastery", Icon: ChartLineIcon, key: "2" },
+    ],
+  },
+  {
+    label: "Study",
+    items: [
+      { id: "learn", label: "Learn", Icon: BookOpenIcon, key: "3" },
+      { id: "practice", label: "Practice", Icon: ClipboardCheckIcon, key: "4" },
+      { id: "drill", label: "Drill", Icon: TargetIcon, key: "5" },
+      { id: "review", label: "Review", Icon: CardsIcon, key: "6" },
+      { id: "exam", label: "Exam", Icon: TimerIcon, key: "7" },
+      { id: "explain", label: "Explain", Icon: MessageIcon, key: "8" },
+    ],
+  },
+  {
+    label: "Library",
+    items: [
+      { id: "library", label: "Packs", Icon: LibraryIcon, key: "9" },
+      { id: "author", label: "Author", Icon: PencilIcon, key: "0" },
+    ],
+  },
 ];
+
+/** Lives in the sidebar footer beside the live AI status, on the macOS settings shortcut. */
+const SETTINGS_ENTRY: NavEntry = { id: "settings", label: "AI & privacy", Icon: GearIcon, key: "," };
+
+const NAV_ITEMS: NavEntry[] = [...NAV_GROUPS.flatMap((g) => g.items), SETTINGS_ENTRY];
+
+const DEFAULT_TAB: AppTab = "today";
 
 const TAB_IDS = new Set<string>(NAV_ITEMS.map((n) => n.id));
 
 function tabFromHash(): AppTab | null {
   const id = window.location.hash.replace(/^#\/?/, "");
   return TAB_IDS.has(id) ? (id as AppTab) : null;
+}
+
+function historyIndex(): number {
+  const state = window.history.state as { kIdx?: number } | null;
+  return typeof state?.kIdx === "number" ? state.kIdx : 0;
+}
+
+const PREFS_KEY = "kenning.ui.prefs.v1";
+
+interface UiPrefs {
+  packId?: string;
+  examCode?: string;
+  sidebarCollapsed?: boolean;
+}
+
+function loadUiPrefs(): UiPrefs {
+  try {
+    const raw = window.localStorage.getItem(PREFS_KEY);
+    return raw ? (JSON.parse(raw) as UiPrefs) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveUiPrefs(prefs: UiPrefs): void {
+  try {
+    window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function App() {
@@ -252,27 +313,46 @@ function CommandPalette({
 }
 
 function Shell({ initialPacks }: { initialPacks: Pack[] }) {
+  const savedPrefs = useRef<UiPrefs>(loadUiPrefs()).current;
   const [storage, setStorage] = useState<StorageHandle | null>(null);
   const [packs, setPacks] = useState<Pack[]>(initialPacks);
-  const [activePackId, setActivePackId] = useState<string>(initialPacks[0]!.id);
+  const [activePackId, setActivePackId] = useState<string>(savedPrefs.packId ?? initialPacks[0]!.id);
   const pack = packs.find((p) => p.id === activePackId) ?? packs[0]!;
 
-  const [activeExamCode, setActiveExamCode] = useState<string>(pack.exams[0]!.code);
+  // The saved exam is restored once its pack is actually loaded (user packs arrive after storage opens).
+  const pendingExamRef = useRef<string | null>(savedPrefs.examCode ?? null);
+  const [activeExamCode, setActiveExamCode] = useState<string>(
+    pack.id === savedPrefs.packId && pack.exams.some((e) => e.code === savedPrefs.examCode)
+      ? savedPrefs.examCode!
+      : pack.exams[0]!.code,
+  );
   const exam = pack.exams.find((e) => e.code === activeExamCode) ?? pack.exams[0]!;
 
   const issues = useMemo(() => checkPack(pack), [pack]);
 
-  const [tab, setTabState] = useState<AppTab>(() => tabFromHash() ?? "practice");
+  const [tab, setTabState] = useState<AppTab>(() => tabFromHash() ?? DEFAULT_TAB);
+  // Our own position in the session history, so the toolbar knows whether back/forward can move.
+  const [histIdx, setHistIdx] = useState<number>(() => historyIndex());
+  const histMaxRef = useRef<number>(histIdx);
+  // "push" lands at the top of the screen; "pop" (back/forward) restores where you were.
+  const navKindRef = useRef<"push" | "pop">("push");
   const setTab = useCallback((next: AppTab) => {
+    navKindRef.current = "push";
     setTabState(next);
-    if (tabFromHash() !== next) window.history.pushState(null, "", `#/${next}`);
+    if ((tabFromHash() ?? DEFAULT_TAB) !== next) {
+      const idx = historyIndex() + 1;
+      window.history.pushState({ kIdx: idx }, "", `#/${next}`);
+      histMaxRef.current = idx;
+      setHistIdx(idx);
+    }
   }, []);
 
   // Keep the screen addressable: back/forward and pasted #/screen links work.
   useEffect(() => {
     const onHash = () => {
-      const t = tabFromHash();
-      if (t) setTabState(t);
+      navKindRef.current = "pop";
+      setHistIdx(historyIndex());
+      setTabState(tabFromHash() ?? DEFAULT_TAB);
     };
     window.addEventListener("hashchange", onHash);
     window.addEventListener("popstate", onHash);
@@ -281,7 +361,47 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       window.removeEventListener("popstate", onHash);
     };
   }, []);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const canGoBack = histIdx > 0;
+  const canGoForward = histIdx < histMaxRef.current;
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(Boolean(savedPrefs.sidebarCollapsed));
+
+  // Scroll: a fresh visit starts at the top, back/forward returns to where that screen was left.
+  const mainRef = useRef<HTMLElement>(null);
+  const scrollMemoRef = useRef<Partial<Record<AppTab, number>>>({});
+  useLayoutEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    el.scrollTop = navKindRef.current === "pop" ? (scrollMemoRef.current[tab] ?? 0) : 0;
+  }, [tab]);
+
+  // Sliding marker behind the active sidebar item.
+  const navRef = useRef<HTMLElement>(null);
+  const [navMarker, setNavMarker] = useState<{ top: number; height: number } | null>(null);
+  const [navMarkerReady, setNavMarkerReady] = useState(false);
+  const placeNavMarker = useCallback(() => {
+    const active = navRef.current?.querySelector<HTMLElement>(".nav-item.is-active");
+    setNavMarker((prev) => {
+      if (!active) return null;
+      const next = { top: active.offsetTop, height: active.offsetHeight };
+      return prev && prev.top === next.top && prev.height === next.height ? prev : next;
+    });
+  }, []);
+  useLayoutEffect(placeNavMarker, [placeNavMarker, tab, sidebarCollapsed]);
+  // Web fonts and window resizes can nudge the list after first paint; follow them.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(placeNavMarker);
+    observer.observe(nav);
+    for (const group of nav.querySelectorAll(".nav-group")) observer.observe(group);
+    return () => observer.disconnect();
+  }, [placeNavMarker]);
+  useEffect(() => {
+    // Skip the transition for the very first placement so the marker doesn't fly in on launch.
+    const id = requestAnimationFrame(() => setNavMarkerReady(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const [source, setSource] = useState<SourceFilter>("all");
@@ -290,6 +410,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const [masteriesByExam, setMasteriesByExam] = useState<Record<string, ObjectiveMastery[]>>({});
   const [sessions, setSessions] = useState<ExamSession[]>([]);
   const [reviewSchedule, setReviewSchedule] = useState<ReviewCard[]>([]);
+  // Which pack/exam the loaded history belongs to, so Practice can open on the first unsolved question.
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const practiceStartRef = useRef<string | null>(null);
   const [aiConfig, setAiConfig] = useState<AIConfig>(() => loadAIConfig());
 
   const updateAiConfig = useCallback((next: AIConfig) => {
@@ -319,7 +442,10 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
   // Reset exam/filter when pack changes.
   useEffect(() => {
-    setActiveExamCode(pack.exams[0]!.code);
+    const wanted = pendingExamRef.current;
+    const restore = pack.id === savedPrefs.packId && wanted !== null && pack.exams.some((e) => e.code === wanted);
+    if (pack.id === savedPrefs.packId) pendingExamRef.current = null;
+    setActiveExamCode(restore ? wanted : pack.exams[0]!.code);
     setSource("all");
     setObjectiveFilter("all");
     setAdaptiveReason(null);
@@ -328,7 +454,14 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setRetestQueue([]);
     setVisitedSiblings([]);
     resetRephrase();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pack.exams is derived from pack.id
   }, [pack.id, resetRephrase]);
+
+  // Reopen on the same pack, exam and sidebar state next launch.
+  useEffect(() => {
+    if (!storage) return;
+    saveUiPrefs({ packId: pack.id, examCode: exam.code, sidebarCollapsed });
+  }, [storage, pack.id, exam.code, sidebarCollapsed]);
 
   // Reset objective filter when exam changes.
   useEffect(() => {
@@ -341,7 +474,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     resetRephrase();
   }, [exam.code, resetRephrase]);
 
-  // Global keyboard shortcuts (Cmd+K palette, Cmd+\ sidebar, Cmd+1..0 tabs)
+  // Global keyboard shortcuts (Cmd+K palette, Cmd+\ sidebar, Cmd+[ / ] history, Cmd+1..0 and Cmd+, tabs)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return;
@@ -351,6 +484,12 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       } else if (e.key === "\\") {
         e.preventDefault();
         setSidebarCollapsed((c) => !c);
+      } else if (e.key === "[") {
+        e.preventDefault();
+        window.history.back();
+      } else if (e.key === "]") {
+        e.preventDefault();
+        window.history.forward();
       } else {
         const match = NAV_ITEMS.find((n) => n.key === e.key);
         if (match) {
@@ -374,6 +513,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setSessions(latestSessions);
     setReviewSchedule(schedule);
     setMasteriesByExam(Object.fromEntries(examMasteries));
+    setLoadedKey(`${targetPack.id}:${targetExamCode}`);
   }, []);
 
   // Initialize repository and seed bundled packs + load any user-installed packs.
@@ -444,6 +584,18 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     return selected && variantSeed !== null ? createItemVariant(selected, variantSeed) : selected;
   }, [selected, variantSeed, rephrasedItem]);
   const origins = [...new Set(examItems.map((i) => i.provenance.origin))];
+
+  // Once this exam's history has loaded, start Practice on the first question still unsolved
+  // instead of question 1 every launch. Runs once per pack/exam; later picks are the learner's.
+  useEffect(() => {
+    const key = `${pack.id}:${exam.code}`;
+    if (loadedKey !== key || practiceStartRef.current === key) return;
+    practiceStartRef.current = key;
+    const firstOpen = items.find((i) => !results[i.id]?.correct);
+    const untouched = selectedId === items[0]?.id || !items.some((i) => i.id === selectedId);
+    if (firstOpen && untouched) setSelectedId(firstOpen.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately keyed on the load, not on every answer
+  }, [loadedKey, pack.id, exam.code]);
 
   const solvedPracticeIds = useMemo(
     () =>
@@ -547,6 +699,43 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setAdaptiveReason(pick.reason);
   };
 
+  // Next walks the filtered queue to the first question still unsolved, wrapping at the end.
+  const goNextQuestion = () => {
+    if (dueRetests.length > 0) {
+      openRetestItem(dueRetests[0]!);
+      return;
+    }
+    if (!selected || items.length < 2) return;
+    const idx = items.findIndex((i) => i.id === selected.id);
+    const order = [...items.slice(idx + 1), ...items.slice(0, Math.max(0, idx))];
+    const next = order.find((i) => !results[i.id]?.correct) ?? order[0];
+    if (!next) return;
+    resetRephrase();
+    setSelectedId(next.id);
+    setAdaptiveReason(null);
+  };
+
+  const practiceObjective = useCallback(
+    (objectiveId: string) => {
+      setObjectiveFilter(objectiveId);
+      setSource("all");
+      setAdaptiveReason(null);
+      setTab("practice");
+    },
+    [setTab],
+  );
+
+  // Keep the current question visible in the queue when Next or Adaptive next jumps around.
+  const queueRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const list = queueRef.current;
+    const row = list?.querySelector<HTMLElement>(".queue-item.is-current");
+    if (!list || !row) return;
+    const top = row.offsetTop - list.offsetTop;
+    const visible = top >= list.scrollTop && top + row.offsetHeight <= list.scrollTop + list.clientHeight;
+    if (!visible) list.scrollTop = Math.max(0, top - (list.clientHeight - row.offsetHeight) / 2);
+  }, [selected?.id, tab]);
+
   const handlePracticeTrySibling = () => {
     if (!selected || !practiceSibling) return;
     setVisitedSiblings((prev) => [...prev.slice(-12), selected.id, practiceSibling.item.id]);
@@ -608,7 +797,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     });
     setActivePackId(installed.id);
     setActiveExamCode(installed.exams[0]!.code);
-    setTab("practice");
+    setTab("today");
   };
 
   const paletteCommands = useMemo<PaletteCommand[]>(() => {
@@ -655,22 +844,22 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         label: `${o.id} ${o.title}`,
         Icon: TargetIcon,
         hint: "Practice",
-        run: () => {
-          setObjectiveFilter(o.id);
-          setSource("all");
-          setTab("practice");
-        },
+        run: () => practiceObjective(o.id),
       })),
     ];
     return list;
-  }, [packs, pack.id, sidebarCollapsed, aiConfig, updateAiConfig, exam.objectives]);
+  }, [packs, pack.id, sidebarCollapsed, aiConfig, updateAiConfig, exam.objectives, setTab, practiceObjective]);
 
   const packEmblem = emblemForPack(pack.id, pack.title);
+  const aiOff = aiConfig.noAiMode || !aiConfig.activeProviderId;
   const aiStatusLabel = aiConfig.noAiMode
     ? "No-AI mode"
     : aiConfig.activeProviderId
       ? `AI: ${aiConfig.activeProviderId}`
       : "Offline (no AI)";
+  const aiStatusShort = aiConfig.noAiMode ? "No-AI" : aiConfig.activeProviderId ? "AI on" : "Offline";
+  const currentNav = NAV_ITEMS.find((n) => n.id === tab) ?? NAV_ITEMS[0]!;
+  const solvedCount = examItems.filter((i) => results[i.id]?.correct).length;
 
   return (
     <div className={`app ${sidebarCollapsed ? "is-collapsed" : ""}`}>
@@ -732,50 +921,61 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
           )}
         </div>
 
-        <nav className="nav" aria-label="Primary navigation">
-          {NAV_ITEMS.map(({ id, label, Icon, key }) => {
-            const active = tab === id;
-            const count = id === "review" && dueCount > 0 ? dueCount : undefined;
-            return (
-              <button
-                key={id}
-                type="button"
-                className={`nav-item ${active ? "is-active" : ""}`}
-                aria-current={active ? "page" : undefined}
-                title={sidebarCollapsed ? `${label} (Cmd+${key})` : undefined}
-                onClick={() => setTab(id)}
-              >
-                <Icon size={16} />
-                <span className="nav-label">{label}</span>
-                {count !== undefined && <span className="nav-count tabular">{count}</span>}
-                {/* tells-ok: fake-shortcut Cmd+1..0 switches tabs via global keydown listener */}
-                <kbd className="nav-kbd">⌘{key}</kbd>
-              </button>
-            );
-          })}
+        <nav className="nav" aria-label="Primary navigation" ref={navRef}>
+          {navMarker && (
+            <span
+              className={`nav-marker ${navMarkerReady ? "is-ready" : ""}`}
+              style={{ transform: `translateY(${navMarker.top}px)`, height: navMarker.height }}
+              aria-hidden="true"
+            />
+          )}
+          {NAV_GROUPS.map((group, groupIdx) => (
+            <div
+              key={group.label ?? "overview"}
+              className="nav-group"
+              role="group"
+              aria-label={group.label ?? "Overview"}
+            >
+              {group.label ? <p className="nav-group-label">{group.label}</p> : groupIdx > 0 && <hr className="nav-rule" />}
+              {group.items.map(({ id, label, Icon, key }) => {
+                const active = tab === id;
+                const count = id === "review" && dueCount > 0 ? dueCount : undefined;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`nav-item ${active ? "is-active" : ""}`}
+                    aria-current={active ? "page" : undefined}
+                    title={sidebarCollapsed ? `${label} (Cmd+${key})` : undefined}
+                    onClick={() => setTab(id)}
+                  >
+                    <Icon size={16} />
+                    <span className="nav-label">{label}</span>
+                    {count !== undefined && <span className="nav-count tabular">{count}</span>}
+                    {/* tells-ok: fake-shortcut Cmd+1..0 switches tabs via global keydown listener */}
+                    <kbd className="nav-kbd">⌘{key}</kbd>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="sidebar-foot">
           <button
             type="button"
-            className="foot-row"
-            onClick={() => setTab("exam")}
-            title={`${exam.blueprint.maxQuestions} questions, ${exam.blueprint.minutes} min, passing ${exam.blueprint.passingScore}/${exam.blueprint.scale.max}`}
-          >
-            <CalendarIcon size={15} />
-            <span className="foot-text tabular">
-              {exam.code}, pass {exam.blueprint.passingScore}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={`foot-row ${aiConfig.noAiMode || !aiConfig.activeProviderId ? "is-quiet" : "is-live"}`}
+            className={`foot-row foot-settings ${tab === "settings" ? "is-active" : ""} ${aiOff ? "is-quiet" : "is-live"}`}
+            aria-current={tab === "settings" ? "page" : undefined}
             onClick={() => setTab("settings")}
-            title="AI & privacy settings"
+            /* tells-ok: fake-shortcut Cmd+, opens this screen via global keydown listener */
+            title={`${SETTINGS_ENTRY.label}: ${aiStatusLabel} (⌘,)`}
           >
-            {aiConfig.noAiMode || !aiConfig.activeProviderId ? <WifiOffIcon size={15} /> : <CpuIcon size={15} />}
-            <span className="foot-text">{aiStatusLabel}</span>
+            <GearIcon size={15} />
+            <span className="foot-text">{SETTINGS_ENTRY.label}</span>
+            <span className="foot-status" title={aiStatusLabel}>
+              {aiOff ? <WifiOffIcon size={12} /> : <CpuIcon size={12} />}
+              <span>{aiStatusShort}</span>
+            </span>
           </button>
 
           <p className="license">{pack.license} (Not affiliated with CompTIA)</p>
@@ -795,15 +995,45 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             <SidebarIcon size={16} />
           </button>
 
+          <div className="toolbar-history">
+            <button
+              type="button"
+              className="k-icon-btn"
+              aria-label="Back"
+              /* tells-ok: fake-shortcut Cmd+[ goes back via global keydown listener */
+              title="Back (⌘[)"
+              disabled={!canGoBack}
+              onClick={() => window.history.back()}
+            >
+              <ChevronLeftIcon size={16} />
+            </button>
+            <button
+              type="button"
+              className="k-icon-btn"
+              aria-label="Forward"
+              /* tells-ok: fake-shortcut Cmd+] goes forward via global keydown listener */
+              title="Forward (⌘])"
+              disabled={!canGoForward}
+              onClick={() => window.history.forward()}
+            >
+              <ChevronRightIcon size={16} />
+            </button>
+          </div>
+
           <div className="toolbar-context">
-            <span className="toolbar-course">
-              <Emblem kind={packEmblem} size="sm" />
-              <span className="toolbar-course-name">{pack.title}</span>
-              <span className="toolbar-course-code tabular">{exam.code}</span>
-            </span>
-            <span className="toolbar-meta tabular">
-              {exam.blueprint.maxQuestions} Qs, {exam.blueprint.minutes} min
-            </span>
+            <nav className="crumbs" aria-label="Breadcrumb">
+              <button type="button" className="crumb crumb-pack" title="Switch or manage packs" onClick={() => setTab("library")}>
+                <Emblem kind={packEmblem} size="sm" />
+                <span className="crumb-text">{pack.title}</span>
+              </button>
+              <span className="crumb-sep" aria-hidden="true">
+                /
+              </span>
+              <span key={tab} className="crumb crumb-screen" aria-current="page">
+                <currentNav.Icon size={14} />
+                <span className="crumb-text">{currentNav.label}</span>
+              </span>
+            </nav>
             {isNoAiPack(pack) && (
               <StatusBadge status="noai" label="No-AI pack" title="Active pack contains zero AI-generated items" />
             )}
@@ -820,7 +1050,15 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
           </button>
         </header>
 
-        <main className="main-scroll" id="main" tabIndex={-1}>
+        <main
+          className="main-scroll"
+          id="main"
+          tabIndex={-1}
+          ref={mainRef}
+          onScroll={(e) => {
+            scrollMemoRef.current[tab] = e.currentTarget.scrollTop;
+          }}
+        >
           <div className="screen">
             {issues.length > 0 && (
               <div className="pack-issues" role="status">
@@ -839,6 +1077,22 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             )}
 
             <div key={tab} className="screen-stage">
+            {tab === "today" && storage && (
+              <TodayView
+                key={`today-${pack.id}-${exam.code}`}
+                pack={pack}
+                exam={exam}
+                masteries={masteriesByExam[exam.code] ?? []}
+                sessions={sessions}
+                dueCount={dueCount}
+                solvedCount={solvedCount}
+                questionCount={examItems.length}
+                repo={storage.repo}
+                onNavigate={setTab}
+                onPracticeObjective={practiceObjective}
+              />
+            )}
+
             {tab === "practice" && (
               <div className="practice-screen">
                 <header className="screen-head">
@@ -923,6 +1177,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                           streak={practiceStreak}
                           retryActions={practiceRetryActions}
                           onGraded={(g, r) => void handlePracticeGraded(g, r)}
+                          hotkeys
+                          onNext={items.length > 1 || dueRetests.length > 0 ? goNextQuestion : undefined}
+                          nextLabel={dueRetests.length > 0 ? "Re-test a miss" : "Next question"}
                         />
                         <TutorDrawer
                           key={`tutor-${renderedItem.id}`}
@@ -1025,6 +1282,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     </div>
 
                     <ul
+                      ref={queueRef}
                       className="item-list"
                       data-tells-ok="clipped-text each row previews the question's opening; the full question opens beside it on click"
                     >
@@ -1087,6 +1345,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 key={`drill-${pack.id}-${exam.code}`}
                 pack={pack}
                 examCode={exam.code}
+                masteries={masteriesByExam[exam.code] ?? []}
                 aiConfig={aiConfig}
                 repo={storage.repo}
                 onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
@@ -1132,11 +1391,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 masteriesByExam={masteriesByExam}
                 sessions={sessions}
                 onSelectExam={(code) => setActiveExamCode(code)}
-                onPracticeObjective={(objId) => {
-                  setObjectiveFilter(objId);
-                  setSource("all");
-                  setTab("practice");
-                }}
+                onPracticeObjective={practiceObjective}
               />
             )}
 
@@ -1149,7 +1404,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 repo={storage.repo}
                 onSelectPack={(id) => {
                   setActivePackId(id);
-                  setTab("practice");
+                  setTab("today");
                 }}
                 onPackInstalled={handlePackInstalled}
                 onPackUpdated={(updated) => {

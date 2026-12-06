@@ -1,15 +1,19 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AIConfig } from "@kenning/ai";
 import {
+  assessDrillGrasp,
   createItemVariant,
   findSiblingItem,
   normalizeObjectiveId,
+  pickNextDrillSection,
   primaryDomainForItem,
   TYPE_LABEL,
   type AnyResponse,
+  type DrillAttempt,
   type Grade,
   type Item,
   type ItemType,
+  type ObjectiveMastery,
   type Pack,
 } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
@@ -19,13 +23,17 @@ import {
   ChevronRightIcon,
   ItemView,
   LayersIcon,
+  MasteryRing,
+  RefreshIcon,
   Segmented,
+  SparkleIcon,
   StatusBadge,
   StreakPill,
   Switch,
   TargetIcon,
   type RetryActions,
 } from "@kenning/ui";
+import { MASTERY_TARGET } from "./studyPlan.ts";
 import { useRephrase } from "./useRephrase.ts";
 
 interface DrillOverride {
@@ -41,15 +49,27 @@ interface DrillRetestEntry {
   seed: number;
 }
 
+interface NextDrillTarget {
+  mode: "type" | "objective";
+  id: string;
+  shortLabel: string;
+  label: string;
+}
+
+/** Re-arm the move-on prompt if grasp drops below this score after the learner chose to keep drilling. */
+const REARM_GRASP_SCORE = 0.72;
+
 export function DrillView({
   pack,
   examCode,
+  masteries = [],
   aiConfig,
   repo,
   onGraded,
 }: {
   pack: Pack;
   examCode: string;
+  masteries?: ObjectiveMastery[];
   aiConfig: AIConfig;
   repo: Repository;
   onGraded: () => Promise<void>;
@@ -60,22 +80,55 @@ export function DrillView({
     [pack, exam],
   );
   const availableTypes = useMemo(() => [...new Set(examItems.map((i) => i.type))], [examItems]);
+  const objectiveCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of examItems) {
+      for (const ref of item.objectives) {
+        const id = normalizeObjectiveId(exam, ref);
+        if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [examItems, exam]);
+  const drillableObjectives = useMemo(
+    () => exam.objectives.filter((o) => (objectiveCounts.get(o.id) ?? 0) > 0),
+    [exam.objectives, objectiveCounts],
+  );
+  const masteryByObjective = useMemo(() => new Map(masteries.map((m) => [m.objectiveId, m])), [masteries]);
+  const masteredObjectiveIds = useMemo(
+    () =>
+      new Set(
+        masteries
+          .filter((m) => m.attempts > 0 && m.score >= MASTERY_TARGET)
+          .map((m) => m.objectiveId),
+      ),
+    [masteries],
+  );
 
   const [mode, setMode] = useState<"type" | "objective">("type");
   const [selectedType, setSelectedType] = useState<ItemType>(availableTypes[0] ?? "pbq.firewall");
-  const [selectedObjective, setSelectedObjective] = useState<string>(exam.objectives[0]!.id);
+  const [selectedObjective, setSelectedObjective] = useState<string>(
+    drillableObjectives[0]?.id ?? exam.objectives[0]!.id,
+  );
   const [autoVariant, setAutoVariant] = useState(true);
 
   const [rep, setRep] = useState(0);
   const [graded, setGraded] = useState(false);
   const [stats, setStats] = useState({ total: 0, correct: 0, streak: 0 });
   const [trail, setTrail] = useState<Array<{ id: number; ok: boolean }>>([]);
+  const [attempts, setAttempts] = useState<DrillAttempt[]>([]);
   const [milestoneKey, setMilestoneKey] = useState(0);
+  const [graspBurstKey, setGraspBurstKey] = useState(0);
+  const [graspPromptOpen, setGraspPromptOpen] = useState(false);
+  const [graspDismissed, setGraspDismissed] = useState(false);
+  const [graspedTypeIds, setGraspedTypeIds] = useState<string[]>([]);
+  const [graspedObjectiveIds, setGraspedObjectiveIds] = useState<string[]>([]);
   const [overrideCard, setOverrideCard] = useState<DrillOverride | null>(null);
   const [retestQueue, setRetestQueue] = useState<DrillRetestEntry[]>([]);
   const [visitedSiblingIds, setVisitedSiblingIds] = useState<string[]>([]);
   const rephrase = useRephrase(aiConfig);
   const openedAt = useRef(Date.now());
+  const graspCardRef = useRef<HTMLElement>(null);
 
   const pool = useMemo(() => {
     if (mode === "type") return examItems.filter((i) => i.type === selectedType);
@@ -93,6 +146,88 @@ export function DrillView({
   const activeBaseItem = overrideCard?.baseItem ?? (pool.length > 0 ? pool[rep % pool.length]! : null);
   const currentItem = overrideCard?.item ?? poolItem;
 
+  const priorMastery = useMemo(() => {
+    if (mode !== "objective") return null;
+    const record = masteryByObjective.get(selectedObjective);
+    return record && record.attempts > 0 ? record.score : null;
+  }, [mode, masteryByObjective, selectedObjective]);
+
+  const grasp = useMemo(
+    () =>
+      assessDrillGrasp(attempts, {
+        poolSize: pool.length,
+        pendingRetests: retestQueue.length,
+        priorMastery,
+      }),
+    [attempts, pool.length, retestQueue.length, priorMastery],
+  );
+
+  const graspedTypeSet = useMemo(() => new Set(graspedTypeIds), [graspedTypeIds]);
+  const graspedObjectiveSet = useMemo(() => new Set(graspedObjectiveIds), [graspedObjectiveIds]);
+
+  const nextTarget = useMemo<NextDrillTarget | null>(() => {
+    if (mode === "objective") {
+      const nextObjId = pickNextDrillSection(
+        drillableObjectives.map((o) => o.id),
+        selectedObjective,
+        graspedObjectiveSet,
+        masteredObjectiveIds,
+      );
+      if (nextObjId) {
+        const obj = exam.objectives.find((o) => o.id === nextObjId);
+        return {
+          mode: "objective",
+          id: nextObjId,
+          shortLabel: nextObjId,
+          label: obj ? `${obj.id} ${obj.title}` : nextObjId,
+        };
+      }
+      if (availableTypes.length > 0) {
+        const fallbackType = availableTypes[0]!;
+        return {
+          mode: "type",
+          id: fallbackType,
+          shortLabel: TYPE_LABEL[fallbackType],
+          label: `${TYPE_LABEL[fallbackType]} format`,
+        };
+      }
+      return null;
+    }
+
+    const nextTypeId = pickNextDrillSection(availableTypes, selectedType, graspedTypeSet);
+    if (nextTypeId) {
+      const label = TYPE_LABEL[nextTypeId as ItemType];
+      return {
+        mode: "type",
+        id: nextTypeId,
+        shortLabel: label,
+        label,
+      };
+    }
+    if (drillableObjectives.length > 0) {
+      const fallbackObj =
+        drillableObjectives.find((o) => !graspedObjectiveSet.has(o.id) && !masteredObjectiveIds.has(o.id)) ??
+        drillableObjectives[0]!;
+      return {
+        mode: "objective",
+        id: fallbackObj.id,
+        shortLabel: fallbackObj.id,
+        label: `${fallbackObj.id} ${fallbackObj.title}`,
+      };
+    }
+    return null;
+  }, [
+    mode,
+    drillableObjectives,
+    selectedObjective,
+    graspedObjectiveSet,
+    masteredObjectiveIds,
+    exam.objectives,
+    availableTypes,
+    selectedType,
+    graspedTypeSet,
+  ]);
+
   const siblingMatch = useMemo(() => {
     if (!activeBaseItem) return null;
     const exclude = new Set(visitedSiblingIds);
@@ -102,11 +237,23 @@ export function DrillView({
     );
   }, [activeBaseItem, examItems, exam, visitedSiblingIds]);
 
+  useEffect(() => {
+    if (!graspPromptOpen) return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    const id = window.requestAnimationFrame(() => {
+      graspCardRef.current?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [graspPromptOpen]);
+
   const resetDrill = () => {
     setRep(0);
     setTrail([]);
+    setAttempts([]);
     setStats({ total: 0, correct: 0, streak: 0 });
     setGraded(false);
+    setGraspPromptOpen(false);
+    setGraspDismissed(false);
     setOverrideCard(null);
     setRetestQueue([]);
     setVisitedSiblingIds([]);
@@ -127,17 +274,53 @@ export function DrillView({
       elapsedMs,
     });
     const nextStreak = g.correct ? stats.streak + 1 : 0;
+    const nextRetestQueue = g.correct
+      ? retestQueue.filter((entry) => entry.baseItem.id !== activeBaseItem.id)
+      : retestQueue;
+    const nextAttempts: DrillAttempt[] = [
+      ...attempts,
+      {
+        itemId: activeBaseItem.id,
+        score: g.score,
+        correct: g.correct,
+        difficulty: activeBaseItem.difficulty,
+        elapsedMs,
+      },
+    ];
+    const nextGrasp = assessDrillGrasp(nextAttempts, {
+      poolSize: pool.length,
+      pendingRetests: nextRetestQueue.length,
+      priorMastery,
+    });
+
     setGraded(true);
     setTrail((t) => [...t, { id: stats.total + 1, ok: g.correct }].slice(-20));
+    setAttempts(nextAttempts);
     setStats((s) => ({
       total: s.total + 1,
       correct: s.correct + (g.correct ? 1 : 0),
-      streak: g.correct ? s.streak + 1 : 0,
+      streak: nextStreak,
     }));
     if (g.correct) {
-      setRetestQueue((q) => q.filter((entry) => entry.baseItem.id !== activeBaseItem.id));
+      setRetestQueue(nextRetestQueue);
     }
-    if (nextStreak === 3 || (nextStreak >= 5 && nextStreak % 5 === 0)) {
+
+    const triggerGraspPrompt = nextGrasp.grasped && !graspDismissed;
+    if (nextGrasp.grasped) {
+      if (mode === "objective") {
+        setGraspedObjectiveIds((prev) => (prev.includes(selectedObjective) ? prev : [...prev, selectedObjective]));
+      } else {
+        setGraspedTypeIds((prev) => (prev.includes(selectedType) ? prev : [...prev, selectedType]));
+      }
+      if (!graspDismissed) {
+        setGraspPromptOpen(true);
+        setGraspBurstKey((k) => k + 1);
+      }
+    } else if (graspDismissed && nextGrasp.score < REARM_GRASP_SCORE) {
+      setGraspDismissed(false);
+    }
+
+    if (!triggerGraspPrompt && (nextStreak === 3 || (nextStreak >= 5 && nextStreak % 5 === 0))) {
       setMilestoneKey((k) => k + 1);
     }
     await onGraded();
@@ -147,6 +330,7 @@ export function DrillView({
     const nextR = rep + 1;
     setRep(nextR);
     setGraded(false);
+    setGraspPromptOpen(false);
     rephrase.reset();
     openedAt.current = Date.now();
 
@@ -165,6 +349,26 @@ export function DrillView({
     }
   };
 
+  const handleKeepDrilling = () => {
+    setGraspDismissed(true);
+    setGraspPromptOpen(false);
+    nextRep();
+  };
+
+  const handleMoveOn = () => {
+    if (!nextTarget) return;
+    if (nextTarget.mode !== mode) {
+      setMode(nextTarget.mode);
+    }
+    if (nextTarget.mode === "objective") {
+      setSelectedObjective(nextTarget.id);
+    } else {
+      setSelectedType(nextTarget.id as ItemType);
+    }
+    resetDrill();
+    document.getElementById("main")?.scrollTo({ top: 0 });
+  };
+
   const handleTrySibling = () => {
     if (!siblingMatch || !activeBaseItem) return;
     const seed = Date.now() + rep * 41;
@@ -176,6 +380,7 @@ export function DrillView({
       key: `sib-${siblingMatch.item.id}-${seed}`,
     });
     setGraded(false);
+    setGraspPromptOpen(false);
     rephrase.reset();
     openedAt.current = Date.now();
   };
@@ -199,6 +404,7 @@ export function DrillView({
         key: `rephrase-${rewritten.id}`,
       });
       setGraded(false);
+      setGraspPromptOpen(false);
       openedAt.current = Date.now();
     });
   };
@@ -223,6 +429,9 @@ export function DrillView({
     mode === "type"
       ? TYPE_LABEL[selectedType]
       : `${selectedObjective} ${exam.objectives.find((o) => o.id === selectedObjective)?.title ?? ""}`;
+
+  const showGraspChoice = graspPromptOpen && graded;
+  const graspPct = Math.round(grasp.score * 100);
 
   return (
     <div className="stack-page">
@@ -262,6 +471,7 @@ export function DrillView({
           >
             {availableTypes.map((t) => (
               <option key={t} value={t}>
+                {graspedTypeSet.has(t) ? "✓ " : ""}
                 {TYPE_LABEL[t]} ({examItems.filter((i) => i.type === t).length})
               </option>
             ))}
@@ -276,11 +486,10 @@ export function DrillView({
             }}
           >
             {exam.objectives.map((o) => {
-              const cnt = examItems.filter((i) =>
-                i.objectives.some((ref) => normalizeObjectiveId(exam, ref) === o.id),
-              ).length;
+              const cnt = objectiveCounts.get(o.id) ?? 0;
               return (
                 <option key={o.id} value={o.id}>
+                  {graspedObjectiveSet.has(o.id) ? "✓ " : ""}
                   {o.id} {o.title} ({cnt})
                 </option>
               );
@@ -296,6 +505,13 @@ export function DrillView({
       {currentItem ? (
         <section className="stage-active stage-celebrate-host">
           <CelebrationBurst active={milestoneKey > 0} triggerKey={milestoneKey} tone="amber" count={24} spread={1.05} />
+          <CelebrationBurst
+            active={graspBurstKey > 0}
+            triggerKey={`grasp-${graspBurstKey}`}
+            tone="emerald"
+            count={30}
+            spread={1.15}
+          />
           <div className="stage-line">
             <span className="drill-rep-count tabular">
               Rep <strong>{rep + 1}</strong>
@@ -311,6 +527,30 @@ export function DrillView({
             <span className="drill-score tabular">
               {stats.total === 0 ? "No reps yet" : `${stats.correct} of ${stats.total} right`}
             </span>
+            {grasp.grasped ? (
+              <StatusBadge
+                status="mastered"
+                label={`Grasped · ${graspPct}%`}
+                title={`Estimated grasp ${graspPct}% (${grasp.uniqueItems} unique, ${grasp.streak} in a row)`}
+              />
+            ) : (
+              attempts.length > 0 && (
+                <span
+                  className={`drill-grasp-meter is-${grasp.stage}`}
+                  title={`Estimated grasp ${graspPct}% — ${grasp.hint}`}
+                >
+                  <MasteryRing
+                    value={grasp.score}
+                    size={22}
+                    stroke={2.75}
+                    label={false}
+                    tone={grasp.stage === "close" ? "emerald" : "cobalt"}
+                  />
+                  <span className="drill-grasp-pct tabular">{graspPct}%</span>
+                  <span className="drill-grasp-hint">{grasp.hint}</span>
+                </span>
+              )
+            )}
             {overrideCard ? (
               <StatusBadge status="learning" label={overrideCard.badge} />
             ) : (
@@ -323,23 +563,84 @@ export function DrillView({
                 title="Missed items scheduled to come back shuffled in a couple reps"
               />
             )}
-            <Button
-              variant={graded ? "primary" : "secondary"}
-              size="sm"
-              className={graded ? "btn-next-pop" : undefined}
-              icon={<ChevronRightIcon size={14} />}
-              onClick={nextRep}
-            >
-              {graded ? "Next rep" : "Skip"}
-            </Button>
+            <div className="stage-line-actions">
+              {grasp.grasped && graspDismissed && nextTarget && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<ChevronRightIcon size={14} />}
+                  onClick={handleMoveOn}
+                  title={`Move on to ${nextTarget.label}`}
+                >
+                  Move on to {nextTarget.shortLabel}
+                </Button>
+              )}
+              {!graded && (
+                <Button variant="secondary" size="sm" icon={<ChevronRightIcon size={14} />} onClick={nextRep}>
+                  Skip
+                </Button>
+              )}
+            </div>
           </div>
+
           <ItemView
             key={overrideCard ? overrideCard.key : `drill-${currentItem.id}-${rep}`}
             item={currentItem}
             streak={stats.streak}
             retryActions={retryActions}
             onGraded={(g, r) => void handleGraded(g, r)}
+            hotkeys={!showGraspChoice}
+            onNext={showGraspChoice ? undefined : nextRep}
+            nextLabel="Next rep"
           />
+
+          {showGraspChoice && (
+            <section
+              ref={graspCardRef}
+              className="sheet sheet-celebrate drill-grasp-card"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="drill-grasp-body">
+                <div className="drill-grasp-lead">
+                  <MasteryRing value={grasp.score} size={52} stroke={4.5} tone="emerald" />
+                  <div className="drill-grasp-copy">
+                    <span className="celebrate-kicker">
+                      <SparkleIcon size={13} />
+                      <span>{mode === "objective" ? "Topic grasped" : "Format grasped"}</span>
+                    </span>
+                    <h2 className="drill-grasp-title">Ready to move on from {focusLabel}?</h2>
+                    <p className="drill-grasp-meta tabular">
+                      {stats.correct} of {stats.total} right · {grasp.uniqueItems} unique question
+                      {grasp.uniqueItems === 1 ? "" : "s"} · {grasp.streak} in a row
+                      {nextTarget && (
+                        <>
+                          {" "}
+                          · <span className="drill-grasp-next">Up next: {nextTarget.label}</span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <div className="drill-grasp-actions">
+                  <Button variant="secondary" icon={<RefreshIcon size={14} />} onClick={handleKeepDrilling}>
+                    Keep drilling
+                  </Button>
+                  {nextTarget && (
+                    <Button
+                      variant="primary"
+                      className="btn-next-pop"
+                      icon={<ChevronRightIcon size={14} />}
+                      onClick={handleMoveOn}
+                      title={nextTarget.label}
+                    >
+                      Move on to {nextTarget.shortLabel}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
         </section>
       ) : (
         <section className="sheet">

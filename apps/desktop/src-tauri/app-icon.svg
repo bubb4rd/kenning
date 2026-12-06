@@ -1,5 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" rx="224" fill="#1f2a5c"/>
-  <path d="M330 250h110v220l200-220h135L555 512l230 262H645L440 545v229H330z" fill="#f4f1ea"/>
-  <circle cx="760" cy="300" r="46" fill="#7d97ff"/>
+  <defs>
+    <linearGradient id="kenning-bg" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#191919"/>
+      <stop offset="100%" stop-color="#050505"/>
+    </linearGradient>
+    <linearGradient id="kenning-k" x1="512" y1="163" x2="512" y2="861" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B06EF6"/>
+      <stop offset="52%" stop-color="#9D2FFA"/>
+      <stop offset="100%" stop-color="#9000FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="224" fill="url(#kenning-bg)"/>
+  <path d="M337 163H687C673 372 546 492 364 506V518C546 532 673 652 687 861H337V163Z" fill="url(#kenning-k)"/>
 </svg>

@@ -94,6 +94,12 @@ code {
   border-radius: 4px;
 }
 
+/* Inline code inside pack prose. Translucent so it sits on tinted choices and feedback alike. */
+.k-code {
+  background: rgba(20, 20, 19, 0.06);
+  overflow-wrap: anywhere;
+}
+
 pre code {
   background: transparent;
   padding: 0;
@@ -131,18 +137,18 @@ pre code {
 .k-btn-primary,
 .k-primary {
   background: var(--accent-cobalt);
-  border-color: #1f55d6;
+  border-color: #6d28d9;
   color: #ffffff;
   font-weight: 500;
   box-shadow:
     var(--shadow-key-primary),
-    0 1px 2px rgba(37, 99, 235, 0.24);
+    0 1px 2px rgba(124, 58, 237, 0.24);
 }
 
 .k-btn-primary:hover:not(:disabled),
 .k-primary:hover:not(:disabled) {
   background: var(--accent-cobalt-hover);
-  border-color: #1945b8;
+  border-color: #5b21b6;
 }
 
 .k-btn-secondary,
@@ -476,7 +482,7 @@ pre code {
 
 .k-switch.is-on {
   background: var(--accent-cobalt);
-  border-color: #1f55d6;
+  border-color: #6d28d9;
 }
 
 .k-switch-knob {
@@ -751,6 +757,7 @@ pre code {
   font-weight: 600;
   transition:
     background-color var(--dur-base) var(--ease-studio),
+    border-color var(--dur-base) var(--ease-studio),
     color var(--dur-base) var(--ease-studio);
 }
 
@@ -795,13 +802,14 @@ pre code {
   color: var(--sem-rose);
 }
 
-.k-opt-selected {
+.k-opt-selected,
+.k-choice.k-opt-selected:hover:not(:disabled) {
   border-color: var(--accent-cobalt);
   background: var(--accent-cobalt-soft);
   box-shadow: 0 0 0 1px var(--accent-cobalt);
 }
 
-.k-opt-selected .k-choice-key {
+.k-choice.k-opt-selected .k-choice-key {
   background: var(--accent-cobalt);
   border-color: var(--accent-cobalt);
   color: #ffffff;
@@ -813,7 +821,7 @@ pre code {
   background: var(--sem-emerald-soft);
 }
 
-.k-opt-right .k-choice-key {
+.k-choice.k-opt-right .k-choice-key {
   background: var(--sem-emerald-fill);
   border-color: var(--sem-emerald-fill);
   color: #ffffff;
@@ -826,7 +834,7 @@ pre code {
   background: var(--bg-surface);
 }
 
-.k-opt-missed .k-choice-key {
+.k-choice.k-opt-missed .k-choice-key {
   background: var(--sem-emerald-soft);
   border-color: var(--sem-emerald-border);
   color: var(--sem-emerald);
@@ -838,7 +846,7 @@ pre code {
   background: var(--sem-rose-soft);
 }
 
-.k-opt-wrong .k-choice-key {
+.k-choice.k-opt-wrong .k-choice-key {
   background: var(--sem-rose-fill);
   border-color: var(--sem-rose-fill);
   color: #ffffff;
@@ -1105,6 +1113,13 @@ tr.k-fail,
   margin-bottom: 8px;
 }
 
+.k-feedback-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
 .k-feedback-title {
   display: inline-flex;
   align-items: center;
@@ -1343,10 +1358,30 @@ tr.k-fail,
   box-shadow: 0 0 0 2px var(--accent-cobalt);
 }
 
+.k-review-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+}
+
 .k-review-meta {
   font-size: var(--type-small);
   color: var(--ink-secondary);
-  margin: 0 0 10px;
+  margin: 0;
+}
+
+.k-review-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--type-small);
+}
+
+.k-review-step .k-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* ===== Config, Log, Topology, Terminal, Hotspot PBQs ===== */

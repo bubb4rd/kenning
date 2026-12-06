@@ -15,7 +15,6 @@ import {
   Button,
   CelebrationBurst,
   CheckCircleIcon,
-  ChevronRightIcon,
   ClipboardCheckIcon,
   ItemView,
   SparkleIcon,
@@ -94,22 +93,46 @@ export function ReviewView({
     (gradedCurrent ? examCards.find((c) => c.itemId === activeItemId) : dueCards[0]) ??
     null;
   const currentItem = currentCard ? itemsById.get(currentCard.itemId) : null;
-  const isVariantRequeue = Boolean(
+
+  // Grading reschedules the card (new reps/lapses). Hold on to the counts it was shown with, so the
+  // answered question and its explanation stay on screen until the learner moves on.
+  const [shownCard, setShownCard] = useState<{ itemId: string; reps: number; lapses: number } | null>(null);
+  if (
     currentCard &&
+    !gradedCurrent &&
+    (shownCard?.itemId !== currentCard.itemId ||
+      shownCard.reps !== currentCard.reps ||
+      shownCard.lapses !== currentCard.lapses)
+  ) {
+    setShownCard({ itemId: currentCard.itemId, reps: currentCard.reps, lapses: currentCard.lapses });
+  }
+  const presented =
+    currentCard && shownCard?.itemId === currentCard.itemId
+      ? shownCard
+      : currentCard
+        ? { itemId: currentCard.itemId, reps: currentCard.reps, lapses: currentCard.lapses }
+        : null;
+
+  const isVariantRequeue = Boolean(
+    presented &&
       currentItem &&
-      currentCard.lapses > 0 &&
+      presented.lapses > 0 &&
       currentItem.type !== "flashcard" &&
       currentItem.type !== "short_answer" &&
       currentItem.type !== "tf",
   );
   const renderedItem = useMemo(() => {
-    if (!currentItem || !currentCard || !isVariantRequeue) return currentItem;
-    const seed = currentCard.reps * 31 + currentCard.lapses * 97 + 13;
+    if (!currentItem || !presented || !isVariantRequeue) return currentItem;
+    const seed = presented.reps * 31 + presented.lapses * 97 + 13;
     return createItemVariant(currentItem, seed);
-  }, [currentItem, currentCard, isVariantRequeue]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- presented is a fresh object each render
+  }, [currentItem, presented?.reps, presented?.lapses, isVariantRequeue]);
 
   const handleGraded = async (g: Grade, response: AnyResponse) => {
     if (!currentItem) return;
+    // Pin the card before the schedule refresh, so a correct answer (no longer due) stays on screen.
+    setActiveItemId(currentItem.id);
+    setGradedCurrent(true);
     const elapsedMs = Math.max(0, Date.now() - openedAt.current);
     await repo.recordResponse({
       pack,
@@ -193,23 +216,15 @@ export function ReviewView({
                 title="Missed applied questions come back with shuffled choices or new values"
               />
             )}
-            {gradedCurrent && (
-              <Button
-                variant="primary"
-                size="sm"
-                className="btn-next-pop"
-                icon={<ChevronRightIcon size={14} />}
-                onClick={goNext}
-              >
-                {dueCards.length > 0 ? "Next card" : "Finish"}
-              </Button>
-            )}
           </div>
           <ItemView
-            key={`${renderedItem.id}-${currentCard.reps}-${currentCard.lapses}`}
+            key={`${renderedItem.id}-${presented?.reps ?? 0}-${presented?.lapses ?? 0}`}
             item={renderedItem}
             streak={reviewStreak}
             onGraded={(g, r) => void handleGraded(g, r)}
+            hotkeys
+            onNext={goNext}
+            nextLabel={dueCards.length > 0 ? "Next card" : "Finish"}
           />
         </section>
       ) : examCards.length === 0 ? (

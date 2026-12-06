@@ -1,5 +1,6 @@
 export { ItemView, type ItemViewMode, type ItemViewProps, type RetryActions } from "./ItemView.tsx";
 export { FirewallEditor, EMPTY_RULE } from "./FirewallEditor.tsx";
+export { inlineCode } from "./inline.tsx";
 export { ProvenanceBadge } from "./ProvenanceBadge.tsx";
 export { ExamReportView } from "./ExamReportView.tsx";
 export {

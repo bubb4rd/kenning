@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { IS_PBQ, TYPE_LABEL, type ExamSession, type Pack } from "@kenning/core";
 import { CelebrationBurst } from "./Celebration.tsx";
-import { ChevronLeftIcon, FlagIcon, PlayIcon } from "./Icons.tsx";
+import { ChevronLeftIcon, ChevronRightIcon, FlagIcon, PlayIcon } from "./Icons.tsx";
 import { ItemView } from "./ItemView.tsx";
 import { BarStrip, Button, ScoreRing, Segmented, StatusBadge } from "./Primitives.tsx";
 
@@ -25,8 +25,12 @@ export function ExamReportView({
   onStartNew?: () => void;
 }) {
   const report = session.report;
-  const [filter, setFilter] = useState<ReviewFilter>("all");
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(report?.items[0]?.itemId ?? null);
+  // Open on what went wrong: that is what the report is read for.
+  const firstMissed = report?.items.find((r) => !r.grade.correct);
+  const [filter, setFilter] = useState<ReviewFilter>(firstMissed ? "missed" : "all");
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(
+    (firstMissed ?? report?.items[0])?.itemId ?? null,
+  );
 
   const itemsById = useMemo(() => new Map(pack.items.map((i) => [i.id, i])), [pack]);
 
@@ -50,6 +54,11 @@ export function ExamReportView({
   const activeResult =
     filteredItems.find((r) => r.itemId === selectedItemId) ?? filteredItems[0] ?? null;
   const activeItem = activeResult ? itemsById.get(activeResult.itemId) : null;
+  const activePos = activeResult ? filteredItems.indexOf(activeResult) : -1;
+  const step = (delta: number) => {
+    const next = filteredItems[activePos + delta];
+    if (next) setSelectedItemId(next.itemId);
+  };
 
   return (
     <div className="k-report">
@@ -117,7 +126,7 @@ export function ExamReportView({
       </header>
 
       <section className="k-report-section">
-        <h2>Performance by Domain</h2>
+        <h2>By domain</h2>
         <table className="k-table">
           <thead>
             <tr>
@@ -159,7 +168,7 @@ export function ExamReportView({
 
       <div className="k-report-grid">
         <section className="k-report-section">
-          <h2>By Item Type</h2>
+          <h2>By question type</h2>
           <table className="k-table">
             <thead>
               <tr>
@@ -183,7 +192,7 @@ export function ExamReportView({
         </section>
 
         <section className="k-report-section">
-          <h2>By Objective</h2>
+          <h2>By objective</h2>
           <table className="k-table">
             <thead>
               <tr>
@@ -213,7 +222,7 @@ export function ExamReportView({
 
       <section className="k-report-section">
         <div className="k-section-head">
-          <h2>Item Review</h2>
+          <h2>Question review</h2>
           <Segmented
             size="sm"
             label="Filter reviewed items"
@@ -250,11 +259,36 @@ export function ExamReportView({
 
         {activeItem && activeResult ? (
           <div className="k-review-detail">
-            <p className="k-review-meta tabular">
-              Question {report.items.findIndex((x) => x.itemId === activeResult.itemId) + 1} · Time spent{" "}
-              {formatDuration(Math.round(activeResult.elapsedMs / 1000))}
-              {activeResult.flagged ? " · Flagged for review" : ""}
-            </p>
+            <div className="k-review-meta-row">
+              <p className="k-review-meta tabular">
+                Question {report.items.findIndex((x) => x.itemId === activeResult.itemId) + 1} · Time spent{" "}
+                {formatDuration(Math.round(activeResult.elapsedMs / 1000))}
+                {activeResult.flagged ? " · Flagged for review" : ""}
+              </p>
+              <div className="k-review-step">
+                <button
+                  type="button"
+                  className="k-icon-btn"
+                  aria-label="Previous question"
+                  disabled={activePos <= 0}
+                  onClick={() => step(-1)}
+                >
+                  <ChevronLeftIcon size={15} />
+                </button>
+                <span className="k-muted-text tabular">
+                  {activePos + 1} of {filteredItems.length}
+                </span>
+                <button
+                  type="button"
+                  className="k-icon-btn"
+                  aria-label="Next question"
+                  disabled={activePos >= filteredItems.length - 1}
+                  onClick={() => step(1)}
+                >
+                  <ChevronRightIcon size={15} />
+                </button>
+              </div>
+            </div>
             <ItemView
               key={activeItem.id}
               item={activeItem}

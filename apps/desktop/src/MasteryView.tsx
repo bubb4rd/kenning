@@ -1,15 +1,13 @@
 import { useMemo, useState } from "react";
 import {
   computeReadiness,
-  normalizeObjectiveId,
   summarizeDomainMastery,
   type ExamSession,
   type ObjectiveMastery,
   type Pack,
 } from "@kenning/core";
 import { BarStrip, Button, PlayIcon, ScoreRing, StatusBadge } from "@kenning/ui";
-
-const TARGET = 0.75;
+import { countItemsByObjective, findFixFirst, MASTERY_TARGET as TARGET } from "./studyPlan.ts";
 
 export function MasteryView({
   pack,
@@ -33,16 +31,7 @@ export function MasteryView({
   const masteryByObj = useMemo(() => new Map(masteries.map((m) => [m.objectiveId, m])), [masteries]);
   const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);
 
-  const itemCountsByObj = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of pack.items) {
-      for (const ref of item.objectives) {
-        const id = normalizeObjectiveId(exam, ref);
-        if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
-      }
-    }
-    return counts;
-  }, [pack, exam]);
+  const itemCountsByObj = useMemo(() => countItemsByObjective(pack, exam), [pack, exam]);
 
   const totalAttempts = masteries.reduce((s, m) => s + m.attempts, 0);
   const attemptedObjectives = masteries.filter((m) => m.attempts > 0).length;
@@ -72,20 +61,10 @@ export function MasteryView({
     ? exam.blueprint.domains.filter((d) => d.id === selectedDomainId)
     : exam.blueprint.domains;
 
-  // Where the most exam points are being lost: blueprint weight times the gap to the target.
-  const fixFirst = useMemo(() => {
-    const ranked = domainSummaries
-      .map((d) => ({ ...d, loss: d.weight * Math.max(0, TARGET - (d.averageScore ?? 0)) }))
-      .filter((d) => d.loss > 0)
-      .sort((a, b) => b.loss - a.loss);
-    const top = ranked[0];
-    if (!top) return null;
-    const objective = exam.objectives
-      .filter((o) => o.domainId === top.domainId && (itemCountsByObj.get(o.id) ?? 0) > 0)
-      .map((o) => ({ o, score: masteryByObj.get(o.id)?.attempts ? masteryByObj.get(o.id)!.score : 0 }))
-      .sort((a, b) => a.score - b.score)[0];
-    return { domain: top, objective: objective?.o ?? null };
-  }, [domainSummaries, exam.objectives, itemCountsByObj, masteryByObj]);
+  const fixFirst = useMemo(
+    () => findFixFirst(exam, masteries, itemCountsByObj, domainSummaries),
+    [exam, masteries, itemCountsByObj, domainSummaries],
+  );
 
   const calibrated = readiness.calibrated && readiness.estimatedScore !== null;
   const gap = calibrated ? readiness.passingScore - readiness.estimatedScore! : null;

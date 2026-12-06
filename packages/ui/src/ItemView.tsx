@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   canProduceVariant,
   createItemVariant,
@@ -14,12 +14,14 @@ import {
   type ResponseFor,
 } from "@kenning/core";
 import { EMPTY_RULE, FirewallEditor } from "./FirewallEditor.tsx";
+import { inlineCode } from "./inline.tsx";
 import {
   AlertCircleIcon,
   ArrowDownIcon,
   ArrowUpIcon,
   CheckCircleIcon,
   CheckIcon,
+  ChevronRightIcon,
   FlameIcon,
   GripIcon,
   LightbulbIcon,
@@ -66,6 +68,29 @@ export interface ItemViewProps {
   showHint?: boolean;
   /** Smart anti-memorization actions shown after a miss in practice mode. */
   retryActions?: RetryActions;
+  /**
+   * Practice-mode keyboard flow: A–H or 1–8 pick a choice, T/F answer true/false, Space reveals a
+   * flashcard, Enter checks the answer and then moves on. Only one ItemView on screen should enable it.
+   */
+  hotkeys?: boolean;
+  /** Shown in the feedback once graded (and bound to Enter when hotkeys are on). */
+  onNext?: () => void;
+  nextLabel?: string;
+}
+
+/** Lets the answer footer show its key hint only when the keyboard flow is live. */
+const HotkeysContext = createContext(false);
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+}
+
+function scrollParentOf(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const overflowY = getComputedStyle(node).overflowY;
+    if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return node;
+  }
+  return null;
 }
 
 type BodyProps<T extends Item["type"]> = {
@@ -101,7 +126,12 @@ export function ItemView({
   streak = 0,
   showHint = true,
   retryActions,
+  hotkeys = false,
+  onNext,
+  nextLabel = "Next question",
 }: ItemViewProps) {
+  const articleRef = useRef<HTMLElement>(null);
+  const feedbackRef = useRef<HTMLElement>(null);
   const [prevPropItem, setPrevPropItem] = useState(item);
   const [retryItem, setRetryItem] = useState<Item | null>(null);
   const [practiceGrade, setPracticeGrade] = useState<Grade | null>(null);
@@ -207,6 +237,105 @@ export function ItemView({
   );
 
   const retryBtnLabel = supportsVariant ? "Retry shuffled" : "Try again";
+  const keysLive = hotkeys && mode !== "review";
+
+  // A new question that arrives while the page is scrolled down starts back in view.
+  useLayoutEffect(() => {
+    const el = articleRef.current;
+    if (!el || mode === "review") return;
+    const scroller = scrollParentOf(el);
+    if (!scroller) return;
+    const above = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    if (above >= 0) return;
+    const target = scroller.scrollTop + above - 132;
+    scroller.scrollTop = target < 160 ? 0 : target;
+  }, [activeItem.id, attempt, mode]);
+
+  // Once graded, bring the verdict and explanation into view.
+  const isGraded = practiceGrade !== null;
+  useEffect(() => {
+    if (!isGraded) return;
+    feedbackRef.current?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    if (!keysLive) return;
+    // Grading disables the answer controls; move focus to the next action so the keyboard keeps working.
+    const next = feedbackRef.current?.querySelector<HTMLButtonElement>(".k-next-btn");
+    if (next) next.focus({ preventScroll: true });
+    else if (document.activeElement instanceof HTMLElement && articleRef.current?.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+  }, [isGraded, keysLive]);
+
+  useEffect(() => {
+    if (!keysLive) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      const root = articleRef.current;
+      if (!root) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const tag = target?.tagName ?? "";
+      const isChoiceInput =
+        target instanceof HTMLInputElement && (target.type === "radio" || target.type === "checkbox");
+      if (!isChoiceInput && (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tag))) return;
+      const onControl = /^(BUTTON|A|SUMMARY)$/.test(tag);
+      const graded = root.querySelector(".k-feedback") !== null;
+
+      if (e.key === "Enter") {
+        if (onControl) return;
+        if (graded) {
+          if (!onNext) return;
+          e.preventDefault();
+          onNext();
+          return;
+        }
+        const primary = root.querySelector<HTMLButtonElement>(".k-item-foot .k-btn-primary:not(:disabled)");
+        if (!primary) return;
+        e.preventDefault();
+        primary.click();
+        return;
+      }
+      if (graded || e.repeat) return;
+
+      if (e.key === " " && !onControl && !isChoiceInput) {
+        const reveal = root.querySelector<HTMLButtonElement>(".k-flashcard .k-item-foot .k-btn-primary");
+        if (!reveal) return;
+        e.preventDefault();
+        reveal.click();
+        return;
+      }
+
+      const key = e.key.toUpperCase();
+      const tfButtons = root.querySelectorAll<HTMLButtonElement>(".k-tf-buttons .k-choice");
+      if (tfButtons.length === 2) {
+        const hit = key === "T" ? tfButtons[0] : key === "F" ? tfButtons[1] : undefined;
+        if (hit && !hit.disabled) {
+          e.preventDefault();
+          hit.click();
+        }
+        return;
+      }
+      const ratings = root.querySelectorAll<HTMLButtonElement>(".k-rating-row .k-grade-key");
+      if (ratings.length > 0) {
+        const hit = /^[1-9]$/.test(key) ? ratings[Number(key) - 1] : undefined;
+        if (hit) {
+          e.preventDefault();
+          hit.click();
+        }
+        return;
+      }
+      const idx = /^[1-9]$/.test(key) ? Number(key) - 1 : key.length === 1 ? LETTERS.indexOf(key) : -1;
+      if (idx < 0) return;
+      const input = root
+        .querySelectorAll<HTMLElement>(".k-choice-list > .k-choice")
+        [idx]?.querySelector<HTMLInputElement>("input");
+      if (!input || input.disabled) return;
+      e.preventDefault();
+      input.click();
+      input.focus({ preventScroll: true });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [keysLive, onNext]);
 
   const itemStateClass = [
     "k-item",
@@ -219,7 +348,13 @@ export function ItemView({
     .join(" ");
 
   return (
-    <article key={`article-${attempt}`} className={itemStateClass} aria-labelledby={`item-${activeItem.id}-type`}>
+    <HotkeysContext.Provider value={keysLive}>
+    <article
+      ref={articleRef}
+      key={`article-${attempt}`}
+      className={itemStateClass}
+      aria-labelledby={`item-${activeItem.id}-type`}
+    >
       <header className="k-item-head">
         <span id={`item-${activeItem.id}-type`} className="k-type">
           {TYPE_LABEL[activeItem.type]}
@@ -294,6 +429,7 @@ export function ItemView({
 
       {activeGrade && (
         <section
+          ref={feedbackRef}
           key={`fb-${activeItem.id}-${attempt}`}
           className={`k-feedback ${feedbackToneClass}`}
           aria-live="polite"
@@ -323,14 +459,33 @@ export function ItemView({
                 </span>
               )}
             </span>
-            {mode === "practice" && !hasSmartRetryBar && (
-              <button type="button" className="k-btn k-btn-secondary k-btn-sm" onClick={retry}>
-                <RefreshIcon size={13} />
-                <span>{retryBtnLabel}</span>
-              </button>
+            {mode === "practice" && (!hasSmartRetryBar || onNext) && (
+              <span className="k-feedback-actions">
+                {!hasSmartRetryBar && (
+                  <button
+                    type="button"
+                    className={`k-btn k-btn-sm ${onNext ? "k-btn-quiet" : "k-btn-secondary"}`}
+                    onClick={retry}
+                  >
+                    <RefreshIcon size={13} />
+                    <span>{retryBtnLabel}</span>
+                  </button>
+                )}
+                {onNext && (
+                  <button
+                    type="button"
+                    className={`k-btn k-btn-sm k-next-btn ${activeGrade.correct || !hasSmartRetryBar ? "k-btn-primary" : "k-btn-secondary"}`}
+                    onClick={onNext}
+                  >
+                    <span>{nextLabel}</span>
+                    {/* tells-ok: fake-shortcut Enter advances via the keydown listener above when hotkeys are on */}
+                    {keysLive ? <kbd className="k-btn-kbd">↵</kbd> : <ChevronRightIcon size={13} />}
+                  </button>
+                )}
+              </span>
             )}
           </div>
-          <p className="k-feedback-copy">{activeItem.explanation}</p>
+          <p className="k-feedback-copy">{inlineCode(activeItem.explanation)}</p>
           {hasSmartRetryBar && (
             <div className="k-retry-bar" aria-label="Next step after a miss">
               <div className="k-retry-bar-actions">
@@ -400,6 +555,7 @@ export function ItemView({
         </section>
       )}
     </article>
+    </HotkeysContext.Provider>
   );
 }
 
@@ -570,11 +726,14 @@ function Body({
 }
 
 function CheckFooter({ disabled, onClick, hint }: { disabled: boolean; onClick: () => void; hint?: string }) {
+  const keysLive = useContext(HotkeysContext);
   return (
     <div className="k-item-foot">
       {hint ? <span className="k-muted-text">{hint}</span> : <span />}
       <button type="button" className="k-btn k-btn-primary" disabled={disabled} onClick={onClick}>
         <span>Check answer</span>
+        {/* tells-ok: fake-shortcut Enter checks the answer via ItemView's keydown listener when hotkeys are on */}
+        {keysLive && <kbd className="k-btn-kbd">↵</kbd>}
       </button>
     </div>
   );
@@ -587,7 +746,7 @@ function McqSingleBody({ item, mode, value, onChange, grade, submit, eliminatedI
   const locked = mode === "review" || !!grade;
   return (
     <fieldset className="k-choices" disabled={locked}>
-      <legend className="k-stem">{item.stem}</legend>
+      <legend className="k-stem">{inlineCode(item.stem)}</legend>
       <div className="k-choice-list">
         {item.choices.map((c, idx) => {
           const isAnswer = c.id === item.answer;
@@ -609,8 +768,8 @@ function McqSingleBody({ item, mode, value, onChange, grade, submit, eliminatedI
                 {grade && isAnswer ? <CheckIcon size={13} /> : keyLabel}
               </span>
               <span className="k-choice-body">
-                <span className="k-choice-text">{c.text}</span>
-                {grade && c.why && <small className="k-why">{c.why}</small>}
+                <span className="k-choice-text">{inlineCode(c.text)}</span>
+                {grade && c.why && <small className="k-why">{inlineCode(c.why)}</small>}
               </span>
               {grade && isAnswer && <span className="k-choice-verdict is-right">Correct</span>}
               {grade && isPicked && !isAnswer && <span className="k-choice-verdict is-wrong">Your pick</span>}
@@ -636,7 +795,7 @@ function McqMultiBody({ item, mode, value, onChange, grade, submit, eliminatedId
   };
   return (
     <fieldset className="k-choices" disabled={locked}>
-      <legend className="k-stem">{item.stem}</legend>
+      <legend className="k-stem">{inlineCode(item.stem)}</legend>
       <p className="k-stem-hint tabular">
         Select {n} answers ({picked.length}/{n} chosen)
       </p>
@@ -659,8 +818,8 @@ function McqMultiBody({ item, mode, value, onChange, grade, submit, eliminatedId
                 {isPicked || (grade && isAnswer) ? <CheckIcon size={13} /> : LETTERS[idx] ?? idx + 1}
               </span>
               <span className="k-choice-body">
-                <span className="k-choice-text">{c.text}</span>
-                {grade && c.why && <small className="k-why">{c.why}</small>}
+                <span className="k-choice-text">{inlineCode(c.text)}</span>
+                {grade && c.why && <small className="k-why">{inlineCode(c.why)}</small>}
               </span>
               {grade && isAnswer && isPicked && <span className="k-choice-verdict is-right">Correct</span>}
               {grade && isAnswer && !isPicked && <span className="k-choice-verdict is-right">Missed</span>}
@@ -687,7 +846,7 @@ function TrueFalseBody({ item, mode, value, onChange, grade, submit }: BodyProps
   const picked = value?.answer;
   return (
     <div className="k-tf">
-      <p className="k-stem">{item.statement}</p>
+      <p className="k-stem">{inlineCode(item.statement)}</p>
       <div className="k-tf-buttons">
         {[true, false].map((v, idx) => {
           let cls = "k-choice k-tf-opt";
@@ -734,12 +893,12 @@ function FlashcardBody({ item, mode, value, grade, submit }: BodyProps<"flashcar
     <div className="k-flashcard">
       <div className="k-card-face k-card-front">
         <span className="k-face-label">Prompt</span>
-        <p className="k-stem">{item.front}</p>
+        <p className="k-stem">{inlineCode(item.front)}</p>
       </div>
       {revealed ? (
         <div className="k-card-face k-card-back">
           <span className="k-face-label">Answer</span>
-          <p className="k-card-answer">{item.back}</p>
+          <p className="k-card-answer">{inlineCode(item.back)}</p>
           {!locked && (
             <div className="k-rating-row">
               {ratings.map((r, idx) => (
@@ -780,7 +939,7 @@ function ShortAnswerBody({ item, mode, value, onChange, grade, submit }: BodyPro
         if (!locked && text.trim()) submit({ text });
       }}
     >
-      <p className="k-stem">{item.prompt}</p>
+      <p className="k-stem">{inlineCode(item.prompt)}</p>
       <div className="k-short-row">
         <input
           aria-label="Your answer"
@@ -812,14 +971,14 @@ function MatchingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
   const rightText = (id: string) => item.right.find((r) => r.id === id)?.text;
   return (
     <div className="k-matching">
-      <p className="k-stem">{item.prompt}</p>
+      <p className="k-stem">{inlineCode(item.prompt)}</p>
       <ul>
         {item.left.map((l) => {
           const ok = grade?.perPair[l.id];
           return (
             <li key={l.id} className={grade ? (ok ? "k-pass" : "k-fail") : undefined}>
               <label>
-                <span className="k-match-term">{l.text}</span>
+                <span className="k-match-term">{inlineCode(l.text)}</span>
                 <select
                   value={pairs[l.id] ?? ""}
                   disabled={locked}
@@ -830,7 +989,7 @@ function MatchingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                   </option>
                   {item.right.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.text}
+                      {inlineCode(r.text)}
                     </option>
                   ))}
                 </select>
@@ -874,7 +1033,7 @@ function OrderingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
 
   return (
     <div className="k-ordering">
-      <p className="k-stem">{item.prompt}</p>
+      <p className="k-stem">{inlineCode(item.prompt)}</p>
       <ol>
         {order.map((id, i) => (
           <li
@@ -972,7 +1131,7 @@ function ConfigBody({ item, mode, value, onChange, grade, submit }: BodyProps<"p
   const complete = item.fields.every((f) => selections[f.id]);
   return (
     <div className="k-config">
-      <p className="k-scenario">{item.scenario}</p>
+      <p className="k-scenario">{inlineCode(item.scenario)}</p>
       <section className="k-config-panel" aria-label={item.panelTitle}>
         <header className="k-config-title">{item.panelTitle}</header>
         <div className="k-config-fields">
@@ -1000,7 +1159,7 @@ function ConfigBody({ item, mode, value, onChange, grade, submit }: BodyProps<"p
                 {grade && (
                   <small className="k-config-why">
                     {!ok && <strong>Accepted: {f.accepted.join(" or ")}. </strong>}
-                    {f.why}
+                    {inlineCode(f.why)}
                   </small>
                 )}
               </div>
@@ -1023,7 +1182,7 @@ function LogBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.
 
   return (
     <div className="k-log">
-      <p className="k-scenario">{item.scenario}</p>
+      <p className="k-scenario">{inlineCode(item.scenario)}</p>
       <section className="k-artifact" aria-label={item.artifactTitle}>
         <header className="k-config-title">{item.artifactTitle}</header>
         <pre className="k-artifact-code">
@@ -1042,7 +1201,7 @@ function LogBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.
           return (
             <div key={q.id} className={`k-config-row ${grade ? (ok ? "k-pass" : "k-fail") : ""}`}>
               <label>
-                <span>{q.prompt}</span>
+                <span>{inlineCode(q.prompt)}</span>
                 {q.options ? (
                   <select
                     value={answers[q.id] ?? ""}
@@ -1070,7 +1229,7 @@ function LogBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.
               {grade && (
                 <small className="k-config-why">
                   {!ok && <strong>Accepted: {q.accepted.join(" or ")}. </strong>}
-                  {q.why}
+                  {inlineCode(q.why)}
                 </small>
               )}
             </div>
@@ -1093,7 +1252,7 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
 
   return (
     <div className="k-topo">
-      <p className="k-scenario">{item.scenario}</p>
+      <p className="k-scenario">{inlineCode(item.scenario)}</p>
 
       <div className="k-topo-palette" aria-label="Available appliances">
         <span className="k-muted-text">Drag a device onto a slot or pick from the menu:</span>
@@ -1107,7 +1266,7 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
               onDragEnd={() => setDragOverSlot(null)}
             >
               <GripIcon size={12} />
-              <span>{dev.text}</span>
+              <span>{inlineCode(dev.text)}</span>
             </span>
           ))}
         </div>
@@ -1158,7 +1317,7 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                         </option>
                         {item.devices.map((dev) => (
                           <option key={dev.id} value={dev.id}>
-                            {dev.text}
+                            {inlineCode(dev.text)}
                           </option>
                         ))}
                       </select>
@@ -1166,7 +1325,7 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                     {grade && (
                       <small className="k-config-why">
                         {!ok && <strong>Accepted: {slot.accepted.map(deviceLabel).join(" or ")}. </strong>}
-                        {slot.why}
+                        {inlineCode(slot.why)}
                       </small>
                     )}
                   </div>
@@ -1211,7 +1370,7 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
 
   return (
     <div className="k-term">
-      <p className="k-scenario">{item.scenario}</p>
+      <p className="k-scenario">{inlineCode(item.scenario)}</p>
 
       <section className="k-terminal-box" aria-label="Simulated terminal">
         <header className="k-terminal-head">
@@ -1278,7 +1437,7 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
           return (
             <div key={q.id} className={`k-config-row ${grade ? (ok ? "k-pass" : "k-fail") : ""}`}>
               <label>
-                <span>{q.prompt}</span>
+                <span>{inlineCode(q.prompt)}</span>
                 {q.options ? (
                   <select
                     value={answers[q.id] ?? ""}
@@ -1306,7 +1465,7 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
               {grade && (
                 <small className="k-config-why">
                   {!ok && <strong>Accepted: {q.accepted.join(" or ")}. </strong>}
-                  {q.why}
+                  {inlineCode(q.why)}
                 </small>
               )}
             </div>
@@ -1330,7 +1489,7 @@ function HotspotBody({ item, mode, value, onChange, grade, submit }: BodyProps<"
 
   return (
     <div className="k-hotspot">
-      <p className="k-scenario">{item.scenario}</p>
+      <p className="k-scenario">{inlineCode(item.scenario)}</p>
 
       <section className="k-diagram-wrap" aria-label={item.diagramTitle}>
         <header className="k-config-title">{item.diagramTitle}</header>
@@ -1424,7 +1583,7 @@ function HotspotBody({ item, mode, value, onChange, grade, submit }: BodyProps<"
               {grade && (
                 <small className="k-config-why">
                   {!ok && <strong>Accepted: {h.accepted.map(labelText).join(" or ")}. </strong>}
-                  {h.why}
+                  {inlineCode(h.why)}
                 </small>
               )}
             </div>
