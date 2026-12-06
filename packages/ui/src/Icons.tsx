@@ -5,29 +5,41 @@ export interface IconProps {
   className?: string;
 }
 
-/** Custom Kenning drawn logomark */
-export const KenningMark: React.FC<IconProps> = ({ size = 24, className }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 32 32"
-    fill="none"
-    aria-hidden="true"
-    className={className}
-  >
-    <rect width="32" height="32" rx="7" fill="#141413" />
-    <path
-      d="M9.5 7.5v17M9.5 16.5l8.5-9M13.5 13l9 11.5"
-      stroke="#FFFFFF"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <polygon points="20.5,7.5 24.5,7.5 20.5,11.5" fill="#2563EB" />
-  </svg>
-);
+/** Kenning brand mark (purple gradient geometric K on dark tile) */
+export const KenningMark: React.FC<IconProps> = ({ size = 24, className }) => {
+  const uid = React.useId();
+  const bgId = `${uid}-bg`;
+  const kId = `${uid}-k`;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <defs>
+        <linearGradient id={bgId} x1="16" y1="0" x2="16" y2="32" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#191919" />
+          <stop offset="100%" stopColor="#050505" />
+        </linearGradient>
+        <linearGradient id={kId} x1="16" y1="5.09" x2="16" y2="26.91" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#B06EF6" />
+          <stop offset="52%" stopColor="#9D2FFA" />
+          <stop offset="100%" stopColor="#9000FF" />
+        </linearGradient>
+      </defs>
+      <rect width="32" height="32" rx="7" fill={`url(#${bgId})`} />
+      <path
+        d="M10.53 5.09H21.46C21.04 11.62 17.07 15.37 11.38 15.81V16.19C17.07 16.63 21.04 20.38 21.46 26.91H10.53V5.09Z"
+        fill={`url(#${kId})`}
+      />
+    </svg>
+  );
+};
 
-/** Drawn academic / certification pack emblems (uniform 1.6px stroke + cobalt accent) */
+/** Drawn academic / certification pack emblems (uniform 1.6px stroke + brand violet accent) */
 export const SecPlusEmblem: React.FC<IconProps> = ({ size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <path
@@ -38,7 +50,7 @@ export const SecPlusEmblem: React.FC<IconProps> = ({ size = 18 }) => (
     />
     <path
       d="M9.5 12l1.8 1.8 3.6-3.8"
-      stroke="#2563EB"
+      stroke="var(--k-accent, #7C3AED)"
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -49,7 +61,7 @@ export const SecPlusEmblem: React.FC<IconProps> = ({ size = 18 }) => (
 export const APlusEmblem: React.FC<IconProps> = ({ size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <rect x="6" y="6" width="12" height="12" rx="2" stroke="currentColor" strokeWidth="1.6" />
-    <rect x="9.5" y="9.5" width="5" height="5" rx="0.8" fill="#2563EB" />
+    <rect x="9.5" y="9.5" width="5" height="5" rx="0.8" fill="var(--k-accent, #7C3AED)" />
     <path
       d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"
       stroke="currentColor"
@@ -65,7 +77,7 @@ export const NetPlusEmblem: React.FC<IconProps> = ({ size = 18 }) => (
     <circle cx="6" cy="17.5" r="2.2" stroke="currentColor" strokeWidth="1.6" />
     <circle cx="18" cy="17.5" r="2.2" stroke="currentColor" strokeWidth="1.6" />
     <path d="M12 7.7v4.3M12 12l-4.5 3.8M12 12l4.5 3.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    <circle cx="12" cy="12" r="2" fill="#2563EB" />
+    <circle cx="12" cy="12" r="2" fill="var(--k-accent, #7C3AED)" />
   </svg>
 );
 
@@ -73,7 +85,7 @@ export const NotebookEmblem: React.FC<IconProps> = ({ size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <rect x="5.5" y="3.5" width="13.5" height="17" rx="1.6" stroke="currentColor" strokeWidth="1.6" />
     <path d="M3.5 7.5h3.5M3.5 12h3.5M3.5 16.5h3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M10 9h5.5M10 12.5h3.5" stroke="#2563EB" strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M10 9h5.5M10 12.5h3.5" stroke="var(--k-accent, #7C3AED)" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
 
@@ -86,7 +98,7 @@ export const PdfEmblem: React.FC<IconProps> = ({ size = 18 }) => (
       strokeLinejoin="round"
     />
     <path d="M14 3.5v4h4" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-    <path d="M8.5 12.5h7M8.5 16h4.5" stroke="#2563EB" strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M8.5 12.5h7M8.5 16h4.5" stroke="var(--k-accent, #7C3AED)" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
 
@@ -94,7 +106,7 @@ export const AnkiEmblem: React.FC<IconProps> = ({ size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <rect x="4" y="6" width="13" height="14" rx="2" stroke="currentColor" strokeWidth="1.6" />
     <path d="M8 4h10a2 2 0 0 1 2 2v11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    <path d="M7.5 11.5h6M7.5 15h4" stroke="#2563EB" strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M7.5 11.5h6M7.5 15h4" stroke="var(--k-accent, #7C3AED)" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
 
@@ -102,7 +114,7 @@ export const SqliteEmblem: React.FC<IconProps> = ({ size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <ellipse cx="12" cy="6.5" rx="7" ry="2.8" stroke="currentColor" strokeWidth="1.6" />
     <path d="M5 6.5v11c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8v-11" stroke="currentColor" strokeWidth="1.6" />
-    <path d="M5 12c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8" stroke="#2563EB" strokeWidth="1.5" />
+    <path d="M5 12c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8" stroke="var(--k-accent, #7C3AED)" strokeWidth="1.5" />
   </svg>
 );
 

@@ -7,7 +7,7 @@
  *  - #E3E3DD rule: hairline architectural drafting divider
  *  - #141413 ink: deep carbon print ink
  *  - #53534D muted: warm slate graphite secondary copy
- *  - #2563EB / #1D4ED8 cobalt: academic ink highlight and primary action
+ *  - #7C3AED / #6D28D9 violet (#9309FE brand mark): Kenning brand highlight and primary action
  *  - #0B7A50 emerald / #A85605 amber / #B91C1C rose: semantic mastery and grading only
  */
 
@@ -25,11 +25,18 @@
   --ink-secondary: #53534d;
   --ink-tertiary: #66665f;
 
-  --accent-cobalt: #2563eb;
-  --accent-cobalt-text: #1d4ed8;
-  --accent-cobalt-hover: #1d4ed8;
-  --accent-cobalt-soft: #edf3ff;
-  --accent-cobalt-border: #bfd4fe;
+  --accent-violet: #7c3aed;
+  --accent-violet-text: #6d28d9;
+  --accent-violet-hover: #6d28d9;
+  --accent-violet-soft: #f4eeff;
+  --accent-violet-border: #d8c3fe;
+
+  /* Compatibility aliases for existing --accent-cobalt* rules */
+  --accent-cobalt: var(--accent-violet);
+  --accent-cobalt-text: var(--accent-violet-text);
+  --accent-cobalt-hover: var(--accent-violet-hover);
+  --accent-cobalt-soft: var(--accent-violet-soft);
+  --accent-cobalt-border: var(--accent-violet-border);
 
   --sem-emerald: #0b7a50;
   --sem-emerald-fill: #0f9d68;
@@ -61,7 +68,7 @@
   --shadow-sheet: 0 1px 2px rgba(20, 20, 19, 0.04), 0 8px 24px -16px rgba(20, 20, 19, 0.18);
   --shadow-lift: 0 1px 2px rgba(20, 20, 19, 0.05), 0 14px 30px -18px rgba(20, 20, 19, 0.26);
   --shadow-key: inset 0 -1.5px 0 rgba(20, 20, 19, 0.12);
-  --shadow-key-primary: inset 0 -1.5px 0 rgba(10, 30, 90, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --shadow-key-primary: inset 0 -1.5px 0 rgba(46, 16, 101, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 
   --ease-studio: cubic-bezier(0.2, 0, 0, 1);
   --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
@@ -90,10 +97,10 @@
   --titlebar-h: 52px;
 
   --heat-0: #ecece6;
-  --heat-1: #d7e3fc;
-  --heat-2: #a9c3f7;
-  --heat-3: #5b8bef;
-  --heat-4: #2563eb;
+  --heat-1: #ebe2fe;
+  --heat-2: #cfb8fc;
+  --heat-3: #a475f7;
+  --heat-4: #7c3aed;
 
   /* Compatibility aliases for existing --k-* rules */
   --k-bg: var(--bg-canvas);
@@ -104,7 +111,7 @@
   --k-tertiary: var(--ink-tertiary);
   --k-border: var(--border-hairline);
   --k-border-strong: var(--border-strong);
-  --k-accent: var(--accent-cobalt);
+  --k-accent: var(--accent-violet);
   --k-accent-text: #ffffff;
   --k-pass: var(--sem-emerald);
   --k-pass-bg: var(--sem-emerald-soft);

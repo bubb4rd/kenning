@@ -7,10 +7,10 @@ function prefersReducedMotion(): boolean {
 }
 
 const PALETTES = {
-  mixed: ["#0f9d68", "#2563eb", "#d97706", "#7c3aed", "#141413"],
-  emerald: ["#0f9d68", "#0b7a50", "#34d399", "#2563eb", "#d97706"],
-  cobalt: ["#2563eb", "#1d4ed8", "#5b8bef", "#0f9d68", "#d97706"],
-  amber: ["#d97706", "#f59e0b", "#0f9d68", "#2563eb", "#141413"],
+  mixed: ["#0f9d68", "#7c3aed", "#d97706", "#b06ef6", "#141413"],
+  emerald: ["#0f9d68", "#0b7a50", "#34d399", "#7c3aed", "#d97706"],
+  cobalt: ["#7c3aed", "#6d28d9", "#b06ef6", "#0f9d68", "#d97706"],
+  amber: ["#d97706", "#f59e0b", "#0f9d68", "#7c3aed", "#141413"],
 } as const;
 
 export type CelebrationTone = keyof typeof PALETTES;
