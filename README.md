@@ -81,20 +81,29 @@ Each screen has one job.
 
 | Screen | Its job |
 |---|---|
+| **Today** | Tell you what to study next: due reviews first, then the objective costing you the most exam points. Opens here. |
+| **Mastery** | See whether you'd pass today and which domain is costing you the most points. |
 | **Learn** | Take one objective from first read to an applied question, then move on. Opens on the objective you haven't started, or your weakest. |
 | **Practice** | Answer the next question and know what's left. Immediate grading with a reason for every choice. |
 | **Drill** | Rep one weak spot fast: one PBQ format or one objective, with a fresh variant every rep. |
 | **Review** | Clear today's due cards. FSRS brings back what you miss within a day and spaces out what you know. |
 | **Exam** | Sit a full timed simulation, PBQs first, then see your estimated score by domain against the pass mark. |
 | **Explain** | Explain an objective from memory, see which key terms you used, and check it against the facts. |
-| **Mastery** | See whether you'd pass today and which domain is costing you the most points. |
 | **Packs** | Switch certifications, import or export verified `.kpack` bundles, or turn your own study files into questions. |
 | **Author** | Write a question with a live learner preview that flags anything still missing. |
 | **AI & privacy** | See at a glance whether anything leaves your computer, toggle No-AI mode, connect an optional tutor, or check for updates. |
 
-<kbd>⌘</kbd><kbd>K</kbd> (<kbd>Ctrl</kbd><kbd>K</kbd> on Windows) opens search and jump, <kbd>⌘</kbd><kbd>\</kbd> toggles the sidebar, and <kbd>⌘</kbd><kbd>1</kbd>–<kbd>⌘</kbd><kbd>0</kbd> switches screens.
+<kbd>⌘</kbd><kbd>K</kbd> (<kbd>Ctrl</kbd><kbd>K</kbd> on Windows) opens search and jump, <kbd>⌘</kbd><kbd>\</kbd> toggles the sidebar, <kbd>⌘</kbd><kbd>1</kbd>–<kbd>⌘</kbd><kbd>0</kbd> switches screens in sidebar order, <kbd>⌘</kbd><kbd>,</kbd> opens AI & privacy, and <kbd>⌘</kbd><kbd>[</kbd> / <kbd>⌘</kbd><kbd>]</kbd> go back and forward. Kenning reopens on the pack and exam you last studied.
+
+While answering, <kbd>A</kbd>–<kbd>H</kbd> or <kbd>1</kbd>–<kbd>8</kbd> pick a choice, <kbd>T</kbd> / <kbd>F</kbd> answer true or false, <kbd>Space</kbd> flips a flashcard, and <kbd>Enter</kbd> checks the answer and then moves to the next question.
 
 <table>
+  <tr>
+    <td colspan="2"><img src="docs/assets/today.png" alt="Today screen showing the next step, clear 70 due review cards, with the weakest objective and a simulation queued after it, beside an estimated score against the pass mark and two weeks of daily answers"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>Today.</b> The next thing to study, your estimated score, and the last two weeks.</td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/assets/mastery.png" alt="Mastery screen showing an estimated exam score gauge against the pass mark, domain mastery bars against a target line, and the weakest domain highlighted to fix first"></td>
     <td width="50%"><img src="docs/assets/learn.png" alt="Learn screen showing exam objectives grouped by domain with mastery bars on the left and a focused objective lesson on the right"></td>

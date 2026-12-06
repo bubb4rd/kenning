@@ -323,15 +323,11 @@ export function DrillView({
                 title="Missed items scheduled to come back shuffled in a couple reps"
               />
             )}
-            <Button
-              variant={graded ? "primary" : "secondary"}
-              size="sm"
-              className={graded ? "btn-next-pop" : undefined}
-              icon={<ChevronRightIcon size={14} />}
-              onClick={nextRep}
-            >
-              {graded ? "Next rep" : "Skip"}
-            </Button>
+            {!graded && (
+              <Button variant="secondary" size="sm" icon={<ChevronRightIcon size={14} />} onClick={nextRep}>
+                Skip
+              </Button>
+            )}
           </div>
           <ItemView
             key={overrideCard ? overrideCard.key : `drill-${currentItem.id}-${rep}`}
@@ -339,6 +335,9 @@ export function DrillView({
             streak={stats.streak}
             retryActions={retryActions}
             onGraded={(g, r) => void handleGraded(g, r)}
+            hotkeys
+            onNext={nextRep}
+            nextLabel="Next rep"
           />
         </section>
       ) : (

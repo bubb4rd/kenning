@@ -1107,6 +1107,13 @@ tr.k-fail,
   margin-bottom: 8px;
 }
 
+.k-feedback-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
 .k-feedback-title {
   display: inline-flex;
   align-items: center;

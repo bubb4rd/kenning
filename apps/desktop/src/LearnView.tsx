@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AIConfig } from "@kenning/ai";
 import {
   createItemVariant,
@@ -42,6 +42,9 @@ interface MistakeEntry {
 
 const RECALL_TYPES = new Set<Item["type"]>(["flashcard", "short_answer", "tf"]);
 
+/** Concept tags shown before the rest fold away, so the lesson itself starts above the fold. */
+const CONCEPT_PREVIEW = 8;
+
 export function LearnView({
   pack,
   examCode,
@@ -82,6 +85,18 @@ export function LearnView({
   const [mistakeCleared, setMistakeCleared] = useState(0);
   const rephrase = useRephrase(aiConfig);
   const openedAt = useRef(Date.now());
+  const [showAllConcepts, setShowAllConcepts] = useState(false);
+
+  // Keep the open lesson visible in the objective list (it often starts on a weak objective far down).
+  const railRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const rail = railRef.current;
+    const row = rail?.querySelector<HTMLElement>(".learn-rail-item.is-current");
+    if (!rail || !row) return;
+    const top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top + rail.scrollTop;
+    const visible = top >= rail.scrollTop && top + row.offsetHeight <= rail.scrollTop + rail.clientHeight;
+    if (!visible) rail.scrollTop = Math.max(0, top - (rail.clientHeight - row.offsetHeight) / 2);
+  }, [objectiveId]);
 
   const objective = exam.objectives.find((o) => o.id === objectiveId) ?? exam.objectives[0]!;
 
@@ -136,7 +151,10 @@ export function LearnView({
     setMistakeTotal(0);
     setMistakeCleared(0);
     clearRephraseState();
+    setShowAllConcepts(false);
     openedAt.current = Date.now();
+    // The list stays put while the page scrolls, so a new lesson has to start back at its top.
+    document.getElementById("main")?.scrollTo({ top: 0 });
   };
 
   const recordItemGrade = async (item: Item, g: Grade, response: AnyResponse) => {
@@ -339,7 +357,7 @@ export function LearnView({
       </header>
 
       <div className="learn-layout">
-        <nav className="learn-rail" aria-label="Objectives">
+        <nav className="learn-rail" aria-label="Objectives" ref={railRef}>
           {exam.blueprint.domains.map((d) => (
             <div key={d.id} className="learn-rail-group">
               <p className="learn-rail-domain">
@@ -449,11 +467,21 @@ export function LearnView({
               </h2>
               {concepts.length > 0 && (
                 <div className="concept-row">
-                  {concepts.map((c) => (
+                  {(showAllConcepts ? concepts : concepts.slice(0, CONCEPT_PREVIEW)).map((c) => (
                     <span key={c} className="concept-tag">
                       {c}
                     </span>
                   ))}
+                  {concepts.length > CONCEPT_PREVIEW && (
+                    <button
+                      type="button"
+                      className="concept-more tabular"
+                      aria-expanded={showAllConcepts}
+                      onClick={() => setShowAllConcepts((v) => !v)}
+                    >
+                      {showAllConcepts ? "Show fewer" : `${concepts.length - CONCEPT_PREVIEW} more concepts`}
+                    </button>
+                  )}
                 </div>
               )}
               <div className="learn-notes">
@@ -488,23 +516,6 @@ export function LearnView({
                 </span>
                 <div className="stage-meta-actions">
                   {rephrasedOverride && <StatusBadge status="info" label="AI rephrased" />}
-                  {gradedCurrent && (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      className="btn-next-pop"
-                      icon={<ChevronRightIcon size={14} />}
-                      onClick={advanceFromRecall}
-                    >
-                      {recallIndex + 1 < recallItems.length
-                        ? "Next recall item"
-                        : appliedItem
-                          ? "Move to applied check"
-                          : lessonMistakes.length > 0
-                            ? "Fix mistakes"
-                            : "Finish lesson"}
-                    </Button>
-                  )}
                 </div>
               </div>
               <ItemView
@@ -513,6 +524,17 @@ export function LearnView({
                 streak={lessonStreak}
                 retryActions={buildRetryActions(recallItems[recallIndex]!)}
                 onGraded={(g, r) => void recordItemGrade(recallItems[recallIndex]!, g, r)}
+                hotkeys
+                onNext={advanceFromRecall}
+                nextLabel={
+                  recallIndex + 1 < recallItems.length
+                    ? "Next recall item"
+                    : appliedItem
+                      ? "Move to applied check"
+                      : lessonMistakes.length > 0
+                        ? "Fix mistakes"
+                        : "Finish lesson"
+                }
               />
             </section>
           )}
@@ -525,19 +547,6 @@ export function LearnView({
                 </span>
                 <div className="stage-meta-actions">
                   {rephrasedOverride && <StatusBadge status="info" label="AI rephrased" />}
-                  {gradedCurrent && (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      className="btn-next-pop"
-                      icon={lessonMistakes.length > 0 ? <ChevronRightIcon size={14} /> : <CheckCircleIcon size={14} />}
-                      onClick={enterMistakesOrFinish}
-                    >
-                      {lessonMistakes.length > 0
-                        ? `Fix ${lessonMistakes.length} mistake${lessonMistakes.length === 1 ? "" : "s"}`
-                        : "Finish lesson"}
-                    </Button>
-                  )}
                 </div>
               </div>
               <ItemView
@@ -546,6 +555,13 @@ export function LearnView({
                 streak={lessonStreak}
                 retryActions={buildRetryActions(appliedItem)}
                 onGraded={(g, r) => void recordItemGrade(appliedItem, g, r)}
+                hotkeys
+                onNext={enterMistakesOrFinish}
+                nextLabel={
+                  lessonMistakes.length > 0
+                    ? `Fix ${lessonMistakes.length} mistake${lessonMistakes.length === 1 ? "" : "s"}`
+                    : "Finish lesson"
+                }
               />
             </section>
           )}
@@ -562,27 +578,7 @@ export function LearnView({
                     label={mistakeQueue[0].reason}
                   />
                   {rephrasedOverride && <StatusBadge status="info" label="AI rephrased" />}
-                  {gradedCurrent ? (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      className="btn-next-pop"
-                      icon={
-                        lastGradeCorrect && mistakeQueue.length === 1 ? (
-                          <CheckCircleIcon size={14} />
-                        ) : (
-                          <ChevronRightIcon size={14} />
-                        )
-                      }
-                      onClick={advanceFromMistake}
-                    >
-                      {lastGradeCorrect
-                        ? mistakeQueue.length === 1
-                          ? "Finish lesson"
-                          : "Next mistake"
-                        : "Re-queue & continue"}
-                    </Button>
-                  ) : (
+                  {!gradedCurrent && (
                     <Button variant="quiet" size="sm" onClick={finishLesson}>
                       Skip to summary
                     </Button>
@@ -600,6 +596,11 @@ export function LearnView({
                     g,
                     r,
                   )
+                }
+                hotkeys
+                onNext={advanceFromMistake}
+                nextLabel={
+                  lastGradeCorrect ? (mistakeQueue.length === 1 ? "Finish lesson" : "Next mistake") : "Re-queue & continue"
                 }
               />
             </section>

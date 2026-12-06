@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   canProduceVariant,
   createItemVariant,
@@ -20,6 +20,7 @@ import {
   ArrowUpIcon,
   CheckCircleIcon,
   CheckIcon,
+  ChevronRightIcon,
   FlameIcon,
   GripIcon,
   LightbulbIcon,
@@ -66,6 +67,29 @@ export interface ItemViewProps {
   showHint?: boolean;
   /** Smart anti-memorization actions shown after a miss in practice mode. */
   retryActions?: RetryActions;
+  /**
+   * Practice-mode keyboard flow: A–H or 1–8 pick a choice, T/F answer true/false, Space reveals a
+   * flashcard, Enter checks the answer and then moves on. Only one ItemView on screen should enable it.
+   */
+  hotkeys?: boolean;
+  /** Shown in the feedback once graded (and bound to Enter when hotkeys are on). */
+  onNext?: () => void;
+  nextLabel?: string;
+}
+
+/** Lets the answer footer show its key hint only when the keyboard flow is live. */
+const HotkeysContext = createContext(false);
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+}
+
+function scrollParentOf(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const overflowY = getComputedStyle(node).overflowY;
+    if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return node;
+  }
+  return null;
 }
 
 type BodyProps<T extends Item["type"]> = {
@@ -101,7 +125,12 @@ export function ItemView({
   streak = 0,
   showHint = true,
   retryActions,
+  hotkeys = false,
+  onNext,
+  nextLabel = "Next question",
 }: ItemViewProps) {
+  const articleRef = useRef<HTMLElement>(null);
+  const feedbackRef = useRef<HTMLElement>(null);
   const [prevPropItem, setPrevPropItem] = useState(item);
   const [retryItem, setRetryItem] = useState<Item | null>(null);
   const [practiceGrade, setPracticeGrade] = useState<Grade | null>(null);
@@ -207,6 +236,105 @@ export function ItemView({
   );
 
   const retryBtnLabel = supportsVariant ? "Retry shuffled" : "Try again";
+  const keysLive = hotkeys && mode === "practice";
+
+  // A new question that arrives while the page is scrolled down starts back in view.
+  useLayoutEffect(() => {
+    const el = articleRef.current;
+    if (!el || mode !== "practice") return;
+    const scroller = scrollParentOf(el);
+    if (!scroller) return;
+    const above = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    if (above >= 0) return;
+    const target = scroller.scrollTop + above - 132;
+    scroller.scrollTop = target < 160 ? 0 : target;
+  }, [activeItem.id, attempt, mode]);
+
+  // Once graded, bring the verdict and explanation into view.
+  const isGraded = practiceGrade !== null;
+  useEffect(() => {
+    if (!isGraded) return;
+    feedbackRef.current?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    if (!keysLive) return;
+    // Grading disables the answer controls; move focus to the next action so the keyboard keeps working.
+    const next = feedbackRef.current?.querySelector<HTMLButtonElement>(".k-next-btn");
+    if (next) next.focus({ preventScroll: true });
+    else if (document.activeElement instanceof HTMLElement && articleRef.current?.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+  }, [isGraded, keysLive]);
+
+  useEffect(() => {
+    if (!keysLive) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      const root = articleRef.current;
+      if (!root) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const tag = target?.tagName ?? "";
+      const isChoiceInput =
+        target instanceof HTMLInputElement && (target.type === "radio" || target.type === "checkbox");
+      if (!isChoiceInput && (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tag))) return;
+      const onControl = /^(BUTTON|A|SUMMARY)$/.test(tag);
+      const graded = root.querySelector(".k-feedback") !== null;
+
+      if (e.key === "Enter") {
+        if (onControl) return;
+        if (graded) {
+          if (!onNext) return;
+          e.preventDefault();
+          onNext();
+          return;
+        }
+        const primary = root.querySelector<HTMLButtonElement>(".k-item-foot .k-btn-primary:not(:disabled)");
+        if (!primary) return;
+        e.preventDefault();
+        primary.click();
+        return;
+      }
+      if (graded || e.repeat) return;
+
+      if (e.key === " " && !onControl && !isChoiceInput) {
+        const reveal = root.querySelector<HTMLButtonElement>(".k-flashcard .k-item-foot .k-btn-primary");
+        if (!reveal) return;
+        e.preventDefault();
+        reveal.click();
+        return;
+      }
+
+      const key = e.key.toUpperCase();
+      const tfButtons = root.querySelectorAll<HTMLButtonElement>(".k-tf-buttons .k-choice");
+      if (tfButtons.length === 2) {
+        const hit = key === "T" ? tfButtons[0] : key === "F" ? tfButtons[1] : undefined;
+        if (hit && !hit.disabled) {
+          e.preventDefault();
+          hit.click();
+        }
+        return;
+      }
+      const ratings = root.querySelectorAll<HTMLButtonElement>(".k-rating-row .k-grade-key");
+      if (ratings.length > 0) {
+        const hit = /^[1-9]$/.test(key) ? ratings[Number(key) - 1] : undefined;
+        if (hit) {
+          e.preventDefault();
+          hit.click();
+        }
+        return;
+      }
+      const idx = /^[1-9]$/.test(key) ? Number(key) - 1 : key.length === 1 ? LETTERS.indexOf(key) : -1;
+      if (idx < 0) return;
+      const input = root
+        .querySelectorAll<HTMLElement>(".k-choice-list > .k-choice")
+        [idx]?.querySelector<HTMLInputElement>("input");
+      if (!input || input.disabled) return;
+      e.preventDefault();
+      input.click();
+      input.focus({ preventScroll: true });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [keysLive, onNext]);
 
   const itemStateClass = [
     "k-item",
@@ -219,7 +347,13 @@ export function ItemView({
     .join(" ");
 
   return (
-    <article key={`article-${attempt}`} className={itemStateClass} aria-labelledby={`item-${activeItem.id}-type`}>
+    <HotkeysContext.Provider value={keysLive}>
+    <article
+      ref={articleRef}
+      key={`article-${attempt}`}
+      className={itemStateClass}
+      aria-labelledby={`item-${activeItem.id}-type`}
+    >
       <header className="k-item-head">
         <span id={`item-${activeItem.id}-type`} className="k-type">
           {TYPE_LABEL[activeItem.type]}
@@ -294,6 +428,7 @@ export function ItemView({
 
       {activeGrade && (
         <section
+          ref={feedbackRef}
           key={`fb-${activeItem.id}-${attempt}`}
           className={`k-feedback ${feedbackToneClass}`}
           aria-live="polite"
@@ -323,11 +458,30 @@ export function ItemView({
                 </span>
               )}
             </span>
-            {mode === "practice" && !hasSmartRetryBar && (
-              <button type="button" className="k-btn k-btn-secondary k-btn-sm" onClick={retry}>
-                <RefreshIcon size={13} />
-                <span>{retryBtnLabel}</span>
-              </button>
+            {mode === "practice" && (!hasSmartRetryBar || onNext) && (
+              <span className="k-feedback-actions">
+                {!hasSmartRetryBar && (
+                  <button
+                    type="button"
+                    className={`k-btn k-btn-sm ${onNext ? "k-btn-quiet" : "k-btn-secondary"}`}
+                    onClick={retry}
+                  >
+                    <RefreshIcon size={13} />
+                    <span>{retryBtnLabel}</span>
+                  </button>
+                )}
+                {onNext && (
+                  <button
+                    type="button"
+                    className={`k-btn k-btn-sm k-next-btn ${activeGrade.correct || !hasSmartRetryBar ? "k-btn-primary" : "k-btn-secondary"}`}
+                    onClick={onNext}
+                  >
+                    <span>{nextLabel}</span>
+                    {/* tells-ok: fake-shortcut Enter advances via the keydown listener above when hotkeys are on */}
+                    {keysLive ? <kbd className="k-btn-kbd">↵</kbd> : <ChevronRightIcon size={13} />}
+                  </button>
+                )}
+              </span>
             )}
           </div>
           <p className="k-feedback-copy">{activeItem.explanation}</p>
@@ -400,6 +554,7 @@ export function ItemView({
         </section>
       )}
     </article>
+    </HotkeysContext.Provider>
   );
 }
 
@@ -570,11 +725,14 @@ function Body({
 }
 
 function CheckFooter({ disabled, onClick, hint }: { disabled: boolean; onClick: () => void; hint?: string }) {
+  const keysLive = useContext(HotkeysContext);
   return (
     <div className="k-item-foot">
       {hint ? <span className="k-muted-text">{hint}</span> : <span />}
       <button type="button" className="k-btn k-btn-primary" disabled={disabled} onClick={onClick}>
         <span>Check answer</span>
+        {/* tells-ok: fake-shortcut Enter checks the answer via ItemView's keydown listener when hotkeys are on */}
+        {keysLive && <kbd className="k-btn-kbd">↵</kbd>}
       </button>
     </div>
   );
