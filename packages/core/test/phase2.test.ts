@@ -200,7 +200,6 @@ describe("FSRS scheduler and adaptive selector", () => {
       difficulty: 5,
       reps: 1,
       lapses: idx === 1 ? 1 : 0,
-      lastReviewedAt: `2026-11-${String(10 + idx).padStart(2, "0")}T00:00:00Z`,
       updatedAt: `2026-11-${String(10 + idx).padStart(2, "0")}T00:00:00Z`,
     }));
 
@@ -229,8 +228,19 @@ describe("FSRS scheduler and adaptive selector", () => {
     expect(pick2!.item.id).not.toBe(subset[0]!.id);
     expect(pick2!.item.id).not.toBe(subset[1]!.id);
     expect(pick2!.item.id).not.toBe(subset[2]!.id);
-    // subset[3] has the oldest lastReviewedAt among remaining non-current solved items (2026-11-13 vs 14, 15).
+    // subset[3] has the oldest updatedAt among remaining non-current solved items (2026-11-13 vs 14, 15).
     expect(pick2!.item.id).toBe(subset[3]!.id);
+
+    // Malformed card updatedAt falls back cleanly instead of producing NaN priority.
+    const badCards = reviewCards.map((c) => ({ ...c, updatedAt: "not-a-date" }));
+    const pickBadDate = selectNextAdaptiveItem(exam, subset, [], recent, now, {
+      latestGrades,
+      reviewCards: badCards,
+      currentItemId: subset[0]!.id,
+      seed: 11,
+    });
+    expect(pickBadDate).not.toBeNull();
+    expect(Number.isFinite(pickBadDate!.priority)).toBe(true);
   });
 
   it("varies selection across seeds within an equal-priority objective instead of locking to index 0", () => {

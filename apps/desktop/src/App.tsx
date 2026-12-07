@@ -1036,8 +1036,11 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     if (!pick) return;
     if (results[pick.item.id] && canProduceVariant(pick.item)) {
       const seed = Date.now() + 31;
-      pendingVariantSeedRef.current = seed;
-      if (pick.item.id === selected?.id) setVariantSeed(seed);
+      if (pick.item.id === selected?.id) {
+        setVariantSeed(seed);
+      } else {
+        pendingVariantSeedRef.current = seed;
+      }
     }
     resetRephrase();
     setPracticeAutoFocus(true);
@@ -1897,6 +1900,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     examCode={exam.code}
                     masteries={masteriesByExam[exam.code] ?? []}
                     latestGrades={results}
+                    historyReady={loadedKey === `${pack.id}:${exam.code}`}
                     aiConfig={aiConfig}
                     repo={storage.repo}
                     singleKeyShortcuts={singleKeyShortcuts}

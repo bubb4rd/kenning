@@ -154,7 +154,8 @@ export function selectNextAdaptiveItem(
 ): AdaptivePick | null {
   if (items.length === 0) return null;
 
-  const nowMs = Date.parse(nowIso);
+  const parsedNow = Date.parse(nowIso);
+  const nowMs = Number.isFinite(parsedNow) ? parsedNow : Date.now();
   const masteryByObj = new Map(masteries.filter((m) => m.examCode === exam.code).map((m) => [m.objectiveId, m]));
   const weightByDomain = new Map(exam.blueprint.domains.map((d) => [d.id, d.weight]));
   const domainTitleById = new Map(exam.blueprint.domains.map((d) => [d.id, d.title]));
@@ -227,7 +228,8 @@ export function selectNextAdaptiveItem(
 
     const weight = weightByDomain.get(domainId) ?? 0.1;
     const m = masteryByObj.get(objId);
-    const daysSinceObj = m ? Math.max(0, (nowMs - Date.parse(m.updatedAt)) / MS_PER_DAY) : 7;
+    const parsedObjUpdated = m ? Date.parse(m.updatedAt) : Number.NaN;
+    const daysSinceObj = Number.isFinite(parsedObjUpdated) ? Math.max(0, (nowMs - parsedObjUpdated) / MS_PER_DAY) : 7;
     const basePriority = objectivePriority(weight, m && m.attempts > 0 ? m.score : null, daysSinceObj);
 
     // Gentle format nudge (~12% spread) so rare types don't hijack higher-priority objectives.
@@ -249,8 +251,13 @@ export function selectNextAdaptiveItem(
         const recencyFrac = (recentRank + 1) / Math.max(1, recentItems.length);
         stalenessFactor = 0.15 + 0.35 * (1 - recencyFrac);
       } else if (card?.updatedAt) {
-        const hoursSince = Math.max(0, (nowMs - Date.parse(card.updatedAt)) / MS_PER_HOUR);
-        stalenessFactor = 1.0 + Math.min(2.0, Math.log1p(hoursSince / 6) * 0.65);
+        const parsedCardUpdated = Date.parse(card.updatedAt);
+        if (Number.isFinite(parsedCardUpdated)) {
+          const hoursSince = Math.max(0, (nowMs - parsedCardUpdated) / MS_PER_HOUR);
+          stalenessFactor = 1.0 + Math.min(2.0, Math.log1p(hoursSince / 6) * 0.65);
+        } else {
+          stalenessFactor = 1.5;
+        }
       } else {
         stalenessFactor = 1.5;
       }

@@ -71,6 +71,7 @@ export function DrillView({
   examCode,
   masteries = [],
   latestGrades = {},
+  historyReady = true,
   aiConfig,
   repo,
   onGraded,
@@ -81,6 +82,7 @@ export function DrillView({
   examCode: string;
   masteries?: ObjectiveMastery[];
   latestGrades?: Readonly<Record<string, Grade>>;
+  historyReady?: boolean;
   aiConfig: AIConfig;
   repo: Repository;
   onGraded: () => Promise<void>;
@@ -156,6 +158,29 @@ export function DrillView({
   const graspCardRef = useRef<HTMLElement>(null);
   const latestGradesRef = useRef(latestGrades);
   latestGradesRef.current = latestGrades;
+  const userSelectedRef = useRef(false);
+  const historySyncedRef = useRef(historyReady);
+
+  useEffect(() => {
+    if (!historyReady || historySyncedRef.current) return;
+    historySyncedRef.current = true;
+    if (userSelectedRef.current || rep !== 0 || graded || hasAdvanced) return;
+    if (mode !== "objective" || drillableObjectives.length === 0) return;
+    const best = pickInitialDrillObjective(drillableObjectives, domainWeights, masteryByObjective, MASTERY_TARGET);
+    if (best && best !== selectedObjective) {
+      setSelectedObjective(best);
+    }
+  }, [
+    historyReady,
+    mode,
+    drillableObjectives,
+    domainWeights,
+    masteryByObjective,
+    selectedObjective,
+    rep,
+    graded,
+    hasAdvanced,
+  ]);
 
   const variantSwitchId = useId();
   const variantLabelId = useId();
@@ -176,28 +201,39 @@ export function DrillView({
 
   // Snapshot one shuffled pass per cycle: cycle 0 puts unseen -> missed -> solved (each bucket
   // shuffled) using prior history; subsequent cycles freshly shuffle the pool while avoiding
-  // back-to-back repeats across cycle boundaries.
+  // back-to-back repeats across cycle boundaries. If history arrives asynchronously on first
+  // render (e.g. switching pack/exam while on Drill), resync once before any interaction.
   const cycleStateRef = useRef<{
     poolKey: string;
     cycle: number;
     order: Item[];
     priorSeenIds: Set<string>;
+    historyReady: boolean;
   } | null>(null);
+
+  const needsHistoryResync =
+    historyReady &&
+    !cycleStateRef.current?.historyReady &&
+    rep === 0 &&
+    !graded &&
+    !hasAdvanced &&
+    !overrideCard;
 
   if (
     !cycleStateRef.current ||
     cycleStateRef.current.poolKey !== poolKey ||
-    cycleStateRef.current.cycle !== cycle
+    cycleStateRef.current.cycle !== cycle ||
+    needsHistoryResync
   ) {
     const prev = cycleStateRef.current;
-    const samePool = prev !== null && prev.poolKey === poolKey;
+    const samePool = prev !== null && prev.poolKey === poolKey && !needsHistoryResync;
     const avoidFirstId = samePool && prev.order.length > 0 ? prev.order[prev.order.length - 1]!.id : null;
     const priorSeenIds = samePool ? prev.priorSeenIds : new Set(Object.keys(latestGradesRef.current));
     const order = orderDrillPool(pool, {
       latestGrades: cycle === 0 ? latestGradesRef.current : undefined,
       avoidFirstId,
     });
-    cycleStateRef.current = { poolKey, cycle, order, priorSeenIds };
+    cycleStateRef.current = { poolKey, cycle, order, priorSeenIds, historyReady };
   }
 
   const orderedPool = cycleStateRef.current.order;
@@ -540,6 +576,7 @@ export function DrillView({
           label="Drill by"
           value={mode}
           onChange={(next) => {
+            userSelectedRef.current = true;
             setMode(next);
             resetDrill();
           }}
@@ -554,6 +591,7 @@ export function DrillView({
             aria-label="Question format"
             value={selectedType}
             onChange={(t) => {
+              userSelectedRef.current = true;
               setSelectedType(t);
               resetDrill();
             }}
@@ -570,6 +608,7 @@ export function DrillView({
             aria-label="Objective"
             value={selectedObjective}
             onChange={(id) => {
+              userSelectedRef.current = true;
               setSelectedObjective(id);
               resetDrill();
             }}

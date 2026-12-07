@@ -67,4 +67,99 @@ describe("DrillView", () => {
     expect(thirdStem).not.toBe(secondStem);
     expect(screen.getByText("Variant")).toBeTruthy();
   });
+
+  it("resyncs unseen-first pool order and initial objective once async exam history becomes ready", async () => {
+    const pack = createTestPack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+    const onGraded = vi.fn(async () => {});
+    const q2 = pack.items.find((i) => i.id === "q-2");
+    const q2Stem = q2 && "stem" in q2 ? q2.stem : "";
+
+    // Case 1: Same objective stays selected (1.1), but latestGrades arrives asynchronously marking q-1 solved.
+    const first = render(
+      <DrillView
+        pack={pack}
+        examCode="TST-101"
+        masteries={[]}
+        latestGrades={{}}
+        historyReady={false}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={onGraded}
+      />,
+    );
+
+    first.rerender(
+      <DrillView
+        pack={pack}
+        examCode="TST-101"
+        masteries={[
+          {
+            packId: pack.id,
+            examCode: "TST-101",
+            objectiveId: "2.1",
+            score: 0.95,
+            attempts: 5,
+            correctCount: 5,
+            updatedAt: "2026-11-20T00:00:00Z",
+          },
+        ]}
+        latestGrades={{
+          "q-1": { type: "mcq.single", correct: true, score: 1 },
+        }}
+        historyReady={true}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={onGraded}
+      />,
+    );
+
+    expect(screen.getByText(/1\.1 IP Addressing & Routing/)).toBeTruthy();
+    expect(first.container.querySelector(".k-stem")?.textContent?.trim()).toBe(q2Stem);
+    expect(screen.queryByText("Variant")).toBeNull();
+    first.unmount();
+
+    // Case 2: Loaded masteries show 1.1 is already mastered, so Drill switches to unmastered 2.1.
+    const second = render(
+      <DrillView
+        pack={pack}
+        examCode="TST-101"
+        masteries={[]}
+        latestGrades={{}}
+        historyReady={false}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={onGraded}
+      />,
+    );
+
+    second.rerender(
+      <DrillView
+        pack={pack}
+        examCode="TST-101"
+        masteries={[
+          {
+            packId: pack.id,
+            examCode: "TST-101",
+            objectiveId: "1.1",
+            score: 0.95,
+            attempts: 5,
+            correctCount: 5,
+            updatedAt: "2026-11-20T00:00:00Z",
+          },
+        ]}
+        latestGrades={{}}
+        historyReady={true}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={onGraded}
+      />,
+    );
+
+    expect(screen.getByText(/2\.1 Incident Containment/)).toBeTruthy();
+    expect(screen.queryByText("Variant")).toBeNull();
+  });
 });
+
+
