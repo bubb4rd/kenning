@@ -10,6 +10,7 @@ import {
   Button,
   CheckCircleIcon,
   CpuIcon,
+  Markdown,
   RefreshIcon,
   Select,
   StatusBadge,
@@ -463,9 +464,7 @@ export function SettingsView({
                   </Button>
                 </div>
                 {updateState.body && (
-                  <p className="k-muted-text provider-desc" style={{ whiteSpace: "pre-line" }}>
-                    {updateState.body}
-                  </p>
+                  <Markdown content={updateState.body} baseHeadingLevel={3} className="release-notes" />
                 )}
               </div>
             )}

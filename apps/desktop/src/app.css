@@ -2240,6 +2240,11 @@ body {
   max-width: 68ch;
 }
 
+.release-notes {
+  max-width: 72ch;
+  margin-top: 4px;
+}
+
 .privacy-state {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

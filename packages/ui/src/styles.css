@@ -2955,3 +2955,138 @@ tr.k-fail,
     display: none;
   }
 }
+
+/* ===== Markdown Prose ===== */
+
+.k-markdown {
+  color: var(--ink-secondary);
+  font-size: var(--type-small);
+  line-height: 1.6;
+}
+
+.k-markdown > :first-child {
+  margin-top: 0;
+}
+
+.k-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.k-markdown h1,
+.k-markdown h2,
+.k-markdown h3,
+.k-markdown h4,
+.k-markdown h5,
+.k-markdown h6 {
+  color: var(--ink-primary);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  margin: 14px 0 6px;
+}
+
+.k-markdown .k-md-h1 {
+  font-size: 0.9375rem;
+}
+
+.k-markdown .k-md-h2 {
+  font-size: var(--type-body);
+}
+
+.k-markdown .k-md-h3 {
+  font-size: var(--type-small);
+}
+
+.k-markdown .k-md-h4,
+.k-markdown .k-md-h5,
+.k-markdown .k-md-h6 {
+  font-size: var(--type-micro);
+  color: var(--ink-secondary);
+}
+
+.k-markdown p {
+  margin: 0 0 8px;
+}
+
+.k-markdown ul,
+.k-markdown ol {
+  margin: 0 0 10px;
+  padding-left: 1.25rem;
+}
+
+.k-markdown ul {
+  list-style: disc;
+}
+
+.k-markdown ol {
+  list-style: decimal;
+}
+
+.k-markdown ul ul {
+  list-style: circle;
+}
+
+.k-markdown li + li {
+  margin-top: 4px;
+}
+
+.k-markdown li > ul,
+.k-markdown li > ol {
+  margin: 4px 0 0;
+}
+
+.k-markdown li::marker {
+  color: var(--ink-tertiary);
+}
+
+.k-markdown strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.k-markdown .k-code {
+  color: var(--ink-primary);
+}
+
+.k-markdown pre {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-stone);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+  font-size: var(--type-micro);
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+.k-markdown blockquote {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-stone);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+}
+
+.k-markdown blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.k-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
+  margin: 12px 0;
+}
+
+.k-markdown a {
+  color: var(--accent-violet-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--accent-violet-border);
+}
+
+.k-markdown a:hover {
+  text-decoration-color: currentColor;
+}
+
