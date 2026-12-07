@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   PROVIDER_CATALOG,
   type AIConfig,
@@ -29,6 +29,13 @@ import {
   type UpdateCheckResult,
 } from "./updater.ts";
 
+function osKeychainLabel(): string {
+  const nav = typeof navigator !== "undefined" ? `${navigator.platform} ${navigator.userAgent}` : "";
+  if (/win/i.test(nav)) return "Windows Credential Manager";
+  if (/mac/i.test(nav)) return "macOS Keychain";
+  return "your OS keychain";
+}
+
 export function SettingsView({
   config,
   onChange,
@@ -40,12 +47,16 @@ export function SettingsView({
   const [draftKeys, setDraftKeys] = useState<Partial<Record<ProviderId, string>>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
-  const [appVersion, setAppVersion] = useState<string>("0.1.0");
+  const [appVersion, setAppVersion] = useState<string>("…");
   const [updateState, setUpdateState] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [installProgress, setInstallProgress] = useState<number | null>(null);
   const [installedVersion, setInstalledVersion] = useState<string | null>(null);
+
+  const configRef = useRef(config);
+  configRef.current = config;
+  const detectRunIdRef = useRef(0);
 
   useEffect(() => {
     void getAppVersion().then(setAppVersion);
@@ -80,22 +91,28 @@ export function SettingsView({
     }
   };
 
-  const runDetectAll = useCallback(async () => {
+  const runDetectAll = useCallback(async (overrideConfig?: AIConfig) => {
+    const runId = ++detectRunIdRef.current;
+    const cfg = overrideConfig ?? configRef.current;
     setDetecting(true);
     try {
       const entries = await Promise.all(
         PROVIDER_CATALOG.map(async (p) => {
-          const adapter = buildProvider(p.id, config);
+          const adapter = buildProvider(p.id, cfg);
           const status = await adapter.detect();
           return [p.id, status] as const;
         }),
       );
-      setStatuses(Object.fromEntries(entries));
+      if (runId === detectRunIdRef.current) {
+        setStatuses(Object.fromEntries(entries));
+      }
       return entries;
     } finally {
-      setDetecting(false);
+      if (runId === detectRunIdRef.current) {
+        setDetecting(false);
+      }
     }
-  }, [config]);
+  }, []);
 
   const checkNow = async () => {
     const entries = await runDetectAll();
@@ -103,9 +120,20 @@ export function SettingsView({
     setMessage(found.length > 0 ? `Found ${found.join(", ")}.` : "Checked. No providers are running or set up yet.");
   };
 
+  // Run detection once on mount, and debounce re-checks only when endpoint/command settings change.
+  const endpointSignature = `${config.baseUrls.ollama ?? ""}|${config.baseUrls.lmstudio ?? ""}|${config.acpCommand ?? ""}`;
+  const didMountRef = useRef(false);
   useEffect(() => {
-    void runDetectAll();
-  }, [runDetectAll]);
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      void runDetectAll();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void runDetectAll();
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [endpointSignature, runDetectAll]);
 
   const handleSaveKey = async (id: ProviderId) => {
     const val = (draftKeys[id] ?? "").trim();
@@ -114,7 +142,7 @@ export function SettingsView({
     setDraftKeys((d) => ({ ...d, [id]: "" }));
     setMessage(
       isTauriRuntime()
-        ? `Saved API key for ${id} in OS Keychain.`
+        ? `Saved API key for ${id} in ${osKeychainLabel()}.`
         : `Saved API key for ${id} in browser session memory only (not persisted to disk).`,
     );
     await runDetectAll();
@@ -126,6 +154,7 @@ export function SettingsView({
     await runDetectAll();
   };
 
+  const keychainName = osKeychainLabel();
   const groups: Array<{ title: string; subtitle: string; items: ProviderCatalogEntry[] }> = [
     {
       title: "Local models",
@@ -135,8 +164,8 @@ export function SettingsView({
     {
       title: "Cloud APIs",
       subtitle: isTauriRuntime()
-        ? "Your key is kept in the macOS Keychain. Tutor questions are sent to the provider."
-        : "In the browser, keys stay in memory for this session only. The desktop app keeps them in the Keychain.",
+        ? `Your key is kept in ${keychainName}. Tutor questions are sent to the provider.`
+        : `In the browser, keys stay in memory for this session only. The desktop app keeps them in ${keychainName}.`,
       items: PROVIDER_CATALOG.filter((p) => p.kind === "api_key"),
     },
     {
@@ -264,6 +293,12 @@ export function SettingsView({
                         placeholder="Paste API key…"
                         value={draftKeys[p.id] ?? ""}
                         onChange={(e) => setDraftKeys((d) => ({ ...d, [p.id]: e.target.value }))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && (draftKeys[p.id] ?? "").trim()) {
+                            e.preventDefault();
+                            void handleSaveKey(p.id);
+                          }
+                        }}
                       />
                       <Button
                         variant="secondary"

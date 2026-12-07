@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type DragEvent } from "react";
 import {
   generateItemFromNotes,
   type AIConfig,
@@ -87,22 +87,26 @@ export function LibraryView({
   packs,
   activePackId,
   activeExamCode,
+  bundledPackIds = [],
   aiConfig,
   repo,
   onSelectPack,
   onPackInstalled,
   onPackUpdated,
+  onPackDeleted,
   onOpenItem,
   onOpenSettings,
 }: {
   packs: Pack[];
   activePackId: string;
   activeExamCode: string;
+  bundledPackIds?: string[];
   aiConfig: AIConfig;
   repo: Repository;
   onSelectPack: (packId: string) => void;
   onPackInstalled: (pack: Pack) => Promise<void>;
   onPackUpdated: (pack: Pack) => void;
+  onPackDeleted?: (packId: string) => Promise<void>;
   onOpenItem: (itemId: string) => void;
   onOpenSettings: () => void;
 }) {
@@ -120,9 +124,13 @@ export function LibraryView({
   const [aiVerify, setAiVerify] = useState(true);
   const [aiBusy, setAiBusy] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [sharedBy, setSharedBy] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  const [statusPackId, setStatusPackId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDeletePackId, setConfirmDeletePackId] = useState<string | null>(null);
+  const [confirmRetireReportId, setConfirmRetireReportId] = useState<string | null>(null);
 
   const detectedOutline = useMemo(
     () => (format === "markdown" && notesText.trim() ? extractNoteOutline(notesText) : []),
@@ -139,13 +147,36 @@ export function LibraryView({
     };
   }, [repo, activePack.id]);
 
+  const handleDeletePack = async (packToDelete: Pack) => {
+    setError(null);
+    setConfirmDeletePackId(null);
+    await repo.deletePack(packToDelete.id);
+    if (onPackDeleted) await onPackDeleted(packToDelete.id);
+    setStatusPackId(null);
+    setStatus(`Deleted pack "${packToDelete.title}" and its study history.`);
+  };
+
+  const handleDismissReport = async (reportId: string) => {
+    setError(null);
+    await repo.deleteItemReport(reportId);
+    setReports((prev) => prev.filter((r) => r.id !== reportId));
+    setConfirmRetireReportId(null);
+  };
+
   const handleRetireItem = async (itemId: string) => {
     setError(null);
+    setConfirmRetireReportId(null);
     const remaining = activePack.items.filter((i) => i.id !== itemId);
     if (remaining.length === activePack.items.length) return;
     const updated: Pack = { ...activePack, items: remaining };
     await repo.upsertPack(updated);
+    const matchingReports = reports.filter((r) => r.itemId === itemId);
+    for (const rep of matchingReports) {
+      await repo.deleteItemReport(rep.id);
+    }
+    setReports((prev) => prev.filter((r) => r.itemId !== itemId));
     onPackUpdated(updated);
+    setStatusPackId(null);
     setStatus(`Retired reported item "${itemId}" from ${activePack.title}.`);
   };
 
@@ -183,6 +214,7 @@ export function LibraryView({
     if (!canUseAi || !aiConfig.activeProviderId || !notesText.trim()) return;
     setError(null);
     setStatus(null);
+    setStatusPackId(null);
     setAiBusy(true);
     try {
       const provider = buildProvider(aiConfig.activeProviderId, aiConfig);
@@ -199,7 +231,7 @@ export function LibraryView({
       });
       const updated: Pack = { ...activePack, items: [...activePack.items, item] };
       await repo.upsertPack(updated);
-      await onPackInstalled(updated);
+      onPackUpdated(updated);
       const pageTag = item.provenance.sourceRef?.page ? ` · p. ${item.provenance.sourceRef.page}` : "";
       setStatus(
         `Generated "${item.id}" via ${provider.name}${verified ? " (passed independent-solve check)" : ""} — badged Personal Upload${pageTag} · AI-generated.`,
@@ -214,6 +246,7 @@ export function LibraryView({
   const handleGenerateNoAi = async () => {
     setError(null);
     setStatus(null);
+    setStatusPackId(null);
     try {
       const title = sourceTitle.trim() || "Personal Notes";
       const res =
@@ -222,6 +255,7 @@ export function LibraryView({
           : buildPackFromNotes(notesText, { sourceTitle: title, outlineOverrides });
       await repo.upsertPack(res.pack);
       await onPackInstalled(res.pack);
+      setStatusPackId(res.pack.id);
       setStatus(
         `Created "${res.pack.title}" (${res.pack.items.length} items: ${res.stats.flashcard} cards, ${res.stats.cloze} cloze, ${res.stats.matching} matching, ${res.stats.ordering} ordering, ${res.stats.mcq} MCQ, ${res.stats.tf} T/F) — badged No-AI Verified · Rule-generated.`,
       );
@@ -230,11 +264,10 @@ export function LibraryView({
     }
   };
 
-  const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const processUploadedFile = async (file: File) => {
     setError(null);
     setStatus(null);
+    setStatusPackId(null);
     setUploadBusy(true);
     try {
       const lower = file.name.toLowerCase();
@@ -243,6 +276,7 @@ export function LibraryView({
         const res = await buildPackFromApkg(bytes, { sourceTitle: file.name });
         await repo.upsertPack(res.pack);
         await onPackInstalled(res.pack);
+        setStatusPackId(res.pack.id);
         setStatus(
           `Imported Anki deck "${res.pack.title}" (${res.pack.items.length} items: ${res.stats.flashcard} cards, ${res.stats.cloze} cloze, ${res.stats.mcq} MCQs) — badged No-AI Verified.`,
         );
@@ -303,6 +337,7 @@ export function LibraryView({
           : parsed.data;
         await repo.upsertPack(finalPack);
         await onPackInstalled(finalPack);
+        setStatusPackId(finalPack.id);
         setStatus(
           `Imported pack "${finalPack.title}" v${finalPack.version} (${finalPack.items.length} items)${friend ? ` · badged Shared · ${friend}` : ""}.`,
         );
@@ -319,9 +354,25 @@ export function LibraryView({
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setUploadBusy(false);
-      e.target.value = "";
     }
   };
+
+  const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await processUploadedFile(file);
+    e.target.value = "";
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragActive(false);
+    if (uploadBusy) return;
+    const file = e.dataTransfer.files?.[0];
+    if (file) void processUploadedFile(file);
+  };
+
+  const bundledSet = useMemo(() => new Set(bundledPackIds), [bundledPackIds]);
 
   return (
     <div className="stack-page">
@@ -342,7 +393,12 @@ export function LibraryView({
       {status && (
         <div className="library-status" role="status">
           <CheckCircleIcon size={15} />
-          <span>{status}</span>
+          <span style={{ flex: 1 }}>{status}</span>
+          {statusPackId && (
+            <Button variant="secondary" size="sm" onClick={() => onSelectPack(statusPackId)}>
+              Study now
+            </Button>
+          )}
         </div>
       )}
 
@@ -353,6 +409,8 @@ export function LibraryView({
             const active = p.id === activePackId;
             const noAiVerified = isNoAiPack(p);
             const emblem = emblemForPack(p.id, p.title);
+            const canDelete = Boolean(onPackDeleted) && !bundledSet.has(p.id) && packs.length > 1;
+            const confirmingDelete = confirmDeletePackId === p.id;
             return (
               <li key={p.id} className={`pack-row ${active ? "is-active" : ""}`}>
                 <EmblemName kind={emblem} name={p.title} code={`v${p.version}`} />
@@ -365,6 +423,26 @@ export function LibraryView({
                   )}
                 </span>
                 <span className="pack-row-actions">
+                  {canDelete &&
+                    (confirmingDelete ? (
+                      <>
+                        <Button variant="quiet" size="sm" onClick={() => setConfirmDeletePackId(null)}>
+                          Cancel
+                        </Button>
+                        <Button variant="danger" size="sm" onClick={() => void handleDeletePack(p)}>
+                          Confirm delete
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant="quiet"
+                        size="sm"
+                        onClick={() => setConfirmDeletePackId(p.id)}
+                        title="Remove this pack and its local study history"
+                      >
+                        Delete
+                      </Button>
+                    ))}
                   <Button
                     variant="quiet"
                     size="sm"
@@ -388,10 +466,27 @@ export function LibraryView({
             );
           })}
         </ul>
-        <div className="pack-import">
+        <div
+          className="pack-import"
+          style={dragActive ? { borderColor: "var(--accent)", background: "var(--accent-soft)" } : undefined}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!dragActive) setDragActive(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragActive(false);
+          }}
+          onDrop={handleDrop}
+        >
           <label className="file-upload-btn">
             <UploadIcon size={14} />
-            <span>{uploadBusy ? "Reading file…" : "Import pack, PDF, slides, or Anki"}</span>
+            <span>
+              {uploadBusy
+                ? "Reading file…"
+                : dragActive
+                  ? "Drop file to import"
+                  : "Import or drop pack, PDF, slides, or Anki"}
+            </span>
             <input
               type="file"
               accept=".kpack,.json,.md,.txt,.csv,.tsv,.pdf,.docx,.pptx,.apkg"
@@ -520,7 +615,7 @@ export function LibraryView({
               Reported questions ({reports.length})
             </h2>
             <p className="k-muted-text">
-              Questions you flagged in {activePack.title}. Open one to check it, or retire it from the pack.
+              Questions you flagged in {activePack.title}. Open one to check it, dismiss the note, or retire the item.
             </p>
           </div>
         </div>
@@ -539,6 +634,7 @@ export function LibraryView({
             <tbody>
               {reports.map((r) => {
                 const exists = activePack.items.some((i) => i.id === r.itemId);
+                const confirmingRetire = confirmRetireReportId === r.id;
                 return (
                   <tr key={r.id}>
                     <td>
@@ -551,14 +647,28 @@ export function LibraryView({
                         <Button variant="secondary" size="sm" disabled={!exists} onClick={() => onOpenItem(r.itemId)}>
                           Open
                         </Button>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          disabled={!exists}
-                          onClick={() => void handleRetireItem(r.itemId)}
-                        >
-                          {exists ? "Retire" : "Retired"}
+                        <Button variant="quiet" size="sm" onClick={() => void handleDismissReport(r.id)}>
+                          Dismiss
                         </Button>
+                        {confirmingRetire ? (
+                          <>
+                            <Button variant="quiet" size="sm" onClick={() => setConfirmRetireReportId(null)}>
+                              Cancel
+                            </Button>
+                            <Button variant="danger" size="sm" onClick={() => void handleRetireItem(r.itemId)}>
+                              Confirm retire
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            disabled={!exists}
+                            onClick={() => setConfirmRetireReportId(r.id)}
+                          >
+                            {exists ? "Retire" : "Retired"}
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>

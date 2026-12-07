@@ -66,8 +66,8 @@ export function TodayView({
 
   useEffect(() => {
     let cancelled = false;
-    void repo.listResponses(pack.id, { limit: 4000 }).then((rows) => {
-      if (!cancelled) setResponses(rows.filter((r) => r.examCode === exam.code));
+    void repo.listResponses(pack.id, { examCode: exam.code, limit: 4000 }).then((rows) => {
+      if (!cancelled) setResponses(rows);
     });
     return () => {
       cancelled = true;
@@ -75,7 +75,10 @@ export function TodayView({
   }, [repo, pack.id, exam.code]);
 
   const domainSummaries = useMemo(() => summarizeDomainMastery(exam, masteries), [exam, masteries]);
-  const readiness = useMemo(() => computeReadiness(exam, masteries, sessions), [exam, masteries, sessions]);
+  const readiness = useMemo(
+    () => computeReadiness(exam, masteries, sessions, pack.id),
+    [exam, masteries, sessions, pack.id],
+  );
   const itemCounts = useMemo(() => countItemsByObjective(pack, exam), [pack, exam]);
   const fixFirst = useMemo(
     () => findFixFirst(exam, masteries, itemCounts, domainSummaries),
@@ -102,6 +105,13 @@ export function TodayView({
 
   const startedObjectives = masteries.filter((m) => m.attempts > 0).length;
   const totalAttempts = masteries.reduce((s, m) => s + m.attempts, 0);
+  const inProgressSim = useMemo(
+    () =>
+      sessions
+        .filter((s) => s.examCode === exam.code && s.status === "in_progress")
+        .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0] ?? null,
+    [sessions, exam.code],
+  );
   const completedSims = sessions
     .filter((s) => s.examCode === exam.code && s.status === "completed" && s.report)
     .sort((a, b) => Date.parse(b.completedAt ?? b.startedAt) - Date.parse(a.completedAt ?? a.startedAt));
@@ -109,6 +119,19 @@ export function TodayView({
 
   const steps = useMemo<PlanStep[]>(() => {
     const list: PlanStep[] = [];
+    if (inProgressSim) {
+      const answered = Object.keys(inProgressSim.answers).length;
+      const minsLeft = Math.max(0, Math.ceil(inProgressSim.remainingSeconds / 60));
+      list.push({
+        id: "resume-exam",
+        Icon: TimerIcon,
+        mode: "Exam",
+        title: "Resume exam simulation",
+        detail: `${answered} of ${inProgressSim.itemIds.length} answered, ${minsLeft} min remaining.`,
+        cta: "Resume simulation",
+        run: () => onNavigate("exam"),
+      });
+    }
     if (dueCount > 0) {
       const minutes = Math.max(1, Math.round((dueCount * secondsPerAnswer) / 60));
       list.push({
@@ -170,30 +193,32 @@ export function TodayView({
         run: () => onNavigate("learn"),
       });
     }
-    if (!lastSim) {
-      list.push({
-        id: "exam",
-        Icon: TimerIcon,
-        mode: "Exam",
-        title: "Sit a first simulation",
-        detail: "A timed run tightens your estimated score more than anything else.",
-        cta: "Set up a simulation",
-        run: () => onNavigate("exam"),
-      });
-    } else {
-      const when = new Date(lastSim.completedAt ?? lastSim.startedAt).toLocaleDateString(undefined, {
-        month: "short",
-        day: "numeric",
-      });
-      list.push({
-        id: "exam",
-        Icon: TimerIcon,
-        mode: "Exam",
-        title: "Sit another simulation",
-        detail: `Your last one scored ${lastSim.report!.estimatedScaledScore} on ${when}. Pass is ${exam.blueprint.passingScore}.`,
-        cta: "Set up a simulation",
-        run: () => onNavigate("exam"),
-      });
+    if (!inProgressSim) {
+      if (!lastSim) {
+        list.push({
+          id: "exam",
+          Icon: TimerIcon,
+          mode: "Exam",
+          title: "Sit a first simulation",
+          detail: "A timed run tightens your estimated score more than anything else.",
+          cta: "Set up a simulation",
+          run: () => onNavigate("exam"),
+        });
+      } else {
+        const when = new Date(lastSim.completedAt ?? lastSim.startedAt).toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+        });
+        list.push({
+          id: "exam",
+          Icon: TimerIcon,
+          mode: "Exam",
+          title: "Sit another simulation",
+          detail: `Your last one scored ${lastSim.report!.estimatedScaledScore} on ${when}. Pass is ${exam.blueprint.passingScore}.`,
+          cta: "Set up a simulation",
+          run: () => onNavigate("exam"),
+        });
+      }
     }
     if (list.length === 0) {
       list.push({
@@ -208,6 +233,7 @@ export function TodayView({
     }
     return list;
   }, [
+    inProgressSim,
     dueCount,
     secondsPerAnswer,
     totalAttempts,

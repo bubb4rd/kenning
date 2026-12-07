@@ -13,7 +13,9 @@ export type UpdateCheckResult =
     }
   | { status: "error"; currentVersion: string; message: string };
 
-const FALLBACK_VERSION = "0.1.0";
+import desktopPkg from "../package.json";
+
+const FALLBACK_VERSION: string = desktopPkg.version || "0.2.1";
 
 export async function getAppVersion(): Promise<string> {
   if (!isTauriRuntime()) return `${FALLBACK_VERSION} (browser)`;

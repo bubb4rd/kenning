@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { askTutor, type AIConfig } from "@kenning/ai";
-import { TYPE_LABEL, type Item } from "@kenning/core";
+import { TYPE_LABEL, type AnyResponse, type Grade, type Item } from "@kenning/core";
 import { Button, ChevronDownIcon, ChevronRightIcon, GearIcon, MessageIcon } from "@kenning/ui";
 import { buildProvider } from "./aiRuntime.ts";
 
@@ -10,38 +10,143 @@ interface ChatMsg {
   takeaway?: string;
 }
 
-function summarizeItemForTutor(item: Item): string {
-  const base = `Type: ${TYPE_LABEL[item.type]} | Objectives: ${item.objectives.join(", ")} | Concepts: ${item.concepts.join(", ")}`;
+const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+
+function summarizeItemForTutor(item: Item, lastGrade?: Grade | null, lastResponse?: AnyResponse | null): string {
+  const lines: string[] = [
+    `Type: ${TYPE_LABEL[item.type]} | Objectives: ${item.objectives.join(", ")} | Concepts: ${item.concepts.join(", ")}`,
+  ];
+
   switch (item.type) {
     case "mcq.single":
-    case "mcq.multi":
-      return `${base}\nQuestion: ${item.stem}\nExplanation: ${item.explanation}`;
+    case "mcq.multi": {
+      lines.push(`Question: ${item.stem}`);
+      lines.push(
+        "Choices:\n" +
+          item.choices
+            .map((c, idx) => `${LETTERS[idx] ?? c.id}: ${c.text}${c.why ? ` [Note: ${c.why}]` : ""}`)
+            .join("\n"),
+      );
+      if (item.type === "mcq.single") {
+        const idx = item.choices.findIndex((c) => c.id === item.answer);
+        lines.push(`Correct answer: ${LETTERS[idx] ?? item.answer}`);
+      } else {
+        const labels = item.answers.map((id) => {
+          const idx = item.choices.findIndex((c) => c.id === id);
+          return LETTERS[idx] ?? id;
+        });
+        lines.push(`Correct answers: ${labels.join(", ")}`);
+      }
+      lines.push(`Explanation: ${item.explanation}`);
+      break;
+    }
     case "tf":
-      return `${base}\nStatement: ${item.statement}\nExplanation: ${item.explanation}`;
+      lines.push(`Statement: ${item.statement}`);
+      lines.push(`Correct answer: ${item.answer ? "True" : "False"}`);
+      lines.push(`Explanation: ${item.explanation}`);
+      break;
     case "flashcard":
-      return `${base}\nFront: ${item.front}\nBack: ${item.back}`;
+      lines.push(`Front: ${item.front}`);
+      lines.push(`Back: ${item.back}`);
+      break;
     case "short_answer":
-      return `${base}\nPrompt: ${item.prompt}\nExplanation: ${item.explanation}`;
+      lines.push(`Prompt: ${item.prompt}`);
+      lines.push(`Accepted answers: ${item.accepted.join(" | ")}`);
+      lines.push(`Explanation: ${item.explanation}`);
+      break;
     case "matching":
+      lines.push(`Prompt: ${item.prompt}`);
+      lines.push(
+        "Pairs:\n" +
+          item.left
+            .map((l) => {
+              const r = item.right.find((x) => x.id === item.pairs[l.id]);
+              return `- ${l.text} -> ${r?.text ?? item.pairs[l.id]}`;
+            })
+            .join("\n"),
+      );
+      lines.push(`Explanation: ${item.explanation}`);
+      break;
     case "ordering":
-      return `${base}\nPrompt: ${item.prompt}\nExplanation: ${item.explanation}`;
+      lines.push(`Prompt: ${item.prompt}`);
+      lines.push(
+        "Correct order:\n" +
+          item.correctOrder
+            .map((id, i) => `${i + 1}. ${item.steps.find((s) => s.id === id)?.text ?? id}`)
+            .join("\n"),
+      );
+      lines.push(`Explanation: ${item.explanation}`);
+      break;
     case "pbq.firewall":
+      lines.push(`Scenario: ${item.scenario}`);
+      lines.push(
+        `Zones: ${item.topology.zones.map((z) => `${z.name}${z.cidr ? ` (${z.cidr})` : ""}`).join(", ")} | Default policy: ${item.editor.defaultPolicy}`,
+      );
+      lines.push(`Explanation: ${item.explanation}`);
+      break;
     case "pbq.config":
+      lines.push(`Scenario: ${item.scenario}`);
+      lines.push(
+        `Panel "${item.panelTitle}" fields:\n` +
+          item.fields.map((f) => `- ${f.label}: accepted=${f.accepted.join("/")} (${f.why})`).join("\n"),
+      );
+      lines.push(`Explanation: ${item.explanation}`);
+      break;
     case "pbq.log":
+      lines.push(`Scenario: ${item.scenario}`);
+      lines.push(`Artifact (${item.artifactTitle}):\n${item.artifact.slice(0, 1200)}`);
+      lines.push(`Explanation: ${item.explanation}`);
+      break;
     case "pbq.topology":
+      lines.push(`Scenario: ${item.scenario}`);
+      lines.push(
+        "Zones & slots:\n" +
+          item.zones
+            .flatMap((z) =>
+              z.slots.map((s) => `- ${z.name} / ${s.label}: accepted=${s.accepted.join("/")} (${s.why})`),
+            )
+            .join("\n"),
+      );
+      lines.push(`Explanation: ${item.explanation}`);
+      break;
     case "pbq.terminal":
+      lines.push(`Scenario: ${item.scenario}`);
+      lines.push(`Required commands: ${item.requiredCommands.join(", ") || "(none)"}`);
+      lines.push(`Explanation: ${item.explanation}`);
+      break;
     case "pbq.hotspot":
-      return `${base}\nScenario: ${item.scenario}\nExplanation: ${item.explanation}`;
+      lines.push(`Scenario: ${item.scenario}`);
+      lines.push(
+        "Hotspots:\n" +
+          item.hotspots.map((h) => `- Pin ${h.marker}: accepted=${h.accepted.join("/")} (${h.why})`).join("\n"),
+      );
+      lines.push(`Explanation: ${item.explanation}`);
+      break;
   }
+
+  if (lastGrade) {
+    lines.push(
+      `Learner's latest attempt: ${lastGrade.correct ? "Correct" : "Incorrect"} (${Math.round(lastGrade.score * 100)}%)`,
+    );
+  }
+  if (lastResponse) {
+    lines.push(`Learner's submitted response: ${JSON.stringify(lastResponse)}`);
+  }
+
+  return lines.join("\n");
 }
 
 export function TutorDrawer({
   item,
   aiConfig,
+  lastGrade,
+  lastResponse,
   onOpenSettings,
 }: {
   item: Item;
   aiConfig: AIConfig;
+  lastGrade?: Grade | null;
+  lastResponse?: AnyResponse | null;
   onOpenSettings: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -59,21 +164,24 @@ export function TutorDrawer({
   const send = async () => {
     if (!providerId || !question.trim()) return;
     const q = question.trim();
+    const priorMessages = messages;
     setQuestion("");
     setError(null);
-    const nextHistory: ChatMsg[] = [...messages, { role: "user", text: q }];
+    const nextHistory: ChatMsg[] = [...priorMessages, { role: "user", text: q }];
     setMessages(nextHistory);
     setBusy(true);
     try {
       const provider = buildProvider(providerId, aiConfig);
       const reply = await askTutor(provider, {
         contextTitle: `${TYPE_LABEL[item.type]} · Objective ${item.objectives.join(", ")}`,
-        contextSummary: summarizeItemForTutor(item),
+        contextSummary: summarizeItemForTutor(item, lastGrade, lastResponse),
         question: q,
-        history: messages.map((m) => ({ role: m.role, text: m.text })),
+        history: priorMessages.map((m) => ({ role: m.role, text: m.text })),
       });
       setMessages([...nextHistory, { role: "tutor", text: reply.reply, takeaway: reply.keyTakeaway }]);
     } catch (err) {
+      setMessages(priorMessages);
+      setQuestion(q);
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
@@ -86,6 +194,7 @@ export function TutorDrawer({
         <Button
           variant="quiet"
           size="sm"
+          aria-expanded={open}
           icon={open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
           onClick={() => setOpen((o) => !o)}
         >

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type { FirewallRule, Grade, ItemOf } from "@kenning/core";
 import { inlineCode } from "./inline.tsx";
 import { Select } from "./Select.tsx";
@@ -28,13 +29,34 @@ const ACTION_OPTIONS = (["allow", "deny"] as const).map((a) => ({ value: a, labe
 const PROTO_OPTIONS = (["tcp", "udp", "icmp", "any"] as const).map((p) => ({ value: p, label: p }));
 
 export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) {
+  const nextKeyRef = useRef(0);
+  const rowKeysRef = useRef<string[]>([]);
+  while (rowKeysRef.current.length < rules.length) {
+    rowKeysRef.current.push(`fw-row-${nextKeyRef.current++}`);
+  }
+  if (rowKeysRef.current.length > rules.length) {
+    rowKeysRef.current = rowKeysRef.current.slice(0, rules.length);
+  }
+
   const set = (i: number, patch: Partial<FirewallRule>) =>
     onChange(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const move = (i: number, d: -1 | 1) => {
     const next = [...rules];
     const [r] = next.splice(i, 1);
     next.splice(i + d, 0, r!);
+    const nextKeys = [...rowKeysRef.current];
+    const [k] = nextKeys.splice(i, 1);
+    nextKeys.splice(i + d, 0, k!);
+    rowKeysRef.current = nextKeys;
     onChange(next);
+  };
+  const remove = (i: number) => {
+    rowKeysRef.current = rowKeysRef.current.filter((_, j) => j !== i);
+    onChange(rules.filter((_, j) => j !== i));
+  };
+  const add = () => {
+    rowKeysRef.current = [...rowKeysRef.current, `fw-row-${nextKeyRef.current++}`];
+    onChange([...rules, { ...EMPTY_RULE }]);
   };
   const errorFor = (i: number, field: "src" | "dst" | "port") =>
     grade?.ruleErrors.find((e) => e.rule === i && e.field === field)?.message;
@@ -73,7 +95,7 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
           </thead>
           <tbody>
             {rules.map((r, i) => (
-              <tr key={i}>
+              <tr key={rowKeysRef.current[i]}>
                 <td className="tabular k-muted-text">{i + 1}</td>
                 <td>
                   <Select
@@ -136,7 +158,7 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
                     className="k-icon-btn-sm"
                     aria-label={`Remove rule ${i + 1}`}
                     disabled={locked}
-                    onClick={() => onChange(rules.filter((_, j) => j !== i))}
+                    onClick={() => remove(i)}
                   >
                     <CloseIcon size={13} />
                   </button>
@@ -152,7 +174,7 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
           type="button"
           className="k-btn k-btn-secondary k-btn-sm"
           disabled={locked || rules.length >= item.editor.maxRules}
-          onClick={() => onChange([...rules, { ...EMPTY_RULE }])}
+          onClick={add}
         >
           <PlusIcon size={14} />
           <span>

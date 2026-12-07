@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import type { AIConfig } from "@kenning/ai";
 import {
   createItemVariant,
   isReviewDue,
@@ -21,6 +22,7 @@ import {
   StatusBadge,
   StreakPill,
 } from "@kenning/ui";
+import { TutorDrawer } from "./TutorDrawer.tsx";
 
 function formatDue(iso: string): string {
   const diffMs = Date.parse(iso) - Date.now();
@@ -59,6 +61,8 @@ export function ReviewView({
   examCode,
   repo,
   schedule,
+  aiConfig,
+  onOpenSettings,
   onReviewed,
   onStartPractice,
 }: {
@@ -66,6 +70,8 @@ export function ReviewView({
   examCode: string;
   repo: Repository;
   schedule: ReviewCard[];
+  aiConfig?: AIConfig;
+  onOpenSettings?: () => void;
   onReviewed: () => Promise<void>;
   onStartPractice: () => void;
 }) {
@@ -84,6 +90,7 @@ export function ReviewView({
   const dueCards = useMemo(() => examCards.filter((c) => isReviewDue(c)), [examCards]);
   const [activeItemId, setActiveItemId] = useState<string | null>(dueCards[0]?.itemId ?? null);
   const [gradedCurrent, setGradedCurrent] = useState(false);
+  const [lastAttempt, setLastAttempt] = useState<{ itemId: string; grade: Grade; response: AnyResponse } | null>(null);
   const [reviewedCount, setReviewedCount] = useState(0);
   const [reviewStreak, setReviewStreak] = useState(0);
   const openedAt = useRef(Date.now());
@@ -133,6 +140,7 @@ export function ReviewView({
     // Pin the card before the schedule refresh, so a correct answer (no longer due) stays on screen.
     setActiveItemId(currentItem.id);
     setGradedCurrent(true);
+    setLastAttempt({ itemId: currentItem.id, grade: g, response });
     const elapsedMs = Math.max(0, Date.now() - openedAt.current);
     await repo.recordResponse({
       pack,
@@ -153,6 +161,7 @@ export function ReviewView({
     const next = dueCards.find((c) => c.itemId !== currentCard?.itemId) ?? dueCards[0] ?? null;
     setActiveItemId(next?.itemId ?? null);
     setGradedCurrent(false);
+    setLastAttempt(null);
     openedAt.current = Date.now();
   };
 
@@ -226,6 +235,15 @@ export function ReviewView({
             onNext={goNext}
             nextLabel={dueCards.length > 0 ? "Next card" : "Finish"}
           />
+          {aiConfig && onOpenSettings && (
+            <TutorDrawer
+              item={renderedItem}
+              aiConfig={aiConfig}
+              lastGrade={lastAttempt?.itemId === renderedItem.id ? lastAttempt.grade : null}
+              lastResponse={lastAttempt?.itemId === renderedItem.id ? lastAttempt.response : null}
+              onOpenSettings={onOpenSettings}
+            />
+          )}
         </section>
       ) : examCards.length === 0 ? (
         <section className="sheet review-empty">

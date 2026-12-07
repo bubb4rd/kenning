@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   computeReadiness,
   summarizeDomainMastery,
@@ -27,9 +27,16 @@ export function MasteryView({
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const masteries = masteriesByExam[exam.code] ?? [];
   const domainSummaries = useMemo(() => summarizeDomainMastery(exam, masteries), [exam, masteries]);
-  const readiness = useMemo(() => computeReadiness(exam, masteries, sessions), [exam, masteries, sessions]);
+  const readiness = useMemo(
+    () => computeReadiness(exam, masteries, sessions, pack.id),
+    [exam, masteries, sessions, pack.id],
+  );
   const masteryByObj = useMemo(() => new Map(masteries.map((m) => [m.objectiveId, m])), [masteries]);
   const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedDomainId(null);
+  }, [pack.id, exam.code]);
 
   const itemCountsByObj = useMemo(() => countItemsByObjective(pack, exam), [pack, exam]);
 
@@ -48,6 +55,7 @@ export function MasteryView({
           code: ex.code,
           title: ex.title,
           passingScore: ex.blueprint.passingScore,
+          scaleMax: ex.blueprint.scale.max,
           attemptedCount: attempted.length,
           totalObjectives: ex.objectives.length,
           avgPct: avg === null ? null : Math.round(avg * 100),
@@ -221,7 +229,7 @@ export function MasteryView({
                 </span>
                 <StatusBadge
                   status={ce.ready ? "correct" : "due"}
-                  label={ce.ready ? "Ready" : `Target ${ce.passingScore}/900`}
+                  label={ce.ready ? "Ready" : `Target ${ce.passingScore}/${ce.scaleMax}`}
                 />
               </button>
             ))}

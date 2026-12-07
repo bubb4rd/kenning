@@ -82,6 +82,9 @@ export function ExamMode({
   const [paused, setPaused] = useState(false);
   const [reviewFilter, setReviewFilter] = useState<ReviewScreenFilter>("all");
   const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [confirmDiscardId, setConfirmDiscardId] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
 
   const [questionPreset, setQuestionPreset] = useState<"full" | "20" | "10">("full");
   const [strict, setStrict] = useState(false);
@@ -101,6 +104,29 @@ export function ExamMode({
     await repo.saveExamSession(next);
   };
 
+  // Flush any in-progress timer/time-per-item updates if the learner switches tabs mid-exam.
+  useEffect(() => {
+    return () => {
+      const cur = sessionRef.current;
+      if (cur && cur.status === "in_progress") {
+        void repo.saveExamSession(cur);
+      }
+    };
+  }, [repo]);
+
+  const discardSession = async (sessionId: string) => {
+    await repo.deleteExamSession(sessionId);
+    if (sessionRef.current?.id === sessionId) {
+      sessionRef.current = null;
+      setActiveSession(null);
+      setPaused(false);
+      setConfirmSubmit(false);
+      setView("lobby");
+    }
+    setConfirmDiscardId(null);
+    await onSessionsChanged();
+  };
+
   const finishExam = async (sessionToScore: ExamSession) => {
     if (submittingRef.current || sessionToScore.status === "completed") return;
     submittingRef.current = true;
@@ -116,7 +142,10 @@ export function ExamMode({
       };
       await persistSession(completed);
 
+      // Only record responses that were actually answered so early submission does not poison
+      // FSRS review schedules or objective mastery with dozens of synthetic 0% failures.
       for (const itemResult of report.items) {
+        if (!itemResult.answered) continue;
         const item = itemsById.get(itemResult.itemId);
         if (!item) continue;
         const resp = completed.answers[item.id] ?? ({} as AnyResponse);
@@ -135,6 +164,7 @@ export function ExamMode({
 
       await onSessionsChanged();
       setConfirmSubmit(false);
+      setConfirmDiscardId(null);
       setPaused(false);
       setView("report");
     } finally {
@@ -209,21 +239,31 @@ export function ExamMode({
     nav.scrollTop += offset - (nav.clientHeight - tile.offsetHeight) / 2;
   }, [navIndex]);
 
-  const startNewExam = async () => {
-    const maxQuestions =
-      questionPreset === "full"
-        ? exam.blueprint.maxQuestions
-        : Math.min(Number(questionPreset), exam.blueprint.maxQuestions);
-    const session = buildExamSimulation(pack, exam.code, {
-      maxQuestions,
-      strict,
-      sourceFilter: sourceFilter === "all" ? undefined : [sourceFilter],
-    });
-    await persistSession(session);
-    await onSessionsChanged();
-    setPaused(false);
-    setConfirmSubmit(false);
-    setView("exam");
+  const startNewExam = async (effectivePreset: "full" | "20" | "10") => {
+    if (starting) return;
+    setStarting(true);
+    setStartError(null);
+    try {
+      const maxQuestions =
+        effectivePreset === "full"
+          ? exam.blueprint.maxQuestions
+          : Math.min(Number(effectivePreset), exam.blueprint.maxQuestions);
+      const session = buildExamSimulation(pack, exam.code, {
+        maxQuestions,
+        strict,
+        sourceFilter: sourceFilter === "all" ? undefined : [sourceFilter],
+      });
+      await persistSession(session);
+      await onSessionsChanged();
+      setPaused(false);
+      setConfirmSubmit(false);
+      setConfirmDiscardId(null);
+      setView("exam");
+    } catch (err) {
+      setStartError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setStarting(false);
+    }
   };
 
   const openSession = (session: ExamSession) => {
@@ -231,6 +271,7 @@ export function ExamMode({
     sessionRef.current = session;
     setPaused(false);
     setConfirmSubmit(false);
+    setConfirmDiscardId(null);
     setView(session.status === "completed" ? "report" : "exam");
   };
 
@@ -278,9 +319,33 @@ export function ExamMode({
                 {formatClock(inProgressSessions[0]!.remainingSeconds)} left
               </p>
             </div>
-            <Button variant="primary" icon={<PlayIcon size={14} />} onClick={() => openSession(inProgressSessions[0]!)}>
-              Resume exam
-            </Button>
+            <div className="form-actions">
+              {confirmDiscardId === inProgressSessions[0]!.id ? (
+                <>
+                  <Button variant="secondary" size="sm" onClick={() => setConfirmDiscardId(null)}>
+                    Keep
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => void discardSession(inProgressSessions[0]!.id)}
+                  >
+                    Confirm discard
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  onClick={() => setConfirmDiscardId(inProgressSessions[0]!.id)}
+                >
+                  Discard
+                </Button>
+              )}
+              <Button variant="primary" icon={<PlayIcon size={14} />} onClick={() => openSession(inProgressSessions[0]!)}>
+                Resume exam
+              </Button>
+            </div>
           </section>
         )}
 
@@ -349,13 +414,19 @@ export function ExamMode({
             </div>
           </div>
 
+          {startError && (
+            <div className="pack-issues" role="alert" style={{ marginBottom: 12 }}>
+              {startError}
+            </div>
+          )}
+
           <Button
             variant="primary"
             icon={<PlayIcon size={14} />}
-            disabled={availableCount === 0}
-            onClick={() => void startNewExam()}
+            disabled={availableCount === 0 || starting}
+            onClick={() => void startNewExam(preset)}
           >
-            Start exam simulation
+            {starting ? "Starting…" : "Start exam simulation"}
           </Button>
         </section>
 
@@ -416,9 +487,26 @@ export function ExamMode({
                         )}
                       </td>
                       <td className="exam-history-action">
-                        <Button variant="secondary" size="sm" onClick={() => openSession(s)}>
-                          {s.status === "completed" ? "View report" : "Resume"}
-                        </Button>
+                        <div className="form-actions" style={{ justifyContent: "flex-end" }}>
+                          {s.status === "in_progress" &&
+                            (confirmDiscardId === s.id ? (
+                              <>
+                                <Button variant="quiet" size="sm" onClick={() => setConfirmDiscardId(null)}>
+                                  Cancel
+                                </Button>
+                                <Button variant="danger" size="sm" onClick={() => void discardSession(s.id)}>
+                                  Discard
+                                </Button>
+                              </>
+                            ) : (
+                              <Button variant="quiet" size="sm" onClick={() => setConfirmDiscardId(s.id)}>
+                                Discard
+                              </Button>
+                            ))}
+                          <Button variant="secondary" size="sm" onClick={() => openSession(s)}>
+                            {s.status === "completed" ? "View report" : "Resume"}
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -539,20 +627,38 @@ export function ExamMode({
         <Button
           variant={view === "review_screen" ? "primary" : "secondary"}
           size="sm"
+          disabled={paused}
           onClick={() => setView(view === "review_screen" ? "exam" : "review_screen")}
         >
           {view === "review_screen" ? "Back to question" : "Review screen"}
         </Button>
-        <Button
-          variant="quiet"
-          size="sm"
-          onClick={() => {
-            void repo.saveExamSession(activeSession);
-            setView("lobby");
-          }}
-        >
-          Save & exit
-        </Button>
+        {activeSession.strict ? (
+          confirmDiscardId === activeSession.id ? (
+            <>
+              <Button variant="secondary" size="sm" onClick={() => setConfirmDiscardId(null)}>
+                Stay
+              </Button>
+              <Button variant="danger" size="sm" onClick={() => void discardSession(activeSession.id)}>
+                Abandon exam
+              </Button>
+            </>
+          ) : (
+            <Button variant="quiet" size="sm" onClick={() => setConfirmDiscardId(activeSession.id)}>
+              Abandon
+            </Button>
+          )
+        ) : (
+          <Button
+            variant="quiet"
+            size="sm"
+            onClick={() => {
+              void repo.saveExamSession(activeSession);
+              setView("lobby");
+            }}
+          >
+            Save & exit
+          </Button>
+        )}
       </div>
     </header>
   );
@@ -605,30 +711,56 @@ export function ExamMode({
             </p>
           )}
 
-          <div className="exam-review-grid">
-            {rows.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                className={`exam-tile ${r.answered ? "exam-tile-answered" : ""} ${r.flagged ? "exam-tile-flagged" : ""}`}
-                onClick={() => goToIndex(r.idx)}
-              >
-                <span className="exam-tile-num tabular">
-                  Q{r.idx + 1}
-                  {r.item && IS_PBQ[r.item.type] && <small>PBQ</small>}
-                </span>
-                <span className="exam-tile-state">
-                  <span>{r.answered ? "Answered" : "Unanswered"}</span>
-                  {r.flagged && <FlagIcon size={12} />}
-                </span>
-              </button>
-            ))}
-          </div>
+          {rows.length === 0 ? (
+            <p className="k-muted-text" style={{ margin: "18px 0" }}>
+              {reviewFilter === "flagged"
+                ? "No flagged questions."
+                : reviewFilter === "unanswered"
+                  ? "All questions answered."
+                  : "No questions in this session."}
+            </p>
+          ) : (
+            <div className="exam-review-grid">
+              {rows.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  className={`exam-tile ${r.answered ? "exam-tile-answered" : ""} ${r.flagged ? "exam-tile-flagged" : ""}`}
+                  onClick={() => goToIndex(r.idx)}
+                >
+                  <span className="exam-tile-num tabular">
+                    Q{r.idx + 1}
+                    {r.item && IS_PBQ[r.item.type] && <small>PBQ</small>}
+                  </span>
+                  <span className="exam-tile-state">
+                    <span>{r.answered ? "Answered" : "Unanswered"}</span>
+                    {r.flagged && <FlagIcon size={12} />}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
 
           <footer className="exam-submit-bar">
-            <Button variant="secondary" onClick={() => setView("exam")}>
-              Continue exam
-            </Button>
+            <div className="form-actions">
+              <Button variant="secondary" onClick={() => setView("exam")}>
+                Continue exam
+              </Button>
+              {confirmDiscardId === activeSession.id ? (
+                <>
+                  <Button variant="quiet" size="sm" onClick={() => setConfirmDiscardId(null)}>
+                    Keep exam
+                  </Button>
+                  <Button variant="danger" size="sm" onClick={() => void discardSession(activeSession.id)}>
+                    Confirm discard
+                  </Button>
+                </>
+              ) : (
+                <Button variant="quiet" size="sm" onClick={() => setConfirmDiscardId(activeSession.id)}>
+                  Discard exam
+                </Button>
+              )}
+            </div>
             {!confirmSubmit ? (
               <Button variant="primary" onClick={() => setConfirmSubmit(true)}>
                 End exam & score

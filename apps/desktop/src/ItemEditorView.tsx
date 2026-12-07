@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { checkItem, Item, type Pack } from "@kenning/core";
+import { checkItem, Item, itemPrompt, normalizeObjectiveId, type Pack } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
 import { AlertCircleIcon, Button, CheckCircleIcon, ItemView, PlusIcon, Select } from "@kenning/ui";
 import { objectiveGroups } from "./pickerOptions.tsx";
@@ -8,6 +8,9 @@ const FIELD_NAMES: Record<string, string> = {
   stem: "Question",
   statement: "Statement",
   prompt: "Prompt",
+  front: "Card front",
+  back: "Card back",
+  accepted: "Accepted answers",
   scenario: "Scenario",
   choices: "Choices",
   answer: "Correct answer",
@@ -42,7 +45,26 @@ function describeIssue(path: PropertyKey[], message: string): string {
   return `${field}: ${message.charAt(0).toLowerCase()}${message.slice(1)}`;
 }
 
-type EditableType = "mcq.single" | "mcq.multi" | "tf" | "matching" | "ordering" | "pbq.config";
+type EditableType =
+  | "mcq.single"
+  | "mcq.multi"
+  | "tf"
+  | "flashcard"
+  | "short_answer"
+  | "matching"
+  | "ordering"
+  | "pbq.config";
+
+const EDITABLE_SET = new Set<string>([
+  "mcq.single",
+  "mcq.multi",
+  "tf",
+  "flashcard",
+  "short_answer",
+  "matching",
+  "ordering",
+  "pbq.config",
+]);
 
 const TYPE_OPTIONS: Array<{ label: string; options: Array<{ value: EditableType; label: string }> }> = [
   {
@@ -51,6 +73,8 @@ const TYPE_OPTIONS: Array<{ label: string; options: Array<{ value: EditableType;
       { value: "mcq.single", label: "Multiple choice (single answer)" },
       { value: "mcq.multi", label: "Multiple response (Choose 2+)" },
       { value: "tf", label: "True / False (practice only)" },
+      { value: "flashcard", label: "Flashcard (front / back)" },
+      { value: "short_answer", label: "Short answer" },
     ],
   },
   {
@@ -61,6 +85,26 @@ const TYPE_OPTIONS: Array<{ label: string; options: Array<{ value: EditableType;
       { value: "pbq.config", label: "Configuration panel" },
     ],
   },
+];
+
+const CHOICE_IDS = ["a", "b", "c", "d", "e", "f"];
+
+const DEFAULT_CHOICES = () => [
+  { id: "a", text: "", why: "" },
+  { id: "b", text: "", why: "" },
+  { id: "c", text: "", why: "" },
+  { id: "d", text: "", why: "" },
+];
+
+const DEFAULT_PAIRS = () => [
+  { left: "", right: "" },
+  { left: "", right: "" },
+  { left: "", right: "" },
+];
+
+const DEFAULT_CONFIG_FIELDS = () => [
+  { label: "", optionsCsv: "", accepted: "", why: "" },
+  { label: "", optionsCsv: "", accepted: "", why: "" },
 ];
 
 function slugify(s: string): string {
@@ -87,47 +131,143 @@ export function ItemEditorView({
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const qualifyObj = (objId: string) => (pack.exams.length > 1 ? `${exam.code}:${objId}` : objId);
 
+  const [editingItemId, setEditingItemId] = useState<string>("__new__");
   const [type, setType] = useState<EditableType>("mcq.single");
   const [objectiveId, setObjectiveId] = useState(exam.objectives[0]!.id);
   const [difficulty, setDifficulty] = useState(0.45);
   const [stem, setStem] = useState("");
   const [explanation, setExplanation] = useState("");
 
-  const [choices, setChoices] = useState([
-    { id: "a", text: "", why: "" },
-    { id: "b", text: "", why: "" },
-    { id: "c", text: "", why: "" },
-    { id: "d", text: "", why: "" },
-  ]);
+  const [choices, setChoices] = useState(DEFAULT_CHOICES);
   const [singleAnswer, setSingleAnswer] = useState("a");
   const [multiAnswers, setMultiAnswers] = useState<string[]>(["a", "b"]);
 
   const [tfAnswer, setTfAnswer] = useState(true);
 
-  const [pairs, setPairs] = useState([
-    { left: "", right: "" },
-    { left: "", right: "" },
-    { left: "", right: "" },
-  ]);
+  const [flashcardBack, setFlashcardBack] = useState("");
+  const [shortAcceptedCsv, setShortAcceptedCsv] = useState("");
+  const [shortPlaceholder, setShortPlaceholder] = useState("");
+
+  const [pairs, setPairs] = useState(DEFAULT_PAIRS);
 
   const [stepsText, setStepsText] = useState("");
 
   const [panelTitle, setPanelTitle] = useState("Configuration Settings");
-  const [configFields, setConfigFields] = useState([
-    { label: "", optionsCsv: "", accepted: "", why: "" },
-    { label: "", optionsCsv: "", accepted: "", why: "" },
-  ]);
+  const [configFields, setConfigFields] = useState(DEFAULT_CONFIG_FIELDS);
 
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
+  const editableItems = useMemo(
+    () =>
+      pack.items.filter(
+        (it) =>
+          EDITABLE_SET.has(it.type) &&
+          it.objectives.some((ref) => normalizeObjectiveId(exam, ref) !== null),
+      ),
+    [pack.items, exam],
+  );
+
+  const resetFormFields = () => {
+    setStem("");
+    setExplanation("");
+    setChoices(DEFAULT_CHOICES());
+    setSingleAnswer("a");
+    setMultiAnswers(["a", "b"]);
+    setTfAnswer(true);
+    setFlashcardBack("");
+    setShortAcceptedCsv("");
+    setShortPlaceholder("");
+    setPairs(DEFAULT_PAIRS());
+    setStepsText("");
+    setPanelTitle("Configuration Settings");
+    setConfigFields(DEFAULT_CONFIG_FIELDS());
+  };
+
+  const loadItemIntoEditor = (selectedId: string) => {
+    setEditingItemId(selectedId);
+    setError(null);
+    setStatus(null);
+    if (selectedId === "__new__") {
+      resetFormFields();
+      return;
+    }
+    const existing = pack.items.find((i) => i.id === selectedId);
+    if (!existing || !EDITABLE_SET.has(existing.type)) return;
+    resetFormFields();
+    setType(existing.type as EditableType);
+    const matchedObj = existing.objectives.map((r) => normalizeObjectiveId(exam, r)).find(Boolean);
+    if (matchedObj) setObjectiveId(matchedObj);
+    setDifficulty(existing.difficulty);
+    setExplanation(existing.explanation);
+
+    switch (existing.type) {
+      case "mcq.single":
+        setStem(existing.stem);
+        setChoices(existing.choices.map((c) => ({ id: c.id, text: c.text, why: c.why })));
+        setSingleAnswer(existing.answer);
+        break;
+      case "mcq.multi":
+        setStem(existing.stem);
+        setChoices(existing.choices.map((c) => ({ id: c.id, text: c.text, why: c.why })));
+        setMultiAnswers(existing.answers);
+        break;
+      case "tf":
+        setStem(existing.statement);
+        setTfAnswer(existing.answer);
+        break;
+      case "flashcard":
+        setStem(existing.front);
+        setFlashcardBack(existing.back);
+        break;
+      case "short_answer":
+        setStem(existing.prompt);
+        setShortAcceptedCsv(existing.accepted.join(", "));
+        setShortPlaceholder(existing.placeholder ?? "");
+        break;
+      case "matching": {
+        setStem(existing.prompt);
+        const rightById = new Map(existing.right.map((r) => [r.id, r.text]));
+        setPairs(
+          existing.left.map((l) => ({
+            left: l.text,
+            right: rightById.get(existing.pairs[l.id] ?? "") ?? "",
+          })),
+        );
+        break;
+      }
+      case "ordering": {
+        setStem(existing.prompt);
+        const stepById = new Map(existing.steps.map((s) => [s.id, s.text]));
+        setStepsText(existing.correctOrder.map((id) => stepById.get(id) ?? "").filter(Boolean).join("\n"));
+        break;
+      }
+      case "pbq.config":
+        setStem(existing.scenario);
+        setPanelTitle(existing.panelTitle);
+        setConfigFields(
+          existing.fields.map((f) => ({
+            label: f.label,
+            optionsCsv: f.options.join(", "),
+            accepted: f.accepted.join(", "),
+            why: f.why,
+          })),
+        );
+        break;
+    }
+  };
+
   const buildCandidate = (idOverride?: string): unknown => {
     const now = new Date().toISOString();
-    const id = idOverride ?? `manual-${type.replace(".", "-")}-${slugify(stem)}-${Date.now().toString(36).slice(-4)}`;
+    const editingExisting = editingItemId !== "__new__" ? pack.items.find((i) => i.id === editingItemId) : undefined;
+    const id =
+      idOverride ??
+      editingExisting?.id ??
+      `manual-${type.replace(".", "-")}-${slugify(stem)}-${Date.now().toString(36).slice(-4)}`;
     const base = {
       id,
       objectives: [qualifyObj(objectiveId)],
-      concepts: ["manual"],
+      concepts: editingExisting?.concepts.length ? editingExisting.concepts : ["manual"],
       difficulty,
       provenance: {
         origin: "personal_upload" as const,
@@ -135,7 +275,7 @@ export function ItemEditorView({
         sourceRef: { title: "Manual editor" },
         provider: null,
         packVersion: `${pack.id}@${pack.version}`,
-        createdAt: now,
+        createdAt: editingExisting?.provenance.createdAt ?? now,
       },
       explanation: explanation.trim(),
     };
@@ -171,6 +311,24 @@ export function ItemEditorView({
           type: "tf",
           statement: stem.trim(),
           answer: tfAnswer,
+        };
+      case "flashcard":
+        return {
+          ...base,
+          type: "flashcard",
+          front: stem.trim(),
+          back: flashcardBack.trim(),
+        };
+      case "short_answer":
+        return {
+          ...base,
+          type: "short_answer",
+          prompt: stem.trim(),
+          accepted: shortAcceptedCsv
+            .split(",")
+            .map((a) => a.trim())
+            .filter(Boolean),
+          ...(shortPlaceholder.trim() ? { placeholder: shortPlaceholder.trim() } : {}),
         };
       case "matching": {
         const clean = pairs.filter((p) => p.left.trim() && p.right.trim());
@@ -228,12 +386,21 @@ export function ItemEditorView({
       setError(issues.map((i) => i.message).join(" · "));
       return;
     }
-    const updated: Pack = { ...pack, items: [...pack.items, parsed.data] };
+    const isEdit = editingItemId !== "__new__" && pack.items.some((i) => i.id === parsed.data.id);
+    const nextItems = isEdit
+      ? pack.items.map((i) => (i.id === parsed.data.id ? parsed.data : i))
+      : [...pack.items, parsed.data];
+    const updated: Pack = { ...pack, items: nextItems };
     await repo.upsertPack(updated);
     await onPackUpdated(updated, parsed.data.id);
-    setStatus(`Saved "${parsed.data.id}" to ${pack.title} (Personal Upload · Human-authored).`);
-    setStem("");
-    setExplanation("");
+    setStatus(
+      isEdit
+        ? `Updated "${parsed.data.id}" in ${pack.title}.`
+        : `Saved "${parsed.data.id}" to ${pack.title} (Personal Upload · Human-authored).`,
+    );
+    if (!isEdit) {
+      resetFormFields();
+    }
   };
 
   // Validate as the author types, so the save button is never a surprise.
@@ -253,7 +420,25 @@ export function ItemEditorView({
     return { item: parsed.data, problems: checkItem(parsed.data).map((i) => i.message) };
     // buildCandidate reads every field below; listing them keeps the preview in step.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type, objectiveId, difficulty, stem, explanation, choices, singleAnswer, multiAnswers, tfAnswer, pairs, stepsText, panelTitle, configFields]);
+  }, [
+    editingItemId,
+    type,
+    objectiveId,
+    difficulty,
+    stem,
+    explanation,
+    choices,
+    singleAnswer,
+    multiAnswers,
+    tfAnswer,
+    flashcardBack,
+    shortAcceptedCsv,
+    shortPlaceholder,
+    pairs,
+    stepsText,
+    panelTitle,
+    configFields,
+  ]);
 
   return (
     <div className="stack-page">
@@ -280,6 +465,23 @@ export function ItemEditorView({
 
       <div className="author-layout">
       <section className="sheet form-stack">
+        <label className="field-label">
+          <span>Edit existing or create new</span>
+          <Select
+            aria-label="Edit existing or create new"
+            value={editingItemId}
+            onChange={loadItemIntoEditor}
+            options={[
+              { value: "__new__", label: "New question" },
+              ...editableItems.map((it) => {
+                const prompt = itemPrompt(it);
+                const short = prompt.length > 72 ? `${prompt.slice(0, 72)}…` : prompt;
+                return { value: it.id, label: `${it.id} — ${short}` };
+              }),
+            ]}
+          />
+        </label>
+
         <div className="form-grid-2">
           <label className="field-label">
             <span>Item type</span>
@@ -310,7 +512,17 @@ export function ItemEditorView({
         </div>
 
         <label className="field-label">
-          <span>{type === "tf" ? "Statement" : type.startsWith("pbq") ? "Scenario" : "Question"}</span>
+          <span>
+            {type === "tf"
+              ? "Statement"
+              : type === "flashcard"
+                ? "Card front"
+                : type === "short_answer" || type === "matching" || type === "ordering"
+                  ? "Prompt"
+                  : type.startsWith("pbq")
+                    ? "Scenario"
+                    : "Question"}
+          </span>
           <textarea
             rows={3}
             value={stem}
@@ -358,8 +570,41 @@ export function ItemEditorView({
                     setChoices((prev) => prev.map((x, j) => (j === idx ? { ...x, why: e.target.value } : x)))
                   }
                 />
+                {choices.length > 2 && (
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    aria-label={`Remove choice ${c.id.toUpperCase()}`}
+                    onClick={() => {
+                      const removedId = c.id;
+                      setChoices((prev) => {
+                        const next = prev.filter((_, j) => j !== idx);
+                        if (singleAnswer === removedId && next[0]) setSingleAnswer(next[0].id);
+                        return next;
+                      });
+                      setMultiAnswers((prev) => prev.filter((x) => x !== removedId));
+                    }}
+                  >
+                    Remove
+                  </Button>
+                )}
               </div>
             ))}
+            {choices.length < CHOICE_IDS.length && (
+              <div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<PlusIcon size={13} />}
+                  onClick={() => {
+                    const nextId = CHOICE_IDS.find((id) => !choices.some((c) => c.id === id));
+                    if (nextId) setChoices((prev) => [...prev, { id: nextId, text: "", why: "" }]);
+                  }}
+                >
+                  Add choice
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
@@ -382,11 +627,44 @@ export function ItemEditorView({
           </fieldset>
         )}
 
+        {type === "flashcard" && (
+          <label className="field-label">
+            <span>Card back</span>
+            <textarea
+              rows={3}
+              value={flashcardBack}
+              onChange={(e) => setFlashcardBack(e.target.value)}
+              placeholder="Write the concise answer shown when flipped…"
+            />
+          </label>
+        )}
+
+        {type === "short_answer" && (
+          <div className="form-grid-2">
+            <label className="field-label">
+              <span>Accepted answers (comma-separated)</span>
+              <input
+                value={shortAcceptedCsv}
+                onChange={(e) => setShortAcceptedCsv(e.target.value)}
+                placeholder="e.g. 443, TCP 443, port 443"
+              />
+            </label>
+            <label className="field-label">
+              <span>Placeholder (optional)</span>
+              <input
+                value={shortPlaceholder}
+                onChange={(e) => setShortPlaceholder(e.target.value)}
+                placeholder="e.g. Enter port number"
+              />
+            </label>
+          </div>
+        )}
+
         {type === "matching" && (
           <div className="editor-choices">
             <strong>Matching pairs (Term to match)</strong>
             {pairs.map((p, idx) => (
-              <div key={idx} className="form-grid-2">
+              <div key={idx} className="form-grid-2" style={{ alignItems: "center" }}>
                 <input
                   placeholder={`Left item ${idx + 1}`}
                   value={p.left}
@@ -394,13 +672,26 @@ export function ItemEditorView({
                     setPairs((prev) => prev.map((x, j) => (j === idx ? { ...x, left: e.target.value } : x)))
                   }
                 />
-                <input
-                  placeholder={`Matching right item ${idx + 1}`}
-                  value={p.right}
-                  onChange={(e) =>
-                    setPairs((prev) => prev.map((x, j) => (j === idx ? { ...x, right: e.target.value } : x)))
-                  }
-                />
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input
+                    style={{ flex: 1 }}
+                    placeholder={`Matching right item ${idx + 1}`}
+                    value={p.right}
+                    onChange={(e) =>
+                      setPairs((prev) => prev.map((x, j) => (j === idx ? { ...x, right: e.target.value } : x)))
+                    }
+                  />
+                  {pairs.length > 2 && (
+                    <Button
+                      variant="quiet"
+                      size="sm"
+                      aria-label={`Remove pair ${idx + 1}`}
+                      onClick={() => setPairs((prev) => prev.filter((_, j) => j !== idx))}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </div>
               </div>
             ))}
             <div>
@@ -464,13 +755,26 @@ export function ItemEditorView({
                       )
                     }
                   />
-                  <input
-                    placeholder="Why this setting is required…"
-                    value={f.why}
-                    onChange={(e) =>
-                      setConfigFields((prev) => prev.map((x, j) => (j === idx ? { ...x, why: e.target.value } : x)))
-                    }
-                  />
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <input
+                      style={{ flex: 1 }}
+                      placeholder="Why this setting is required…"
+                      value={f.why}
+                      onChange={(e) =>
+                        setConfigFields((prev) => prev.map((x, j) => (j === idx ? { ...x, why: e.target.value } : x)))
+                      }
+                    />
+                    {configFields.length > 1 && (
+                      <Button
+                        variant="quiet"
+                        size="sm"
+                        aria-label={`Remove field ${idx + 1}`}
+                        onClick={() => setConfigFields((prev) => prev.filter((_, j) => j !== idx))}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
@@ -504,8 +808,13 @@ export function ItemEditorView({
             disabled={preview.problems.length > 0}
             onClick={() => void handleSave()}
           >
-            Save question
+            {editingItemId !== "__new__" ? "Update question" : "Save question"}
           </Button>
+          {editingItemId !== "__new__" && (
+            <Button variant="secondary" onClick={() => loadItemIntoEditor("__new__")}>
+              New question
+            </Button>
+          )}
         </div>
       </section>
 
