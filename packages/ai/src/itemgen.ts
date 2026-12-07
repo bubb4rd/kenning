@@ -110,9 +110,15 @@ export async function generateItemFromNotes(input: GenerateFromNotesInput): Prom
         }
       : { title: input.sourceTitle };
 
+  const existingIds = new Set(input.pack.items.map((i) => i.id));
+  let generatedId = `ai-${input.type.replace(".", "-")}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  while (existingIds.has(generatedId)) {
+    generatedId = `ai-${input.type.replace(".", "-")}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
   const stamped = {
     ...(raw as Record<string, unknown>),
-    id: `ai-${input.type.replace(".", "-")}-${Date.now().toString(36)}`,
+    id: generatedId,
     objectives: [qualifiedObj],
     provenance: {
       origin: "personal_upload" as const,
@@ -131,7 +137,7 @@ export async function generateItemFromNotes(input: GenerateFromNotesInput): Prom
   }
 
   let verified = false;
-  if (input.verify) {
+  if (input.verify ?? true) {
     const stripped = stripForColdSolve(item);
     const solved = await input.provider.generate({
       system: "Solve this practice question cold using only the question text. Return JSON only.",
