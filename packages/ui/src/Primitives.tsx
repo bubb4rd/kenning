@@ -17,6 +17,7 @@ import {
   ShieldCheckIcon,
   XCircleIcon,
 } from "./Icons.tsx";
+import { Tooltip } from "./Tooltip.tsx";
 
 /* ---------- Course / Pack Emblem ---------- */
 
@@ -143,12 +144,14 @@ export function StatusBadge({
   title?: string;
 }) {
   const b = BADGE_META[status];
-  return (
-    <span className={`k-status-badge k-tone-${b.tone}`} title={title}>
+  const badge = (
+    <span className={`k-status-badge k-tone-${b.tone}`} tabIndex={title ? 0 : undefined}>
       <b.Icon size={13} />
       <span>{label ?? b.label}</span>
     </span>
   );
+  // The hint is extra context, so the badge takes focus only when it has one to show.
+  return title ? <Tooltip content={title}>{badge}</Tooltip> : badge;
 }
 
 /* ---------- Segmented Control ---------- */

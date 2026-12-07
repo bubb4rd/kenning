@@ -363,6 +363,19 @@ export const ChevronDownIcon: React.FC<IconProps> = ({ size = 15 }) => (
   </svg>
 );
 
+/** Up/down chevron pair for select triggers: says "pick from a list", not "expand this section". */
+export const ChevronUpDownIcon: React.FC<IconProps> = ({ size = 12, className }) => (
+  <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" className={className}>
+    <path
+      d="M6.5 7.5L10 4l3.5 3.5M6.5 12.5L10 16l3.5-3.5"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 export const PlusIcon: React.FC<IconProps> = ({ size = 15 }) => (
   <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
     <path d="M10 4.5v11M4.5 10h11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />

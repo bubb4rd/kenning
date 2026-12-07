@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { checkItem, Item, type Pack } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
-import { AlertCircleIcon, Button, CheckCircleIcon, ItemView, PlusIcon } from "@kenning/ui";
+import { AlertCircleIcon, Button, CheckCircleIcon, ItemView, PlusIcon, Select } from "@kenning/ui";
+import { objectiveGroups } from "./pickerOptions.tsx";
 
 const FIELD_NAMES: Record<string, string> = {
   stem: "Question",
@@ -42,6 +43,25 @@ function describeIssue(path: PropertyKey[], message: string): string {
 }
 
 type EditableType = "mcq.single" | "mcq.multi" | "tf" | "matching" | "ordering" | "pbq.config";
+
+const TYPE_OPTIONS: Array<{ label: string; options: Array<{ value: EditableType; label: string }> }> = [
+  {
+    label: "Questions",
+    options: [
+      { value: "mcq.single", label: "Multiple choice (single answer)" },
+      { value: "mcq.multi", label: "Multiple response (Choose 2+)" },
+      { value: "tf", label: "True / False (practice only)" },
+    ],
+  },
+  {
+    label: "Performance-based",
+    options: [
+      { value: "matching", label: "Matching" },
+      { value: "ordering", label: "Ordering" },
+      { value: "pbq.config", label: "Configuration panel" },
+    ],
+  },
+];
 
 function slugify(s: string): string {
   return (
@@ -263,25 +283,17 @@ export function ItemEditorView({
         <div className="form-grid-2">
           <label className="field-label">
             <span>Item type</span>
-            <select value={type} onChange={(e) => setType(e.target.value as EditableType)}>
-              <option value="mcq.single">Multiple choice (single answer)</option>
-              <option value="mcq.multi">Multiple response (Choose 2+)</option>
-              <option value="tf">True / False (practice only)</option>
-              <option value="matching">PBQ: Matching</option>
-              <option value="ordering">PBQ: Ordering</option>
-              <option value="pbq.config">PBQ: Configuration panel</option>
-            </select>
+            <Select aria-label="Item type" value={type} onChange={setType} options={TYPE_OPTIONS} />
           </label>
 
           <label className="field-label">
             <span>Objective ({exam.code})</span>
-            <select value={objectiveId} onChange={(e) => setObjectiveId(e.target.value)}>
-              {exam.objectives.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.id} {o.title}
-                </option>
-              ))}
-            </select>
+            <Select
+              aria-label={`Objective (${exam.code})`}
+              value={objectiveId}
+              onChange={setObjectiveId}
+              options={objectiveGroups(exam)}
+            />
           </label>
 
           <label className="field-label">
@@ -352,13 +364,22 @@ export function ItemEditorView({
         )}
 
         {type === "tf" && (
-          <label className="field-label">
-            <span>Correct answer</span>
-            <select value={String(tfAnswer)} onChange={(e) => setTfAnswer(e.target.value === "true")}>
-              <option value="true">True</option>
-              <option value="false">False</option>
-            </select>
-          </label>
+          <fieldset className="radio-field">
+            <legend>Correct answer</legend>
+            <div className="radio-rows">
+              {[true, false].map((answer) => (
+                <label key={String(answer)} className={`check-row ${tfAnswer === answer ? "is-on" : ""}`}>
+                  <input
+                    type="radio"
+                    name="tfCorrect"
+                    checked={tfAnswer === answer}
+                    onChange={() => setTfAnswer(answer)}
+                  />
+                  <span>{answer ? "True" : "False"}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
         )}
 
         {type === "matching" && (
