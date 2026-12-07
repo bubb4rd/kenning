@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { FirewallRule, Grade, ItemOf } from "@kenning/core";
 import { inlineCode } from "./inline.tsx";
 import { Select } from "./Select.tsx";
@@ -29,33 +29,94 @@ const ACTION_OPTIONS = (["allow", "deny"] as const).map((a) => ({ value: a, labe
 const PROTO_OPTIONS = (["tcp", "udp", "icmp", "any"] as const).map((p) => ({ value: p, label: p }));
 
 export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) {
+  const uid = useId();
   const nextKeyRef = useRef(0);
-  const rowKeysRef = useRef<string[]>([]);
-  while (rowKeysRef.current.length < rules.length) {
-    rowKeysRef.current.push(`fw-row-${nextKeyRef.current++}`);
+  const makeKey = () => `fw-rule-${++nextKeyRef.current}`;
+  const [rowKeys, setRowKeys] = useState<string[]>(() => rules.map(() => makeKey()));
+  const [liveMessage, setLiveMessage] = useState("");
+
+  let keys = rowKeys;
+  if (keys.length !== rules.length) {
+    keys =
+      keys.length < rules.length
+        ? [...keys, ...Array.from({ length: rules.length - keys.length }, () => makeKey())]
+        : keys.slice(0, rules.length);
+    setRowKeys(keys);
   }
-  if (rowKeysRef.current.length > rules.length) {
-    rowKeysRef.current = rowKeysRef.current.slice(0, rules.length);
-  }
+
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const upBtnsRef = useRef<Map<string, HTMLButtonElement | null>>(new Map());
+  const downBtnsRef = useRef<Map<string, HTMLButtonElement | null>>(new Map());
+  const removeBtnsRef = useRef<Map<string, HTMLButtonElement | null>>(new Map());
+  const pendingFocusRef = useRef<(() => void) | null>(null);
+
+  useLayoutEffect(() => {
+    const fn = pendingFocusRef.current;
+    if (fn) {
+      pendingFocusRef.current = null;
+      fn();
+    }
+  }, [rules, keys]);
 
   const set = (i: number, patch: Partial<FirewallRule>) =>
     onChange(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
   const move = (i: number, d: -1 | 1) => {
-    const next = [...rules];
-    const [r] = next.splice(i, 1);
-    next.splice(i + d, 0, r!);
-    const nextKeys = [...rowKeysRef.current];
+    const newIdx = i + d;
+    if (newIdx < 0 || newIdx >= rules.length) return;
+    const movedKey = keys[i]!;
+    const nextRules = [...rules];
+    const [r] = nextRules.splice(i, 1);
+    nextRules.splice(newIdx, 0, r!);
+    const nextKeys = [...keys];
     const [k] = nextKeys.splice(i, 1);
-    nextKeys.splice(i + d, 0, k!);
-    rowKeysRef.current = nextKeys;
-    onChange(next);
+    nextKeys.splice(newIdx, 0, k!);
+
+    if (d === -1 && newIdx === 0) {
+      pendingFocusRef.current = () => {
+        const down = downBtnsRef.current.get(movedKey);
+        if (down && !down.disabled) down.focus({ preventScroll: true });
+        else removeBtnsRef.current.get(movedKey)?.focus({ preventScroll: true });
+      };
+    } else if (d === 1 && newIdx === nextRules.length - 1) {
+      pendingFocusRef.current = () => {
+        const up = upBtnsRef.current.get(movedKey);
+        if (up && !up.disabled) up.focus({ preventScroll: true });
+        else removeBtnsRef.current.get(movedKey)?.focus({ preventScroll: true });
+      };
+    }
+
+    setRowKeys(nextKeys);
+    setLiveMessage(`Moved rule ${i + 1} to position ${newIdx + 1} of ${nextRules.length}.`);
+    onChange(nextRules);
   };
+
   const remove = (i: number) => {
-    rowKeysRef.current = rowKeysRef.current.filter((_, j) => j !== i);
-    onChange(rules.filter((_, j) => j !== i));
+    const nextRules = rules.filter((_, j) => j !== i);
+    const nextKeys = keys.filter((_, j) => j !== i);
+
+    if (nextKeys.length > 0) {
+      const targetKey = nextKeys[Math.min(i, nextKeys.length - 1)]!;
+      pendingFocusRef.current = () => {
+        removeBtnsRef.current.get(targetKey)?.focus({ preventScroll: true });
+      };
+    } else {
+      pendingFocusRef.current = () => {
+        addBtnRef.current?.focus({ preventScroll: true });
+      };
+    }
+
+    setRowKeys(nextKeys);
+    setLiveMessage(
+      `Removed rule ${i + 1}. ${nextRules.length} ${nextRules.length === 1 ? "rule" : "rules"} remaining.`,
+    );
+    onChange(nextRules);
   };
-  const add = () => {
-    rowKeysRef.current = [...rowKeysRef.current, `fw-row-${nextKeyRef.current++}`];
+
+  const addRule = () => {
+    const nextKeys = [...keys, makeKey()];
+    setRowKeys(nextKeys);
+    setLiveMessage(`Added rule ${rules.length + 1}.`);
     onChange([...rules, { ...EMPTY_RULE }]);
   };
   const errorFor = (i: number, field: "src" | "dst" | "port") =>
@@ -63,9 +124,13 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
 
   return (
     <div className="k-fw">
+      <div className="k-sr" role="status" aria-live="polite" aria-atomic="true">
+        {liveMessage}
+      </div>
+
       <p className="k-scenario">{inlineCode(item.scenario)}</p>
 
-      <div className="k-zones" aria-label="Network zones">
+      <div className="k-zones" role="group" aria-label="Network zones">
         {item.topology.zones.map((z) => (
           <span key={z.name} className="k-zone">
             <strong>{z.name}</strong>
@@ -94,87 +159,104 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
             </tr>
           </thead>
           <tbody>
-            {rules.map((r, i) => (
-              <tr key={rowKeysRef.current[i]}>
-                <td className="tabular k-muted-text">{i + 1}</td>
-                <td>
-                  <Select
-                    variant="inline"
-                    aria-label={`Rule ${i + 1} action`}
-                    value={r.action}
-                    disabled={locked}
-                    options={ACTION_OPTIONS}
-                    onChange={(action) => set(i, { action })}
-                  />
-                </td>
-                {(["src", "dst", "port"] as const).map((f) => {
-                  const err = errorFor(i, f);
-                  return (
-                    <td key={f}>
-                      <input
-                        aria-label={`Rule ${i + 1} ${FIELD_NAME[f]}`}
-                        aria-invalid={err ? true : undefined}
-                        title={err}
-                        className={`mono ${err ? "k-invalid" : ""}`.trim()}
-                        placeholder={f === "port" ? "443, 1000-2000, any" : "10.0.0.0/24, any"}
-                        value={r[f]}
-                        disabled={locked}
-                        onChange={(e) => set(i, { [f]: e.target.value })}
-                      />
-                    </td>
-                  );
-                })}
-                <td>
-                  <Select
-                    variant="inline"
-                    aria-label={`Rule ${i + 1} protocol`}
-                    value={r.proto}
-                    disabled={locked}
-                    options={PROTO_OPTIONS}
-                    onChange={(proto) => set(i, { proto })}
-                  />
-                </td>
-                <td className="k-row-actions">
-                  <button
-                    type="button"
-                    className="k-icon-btn-sm"
-                    aria-label={`Move rule ${i + 1} up`}
-                    disabled={locked || i === 0}
-                    onClick={() => move(i, -1)}
-                  >
-                    <ArrowUpIcon size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    className="k-icon-btn-sm"
-                    aria-label={`Move rule ${i + 1} down`}
-                    disabled={locked || i === rules.length - 1}
-                    onClick={() => move(i, 1)}
-                  >
-                    <ArrowDownIcon size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    className="k-icon-btn-sm"
-                    aria-label={`Remove rule ${i + 1}`}
-                    disabled={locked}
-                    onClick={() => remove(i)}
-                  >
-                    <CloseIcon size={13} />
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {rules.map((r, i) => {
+              const rowKey = keys[i] ?? `fw-fallback-${i}`;
+              return (
+                <tr key={rowKey}>
+                  <td className="tabular k-muted-text">{i + 1}</td>
+                  <td>
+                    <Select
+                      variant="inline"
+                      aria-label={`Rule ${i + 1} action`}
+                      value={r.action}
+                      disabled={locked}
+                      options={ACTION_OPTIONS}
+                      onChange={(action) => set(i, { action })}
+                    />
+                  </td>
+                  {(["src", "dst", "port"] as const).map((f) => {
+                    const err = errorFor(i, f);
+                    return (
+                      <td key={f}>
+                        <input
+                          aria-label={`Rule ${i + 1} ${FIELD_NAME[f]}`}
+                          aria-invalid={err ? true : undefined}
+                          aria-describedby={err ? `${uid}-err-${i}-${f}` : undefined}
+                          title={err}
+                          className={`mono ${err ? "k-invalid" : ""}`.trim()}
+                          placeholder={f === "port" ? "443, 1000-2000, any" : "10.0.0.0/24, any"}
+                          value={r[f]}
+                          disabled={locked}
+                          onChange={(e) => set(i, { [f]: e.target.value })}
+                        />
+                      </td>
+                    );
+                  })}
+                  <td>
+                    <Select
+                      variant="inline"
+                      aria-label={`Rule ${i + 1} protocol`}
+                      value={r.proto}
+                      disabled={locked}
+                      options={PROTO_OPTIONS}
+                      onChange={(proto) => set(i, { proto })}
+                    />
+                  </td>
+                  <td className="k-row-actions">
+                    <button
+                      ref={(el) => {
+                        if (el) upBtnsRef.current.set(rowKey, el);
+                        else upBtnsRef.current.delete(rowKey);
+                      }}
+                      type="button"
+                      className="k-icon-btn-sm"
+                      aria-label={`Move rule ${i + 1} up`}
+                      disabled={locked || i === 0}
+                      onClick={() => move(i, -1)}
+                    >
+                      <ArrowUpIcon size={13} />
+                    </button>
+                    <button
+                      ref={(el) => {
+                        if (el) downBtnsRef.current.set(rowKey, el);
+                        else downBtnsRef.current.delete(rowKey);
+                      }}
+                      type="button"
+                      className="k-icon-btn-sm"
+                      aria-label={`Move rule ${i + 1} down`}
+                      disabled={locked || i === rules.length - 1}
+                      onClick={() => move(i, 1)}
+                    >
+                      <ArrowDownIcon size={13} />
+                    </button>
+                    <button
+                      ref={(el) => {
+                        if (el) removeBtnsRef.current.set(rowKey, el);
+                        else removeBtnsRef.current.delete(rowKey);
+                      }}
+                      type="button"
+                      className="k-icon-btn-sm"
+                      aria-label={`Remove rule ${i + 1}`}
+                      disabled={locked}
+                      onClick={() => remove(i)}
+                    >
+                      <CloseIcon size={13} />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
       <div>
         <button
+          ref={addBtnRef}
           type="button"
           className="k-btn k-btn-secondary k-btn-sm"
           disabled={locked || rules.length >= item.editor.maxRules}
-          onClick={add}
+          onClick={addRule}
         >
           <PlusIcon size={14} />
           <span>
@@ -185,11 +267,18 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
 
       {grade && grade.ruleErrors.length > 0 && (
         <ul className="k-errors" role="alert">
-          {grade.ruleErrors.map((e, i) => (
-            <li key={i}>
-              Rule {e.rule + 1}: {e.message}
-            </li>
-          ))}
+          {grade.ruleErrors.map((e, i) => {
+            const isFirst =
+              grade.ruleErrors.findIndex((x) => x.rule === e.rule && x.field === e.field) === i;
+            return (
+              <li
+                key={`${e.rule}-${e.field}-${i}`}
+                id={isFirst ? `${uid}-err-${e.rule}-${e.field}` : undefined}
+              >
+                Rule {e.rule + 1}: {e.message}
+              </li>
+            );
+          })}
         </ul>
       )}
 

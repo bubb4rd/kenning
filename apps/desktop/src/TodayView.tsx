@@ -17,6 +17,7 @@ import {
   FlameIcon,
   TargetIcon,
   TimerIcon,
+  Tooltip,
 } from "@kenning/ui";
 import { countItemsByObjective, findFixFirst, recentActivity, studyStreak } from "./studyPlan.ts";
 
@@ -34,9 +35,20 @@ interface PlanStep {
 
 const ACTIVITY_DAYS = 14;
 
-function isTypingTarget(target: EventTarget | null): boolean {
+function shouldIgnoreGlobalEnter(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|A|SUMMARY)$/.test(target.tagName);
+  if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|A|SUMMARY)$/.test(target.tagName)) {
+    return true;
+  }
+  if (target.tabIndex >= 0) return true;
+  if (
+    target.closest(
+      'header.toolbar, aside.sidebar, button, a, input, textarea, select, [role="button"], [role="link"], [role="menuitem"], [role="tab"]',
+    )
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function TodayView({
@@ -63,12 +75,22 @@ export function TodayView({
   onPracticeObjective: (objectiveId: string) => void;
 }) {
   const [responses, setResponses] = useState<StoredResponse[]>([]);
+  const [loadingResponses, setLoadingResponses] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
-    void repo.listResponses(pack.id, { examCode: exam.code, limit: 4000 }).then((rows) => {
-      if (!cancelled) setResponses(rows);
-    });
+    setLoadingResponses(true);
+    void repo
+      .listResponses(pack.id, { examCode: exam.code, limit: 4000 })
+      .then((rows) => {
+        if (!cancelled) setResponses(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setResponses([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingResponses(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -90,7 +112,28 @@ export function TodayView({
   const week = activity.slice(-7);
   const weekAnswers = week.reduce((s, d) => s + d.answers, 0);
   const weekCorrect = week.reduce((s, d) => s + d.correct, 0);
+  const totalAnswers14 = activity.reduce((s, d) => s + d.answers, 0);
+  const activeDays14 = activity.filter((d) => d.answers > 0).length;
   const activityMax = Math.max(1, ...activity.map((d) => d.answers));
+  const peakDay = useMemo(
+    () => activity.reduce((best, d) => (d.answers > best.answers ? d : best), activity[0]!),
+    [activity],
+  );
+  const todayCount = activity[activity.length - 1]?.answers ?? 0;
+
+  const activityChartSummary = useMemo(() => {
+    if (activity.length === 0) return "No activity data";
+    const startLabel = activity[0]!.date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const endLabel = activity[activity.length - 1]!.date.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    });
+    if (totalAnswers14 === 0) {
+      return `Last 14 days (${startLabel} to ${endLabel}): 0 answers recorded.`;
+    }
+    const peakLabel = peakDay.date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return `Last 14 days (${startLabel} to ${endLabel}): ${totalAnswers14} answer${totalAnswers14 === 1 ? "" : "s"} across ${activeDays14} active day${activeDays14 === 1 ? "" : "s"}, peak ${peakDay.answers} on ${peakLabel}, ${todayCount} today.`;
+  }, [activity, totalAnswers14, activeDays14, peakDay, todayCount]);
 
   // Time per card comes from this learner's own recent pace, not a guess.
   const secondsPerAnswer = useMemo(() => {
@@ -250,11 +293,11 @@ export function TodayView({
   const hero = steps[0]!;
   const later = steps.slice(1, 4);
 
-  // Enter starts the top step, as long as focus isn't on a control of its own.
+  // Enter starts the top step, as long as focus isn't on a control, toolbar, or sidebar.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Enter" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
-      if (isTypingTarget(e.target) || document.querySelector('[aria-modal="true"], [data-k-popover]')) return;
+      if (shouldIgnoreGlobalEnter(e.target) || document.querySelector('[aria-modal="true"], [data-k-popover]')) return;
       e.preventDefault();
       hero.run();
     };
@@ -263,6 +306,7 @@ export function TodayView({
   }, [hero]);
 
   const calibrated = readiness.calibrated && readiness.estimatedScore !== null;
+  const hasRange = readiness.lowScore !== null && readiness.highScore !== null;
   const span = Math.max(1, readiness.scaleMax - readiness.scaleMin);
   const pos = (score: number) => `${Math.min(100, Math.max(0, ((score - readiness.scaleMin) / span) * 100))}%`;
   const gap = calibrated ? readiness.passingScore - readiness.estimatedScore! : null;
@@ -290,7 +334,14 @@ export function TodayView({
             </h2>
             <p className="today-hero-detail tabular">{hero.detail}</p>
             {/* tells-ok: fake-shortcut Enter starts this step via the keydown listener above */}
-            <Button variant="primary" size="lg" kbd="↵" className="today-hero-cta" onClick={hero.run}>
+            <Button
+              variant="primary"
+              size="lg"
+              kbd="↵"
+              aria-keyshortcuts="Enter"
+              className="today-hero-cta"
+              onClick={hero.run}
+            >
               {hero.cta}
             </Button>
           </div>
@@ -331,7 +382,11 @@ export function TodayView({
               <>
                 <p className="today-ready-score tabular">
                   <strong>{readiness.estimatedScore}</strong>
-                  <span>estimated, pass {readiness.passingScore}</span>
+                  <span>
+                    {hasRange
+                      ? `est. ${readiness.lowScore}–${readiness.highScore} · pass ${readiness.passingScore}`
+                      : `estimated · pass ${readiness.passingScore}`}
+                  </span>
                 </p>
                 <div
                   className="today-ready-meter"
@@ -340,15 +395,19 @@ export function TodayView({
                   aria-valuemin={readiness.scaleMin}
                   aria-valuemax={readiness.scaleMax}
                   aria-valuenow={readiness.estimatedScore!}
-                  aria-valuetext={`${readiness.estimatedScore}, pass mark ${readiness.passingScore}`}
+                  aria-valuetext={
+                    hasRange
+                      ? `${readiness.estimatedScore}, range ${readiness.lowScore} to ${readiness.highScore}, pass mark ${readiness.passingScore}`
+                      : `${readiness.estimatedScore}, pass mark ${readiness.passingScore}`
+                  }
                 >
                   <span className="today-ready-fill" style={{ width: pos(readiness.estimatedScore!) }} />
-                  {readiness.lowScore !== null && readiness.highScore !== null && (
+                  {hasRange && (
                     <span
                       className="today-ready-range"
                       style={{
-                        left: pos(readiness.lowScore),
-                        width: `calc(${pos(readiness.highScore)} - ${pos(readiness.lowScore)})`,
+                        left: pos(readiness.lowScore!),
+                        width: `calc(${pos(readiness.highScore!)} - ${pos(readiness.lowScore!)})`,
                       }}
                     />
                   )}
@@ -363,7 +422,10 @@ export function TodayView({
             ) : (
               <>
                 <p className="today-ready-score tabular">
-                  <strong>–</strong>
+                  <strong>
+                    <span aria-hidden="true">–</span>
+                    <span className="sr-only">No score estimate yet</span>
+                  </strong>
                   <span>of {readiness.scaleMax}, pass {readiness.passingScore}</span>
                 </p>
                 <div
@@ -373,6 +435,7 @@ export function TodayView({
                   aria-valuemin={0}
                   aria-valuemax={exam.objectives.length}
                   aria-valuenow={startedObjectives}
+                  aria-valuetext={`${startedObjectives} of ${exam.objectives.length} objectives started`}
                 >
                   <span className="today-ready-fill" style={{ width: `${coverage * 100}%` }} />
                 </div>
@@ -401,33 +464,44 @@ export function TodayView({
                 </span>
               )}
             </div>
-            <div
-              className="today-bars"
-              role="img"
-              aria-label={`Answers per day: ${activity.map((d) => d.answers).join(", ")}`}
-            >
+            <div className="today-bars" role="group" aria-label={activityChartSummary}>
               {activity.map((d, idx) => {
                 const isToday = idx === activity.length - 1;
+                const fullDate = d.date.toLocaleDateString(undefined, {
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                });
+                const tooltipText = `${fullDate}: ${d.answers} answer${d.answers === 1 ? "" : "s"}`;
                 return (
-                  <span
-                    key={d.key}
-                    className={`today-bar ${isToday ? "is-today" : ""} ${d.answers === 0 ? "is-empty" : ""}`}
-                    title={`${d.date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}: ${d.answers} answer${d.answers === 1 ? "" : "s"}`}
-                  >
-                    <span className="today-bar-col">
-                      <span style={{ height: `${(d.answers / activityMax) * 100}%` }} />
-                    </span>
-                    <span className="today-bar-label">
-                      {d.date.toLocaleDateString(undefined, { weekday: "narrow" })}
-                    </span>
-                  </span>
+                  <Tooltip key={d.key} content={tooltipText} placement="top">
+                    <button
+                      type="button"
+                      className={`today-bar today-bar-btn ${isToday ? "is-today" : ""} ${d.answers === 0 ? "is-empty" : ""}`}
+                      aria-label={isToday ? `Today, ${fullDate}` : fullDate}
+                    >
+                      <span className="today-bar-col" aria-hidden="true">
+                        <span style={{ height: `${(d.answers / activityMax) * 100}%` }} />
+                      </span>
+                      <span className="today-bar-label" aria-hidden="true">
+                        {d.date.toLocaleDateString(undefined, { weekday: "narrow" })}
+                      </span>
+                    </button>
+                  </Tooltip>
                 );
               })}
             </div>
+            <div className="today-bars-meta tabular">
+              <span>14 days ago</span>
+              <span>Peak: {totalAnswers14 > 0 ? activityMax : 0}</span>
+              <span>Today</span>
+            </div>
             <p className="today-activity-foot tabular">
-              {weekAnswers === 0
-                ? "No answers in the last 7 days."
-                : `${weekAnswers} answer${weekAnswers === 1 ? "" : "s"} in the last 7 days, ${Math.round((weekCorrect / weekAnswers) * 100)}% correct.`}
+              {loadingResponses
+                ? "Loading recent activity…"
+                : weekAnswers === 0
+                  ? "No answers in the last 7 days."
+                  : `${weekAnswers} answer${weekAnswers === 1 ? "" : "s"} in the last 7 days, ${Math.round((weekCorrect / weekAnswers) * 100)}% correct.`}
             </p>
           </section>
         </div>

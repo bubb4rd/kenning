@@ -96,13 +96,29 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
     >
       {icon}
       {children && <span>{children}</span>}
-      {kbd && <kbd className="k-btn-kbd">{kbd}</kbd>}
+      {kbd && (
+        <kbd className="k-btn-kbd" aria-hidden="true">
+          {kbd}
+        </kbd>
+      )}
     </button>
   );
 });
 
-export function Kbd({ children, small = false }: { children: React.ReactNode; small?: boolean }) {
-  return <kbd className={small ? "k-keycap k-keycap-sm" : "k-keycap"}>{children}</kbd>;
+export function Kbd({
+  children,
+  small = false,
+  decorative = false,
+}: {
+  children: React.ReactNode;
+  small?: boolean;
+  decorative?: boolean;
+}) {
+  return (
+    <kbd className={small ? "k-keycap k-keycap-sm" : "k-keycap"} aria-hidden={decorative || undefined}>
+      {children}
+    </kbd>
+  );
 }
 
 /* ---------- Status Badge (non-pill, icon + word, semantic tone) ---------- */
@@ -145,12 +161,12 @@ export function StatusBadge({
 }) {
   const b = BADGE_META[status];
   const badge = (
-    <span className={`k-status-badge k-tone-${b.tone}`} tabIndex={title ? 0 : undefined}>
+    <span className={`k-status-badge k-tone-${b.tone}`}>
       <b.Icon size={13} />
       <span>{label ?? b.label}</span>
     </span>
   );
-  // The hint is extra context, so the badge takes focus only when it has one to show.
+  // Keep static status badges out of the keyboard Tab order; hover tooltip still provides extra context.
   return title ? <Tooltip content={title}>{badge}</Tooltip> : badge;
 }
 
@@ -170,10 +186,18 @@ export function Segmented<T extends string>({
   size?: "sm" | "md";
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const activeIdx = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
   const onKey = (e: React.KeyboardEvent, i: number) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    let next = -1;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (i + 1) % options.length;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (i - 1 + options.length) % options.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = options.length - 1;
+    if (next < 0) return;
     e.preventDefault();
-    const next = (i + (e.key === "ArrowRight" ? 1 : -1) + options.length) % options.length;
     onChange(options[next]!.value);
     refs.current[next]?.focus();
   };
@@ -188,7 +212,7 @@ export function Segmented<T extends string>({
           type="button"
           role="radio"
           aria-checked={value === o.value}
-          tabIndex={value === o.value ? 0 : -1}
+          tabIndex={i === activeIdx ? 0 : -1}
           className={`k-seg-btn ${value === o.value ? "is-on" : ""}`}
           onClick={() => onChange(o.value)}
           onKeyDown={(e) => onKey(e, i)}
@@ -208,18 +232,27 @@ export function Switch({
   onChange,
   label,
   disabled = false,
+  id,
+  "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": ariaDescribedBy,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
-  label: string;
+  label?: string;
   disabled?: boolean;
+  id?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
 }) {
   return (
     <button
+      id={id}
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={label}
+      aria-label={ariaLabelledBy ? undefined : label}
+      aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       disabled={disabled}
       className={`k-switch ${checked ? "is-on" : ""}`}
       onClick={(e) => {
@@ -228,7 +261,7 @@ export function Switch({
         onChange(!checked);
       }}
     >
-      <span className="k-switch-knob" />
+      <span className="k-switch-knob" aria-hidden="true" />
     </button>
   );
 }
@@ -274,16 +307,14 @@ export function ScoreRing({
   const above = score >= pass;
   const hasBand = low !== undefined && high !== undefined;
   const displayArc = entered ? arc * frac(score) : 0;
+  const deltaText = above ? `${score - pass} over passing score ${pass}` : `${pass - score} below passing score ${pass}`;
+  const ariaLabel = hasBand
+    ? `Estimated score ${score} out of ${max}, range ${low} to ${high}, ${deltaText}`
+    : `Score ${score} out of ${max}, ${deltaText}`;
 
   return (
-    <div className="k-score-ring" style={{ width: size, height: size }}>
-      <svg
-        viewBox="-20 -20 280 280"
-        width={size}
-        height={size}
-        role="img"
-        aria-label={`Score ${score} out of ${max}, passing ${pass}`}
-      >
+    <div className="k-score-ring" style={{ width: size, height: size }} role="img" aria-label={ariaLabel}>
+      <svg viewBox="-20 -20 280 280" width={size} height={size} aria-hidden="true">
         <g transform="rotate(135 120 120)">
           <circle
             cx="120"
@@ -301,7 +332,7 @@ export function ScoreRing({
               cy="120"
               r={r}
               fill="none"
-              stroke="var(--accent-cobalt-border)"
+              stroke="var(--accent-cobalt-band)"
               strokeWidth="14"
               strokeDasharray={`${arc * Math.max(0, frac(high) - frac(low))} ${C}`}
               strokeDashoffset={-arc * frac(low)}
@@ -333,7 +364,7 @@ export function ScoreRing({
           {pass}
         </text>
       </svg>
-      <div className="k-score-ring-center">
+      <div className="k-score-ring-center" aria-hidden="true">
         <span className="k-score-ring-value tabular">
           <ScoreCountUp value={score} from={min} durationMs={650} />
         </span>
@@ -362,14 +393,17 @@ export function MasteryRing({
   stroke = 4.5,
   label = true,
   tone = "cobalt",
+  ariaLabel,
 }: {
   value: number;
   size?: number;
   stroke?: number;
   label?: boolean;
   tone?: "cobalt" | "emerald" | "amber" | "rose";
+  ariaLabel?: string;
 }) {
   const clamped = Math.max(0, Math.min(1, value));
+  const pct = Math.round(clamped * 100);
   const r = (size - stroke) / 2;
   const C = 2 * Math.PI * r;
   const color = {
@@ -379,14 +413,13 @@ export function MasteryRing({
     rose: "var(--sem-rose-fill)",
   }[tone];
   return (
-    <span className="k-mastery-ring" style={{ width: size, height: size }}>
-      <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        role="img"
-        aria-label={`Mastery ${Math.round(clamped * 100)} percent`}
-      >
+    <span
+      className="k-mastery-ring"
+      style={{ width: size, height: size }}
+      role="img"
+      aria-label={ariaLabel ?? `Mastery ${pct} percent`}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--heat-0)" strokeWidth={stroke} />
         <circle
           cx={size / 2}
@@ -402,7 +435,11 @@ export function MasteryRing({
           className="k-ring-value"
         />
       </svg>
-      {label && <span className="k-mastery-ring-label tabular">{Math.round(clamped * 100)}</span>}
+      {label && (
+        <span className="k-mastery-ring-label tabular" aria-hidden="true">
+          {pct}
+        </span>
+      )}
     </span>
   );
 }

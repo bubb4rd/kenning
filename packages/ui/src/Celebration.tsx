@@ -121,19 +121,18 @@ export function StreakPill({
   streak: number;
   label?: string;
 }) {
-  if (streak < 2) return null;
+  const visible = streak >= 2;
   const tier = streak >= 5 ? "is-hot" : streak >= 3 ? "is-warm" : "is-active";
   return (
-    <span
-      key={streak}
-      className={`k-streak-pill ${tier}`}
-      aria-live="polite"
-      title={`${streak} correct ${label}`}
-    >
-      <FlameIcon size={13} className="k-streak-flame" />
-      <span className="tabular">
-        <strong>{streak}</strong> {label}
-      </span>
+    <span className="k-streak-host" aria-live="polite" aria-atomic="true">
+      {visible && (
+        <span className={`k-streak-pill ${tier}`} title={`${streak} correct ${label}`}>
+          <FlameIcon size={13} className="k-streak-flame" />
+          <span className="tabular">
+            <strong>{streak}</strong> {label}
+          </span>
+        </span>
+      )}
     </span>
   );
 }
@@ -179,8 +178,14 @@ export function ScoreCountUp({
 
   return (
     <>
-      {display}
-      {suffix}
+      <span aria-hidden="true">
+        {display}
+        {suffix}
+      </span>
+      <span className="k-sr">
+        {value}
+        {suffix}
+      </span>
     </>
   );
 }

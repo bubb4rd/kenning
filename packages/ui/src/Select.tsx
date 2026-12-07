@@ -96,6 +96,8 @@ export function Select<T extends string>({
 }: SelectProps<T>) {
   const uid = useId();
   const listId = `${uid}-list`;
+  const labelId = `${uid}-label`;
+  const valueId = `${uid}-value`;
   const optId = (idx: number) => `${uid}-opt-${idx}`;
 
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -367,19 +369,27 @@ export function Select<T extends string>({
 
   const listSize = size === "sm" || variant === "inline" ? "sm" : "md";
 
+  const selectedText = selected ? `${selected.code ? `${selected.code} ` : ""}${textOf(selected)}` : (placeholder ?? "Choose");
+  const triggerLabelledBy = [ariaLabel ? labelId : ariaLabelledBy, valueId].filter(Boolean).join(" ") || undefined;
+  const triggerIsCombobox = !(searchable && open);
+
   return (
     <>
+      {ariaLabel && (
+        <span id={labelId} className="k-sr">
+          {ariaLabel}
+        </span>
+      )}
       <button
         ref={triggerRef}
         type="button"
         id={id}
-        role="combobox"
-        aria-haspopup="listbox"
+        role={triggerIsCombobox ? "combobox" : undefined}
+        aria-haspopup={searchable ? "dialog" : "listbox"}
         aria-expanded={open}
-        aria-controls={open ? listId : undefined}
+        aria-controls={open && triggerIsCombobox ? listId : undefined}
         aria-activedescendant={open && !searchable && active >= 0 ? optId(active) : undefined}
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy}
+        aria-labelledby={triggerLabelledBy}
         aria-describedby={ariaDescribedBy}
         aria-invalid={tone === "fail" ? true : undefined}
         disabled={disabled}
@@ -390,10 +400,17 @@ export function Select<T extends string>({
         onFocus={onFocus}
       >
         {renderTrigger ? (
-          renderTrigger(selected, open)
+          <>
+            <span id={valueId} className="k-sr">
+              {selectedText}
+            </span>
+            <span aria-hidden="true" style={{ display: "contents" }}>
+              {renderTrigger(selected, open)}
+            </span>
+          </>
         ) : (
           <>
-            <span className="k-select-value">
+            <span id={valueId} className="k-select-value">
               {selected ? (
                 <>
                   {selected.leading && <span className="k-select-lead">{selected.leading}</span>}
@@ -440,7 +457,7 @@ export function Select<T extends string>({
                   aria-controls={listId}
                   aria-autocomplete="list"
                   aria-activedescendant={active >= 0 ? optId(active) : undefined}
-                  aria-label="Filter options"
+                  aria-label={ariaLabel ? `Filter ${ariaLabel}` : "Filter options"}
                   placeholder="Filter…"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -457,11 +474,6 @@ export function Select<T extends string>({
               aria-labelledby={ariaLabel ? undefined : ariaLabelledBy}
               className="k-select-list"
             >
-              {visibleSections.length === 0 && (
-                <p className="k-select-empty">
-                  {query.trim() ? `No matches for “${query}”.` : "No options available."}
-                </p>
-              )}
               {visibleSections.map((s) => {
                 const rows = s.rows.map(({ opt, idx }) => {
                   const isSel = idx === selectedIdx;
@@ -509,6 +521,11 @@ export function Select<T extends string>({
                 );
               })}
             </div>
+            {visibleSections.length === 0 && (
+              <p className="k-select-empty" role="status" aria-live="polite">
+                {query.trim() ? `No matches for “${query}”.` : "No options available."}
+              </p>
+            )}
           </div>
         </FloatingLayer>
       )}

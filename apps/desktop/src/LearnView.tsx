@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AIConfig } from "@kenning/ai";
 import {
   createItemVariant,
@@ -54,6 +54,7 @@ export function LearnView({
   repo,
   onGraded,
   onOpenSettings,
+  singleKeyShortcuts = true,
 }: {
   pack: Pack;
   examCode: string;
@@ -62,12 +63,15 @@ export function LearnView({
   repo: Repository;
   onGraded: () => Promise<void>;
   onOpenSettings?: () => void;
+  singleKeyShortcuts?: boolean;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const masteryByObj = useMemo(() => new Map(masteries.map((m) => [m.objectiveId, m])), [masteries]);
+  const railDomainIdPrefix = useId();
 
   // Open on the first objective not started yet; once all are, the weakest one.
   const [objectiveId, setObjectiveId] = useState(() => {
+    if (exam.objectives.length === 0) return "";
     const unstarted = exam.objectives.find((o) => !(masteryByObj.get(o.id)?.attempts ?? 0));
     if (unstarted) return unstarted.id;
     const weakest = [...exam.objectives].sort(
@@ -87,8 +91,11 @@ export function LearnView({
   const [mistakeQueue, setMistakeQueue] = useState<MistakeEntry[]>([]);
   const [mistakeTotal, setMistakeTotal] = useState(0);
   const [mistakeCleared, setMistakeCleared] = useState(0);
+  const [navFocusToken, setNavFocusToken] = useState(0);
   const rephrase = useRephrase(aiConfig);
   const openedAt = useRef(Date.now());
+  const userNavigatedRef = useRef(false);
+  const lessonHeadingRef = useRef<HTMLHeadingElement>(null);
   const [showAllConcepts, setShowAllConcepts] = useState(false);
 
   // Keep the open lesson visible in the objective list (it often starts on a weak objective far down).
@@ -102,9 +109,30 @@ export function LearnView({
     if (!visible) rail.scrollTop = Math.max(0, top - (rail.clientHeight - row.offsetHeight) / 2);
   }, [objectiveId]);
 
-  const objective = exam.objectives.find((o) => o.id === objectiveId) ?? exam.objectives[0]!;
+  // Transfer focus to the consistent lesson heading and reset scroll after user-initiated transitions.
+  useEffect(() => {
+    if (!userNavigatedRef.current) return;
+    document.getElementById("main")?.scrollTo({ top: 0 });
+    lessonHeadingRef.current?.focus({ preventScroll: true });
+  }, [objectiveId, stage, navFocusToken]);
+
+  const objective = exam.objectives.find((o) => o.id === objectiveId) ?? exam.objectives[0] ?? null;
+
+  const itemCountsByObj = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of pack.items) {
+      for (const ref of item.objectives) {
+        const id = normalizeObjectiveId(exam, ref);
+        if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [pack.items, exam]);
 
   const { concepts, takeaways, recallItems, appliedItem } = useMemo(() => {
+    if (!objective) {
+      return { concepts: [] as string[], takeaways: [] as string[], recallItems: [] as Item[], appliedItem: null as Item | null };
+    }
     const objItems = pack.items.filter((i) =>
       i.objectives.some((ref) => normalizeObjectiveId(exam, ref) === objective.id),
     );
@@ -126,7 +154,7 @@ export function LearnView({
         : objItems.filter((i) => i.id !== applied?.id).slice(0, 2);
 
     return { concepts: conceptList, takeaways: notes, recallItems: warmup, appliedItem: applied };
-  }, [pack, exam, objective.id]);
+  }, [pack, exam, objective]);
 
   // The question the current step shows; a rewrite only renders if it was made for this exact item.
   const stepItem: Item | null =
@@ -143,6 +171,7 @@ export function LearnView({
   const clearRephraseState = rephrase.reset;
 
   const selectObjective = (nextId: string) => {
+    userNavigatedRef.current = true;
     setObjectiveId(nextId);
     setStage("walkthrough");
     setRecallIndex(0);
@@ -155,11 +184,10 @@ export function LearnView({
     setMistakeQueue([]);
     setMistakeTotal(0);
     setMistakeCleared(0);
+    setNavFocusToken((t) => t + 1);
     clearRephraseState();
     setShowAllConcepts(false);
     openedAt.current = Date.now();
-    // The list stays put while the page scrolls, so a new lesson has to start back at its top.
-    document.getElementById("main")?.scrollTo({ top: 0 });
   };
 
   const recordItemGrade = async (item: Item, g: Grade, response: AnyResponse) => {
@@ -188,6 +216,7 @@ export function LearnView({
   };
 
   const finishLesson = () => {
+    userNavigatedRef.current = true;
     clearRephraseState();
     setLastAttempt(null);
     setCompletionRun((n) => n + 1);
@@ -195,6 +224,7 @@ export function LearnView({
   };
 
   const enterMistakesOrFinish = () => {
+    userNavigatedRef.current = true;
     clearRephraseState();
     setGradedCurrent(false);
     setLastGradeCorrect(false);
@@ -239,6 +269,7 @@ export function LearnView({
   };
 
   const advanceFromWalkthrough = () => {
+    userNavigatedRef.current = true;
     clearRephraseState();
     setGradedCurrent(false);
     setLastGradeCorrect(false);
@@ -255,6 +286,7 @@ export function LearnView({
   };
 
   const advanceFromRecall = () => {
+    userNavigatedRef.current = true;
     clearRephraseState();
     setGradedCurrent(false);
     setLastGradeCorrect(false);
@@ -270,6 +302,7 @@ export function LearnView({
   };
 
   const advanceFromMistake = () => {
+    userNavigatedRef.current = true;
     clearRephraseState();
     setGradedCurrent(false);
     setLastAttempt(null);
@@ -327,9 +360,20 @@ export function LearnView({
       : null;
 
   const nextObjective = useMemo(() => {
+    if (!objective || exam.objectives.length === 0) return undefined;
     const idx = exam.objectives.findIndex((o) => o.id === objective.id);
     return exam.objectives[(idx + 1) % exam.objectives.length];
-  }, [exam.objectives, objective.id]);
+  }, [exam.objectives, objective]);
+
+  const nextObjectiveWithItems = useMemo(() => {
+    if (!objective || exam.objectives.length <= 1) return null;
+    const startIdx = exam.objectives.findIndex((o) => o.id === objective.id);
+    for (let offset = 1; offset < exam.objectives.length; offset++) {
+      const candidate = exam.objectives[(startIdx + offset) % exam.objectives.length]!;
+      if ((itemCountsByObj.get(candidate.id) ?? 0) > 0) return candidate;
+    }
+    return null;
+  }, [exam.objectives, objective, itemCountsByObj]);
 
   const showMistakesStep = lessonMistakes.length > 0 || stage === "mistakes" || mistakeTotal > 0;
   const walkthroughDone = stage !== "walkthrough";
@@ -354,6 +398,22 @@ export function LearnView({
   const startedCount = exam.objectives.filter((o) => (masteryByObj.get(o.id)?.attempts ?? 0) > 0).length;
   const stepClass = (active: boolean, done: boolean) => (active ? "step-active" : done ? "step-done" : "");
 
+  if (!objective) {
+    return (
+      <div className="stack-page">
+        <header className="screen-head">
+          <div>
+            <h1 className="screen-title">Learn</h1>
+            <p className="screen-sub">No objectives are defined for {exam.code} yet.</p>
+          </div>
+        </header>
+        <section className="sheet">
+          <p className="k-muted-text">This exam does not have any objectives configured for guided lessons.</p>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="stack-page">
       <header className="screen-head">
@@ -370,49 +430,45 @@ export function LearnView({
 
       <div className="learn-layout">
         <nav className="learn-rail" aria-label="Objectives" ref={railRef}>
-          {exam.blueprint.domains.map((d) => (
-            <div key={d.id} className="learn-rail-group">
-              <p className="learn-rail-domain">
-                <span className="tabular">{d.id}.0</span> {d.title}
-              </p>
-              <ul>
-                {exam.objectives
-                  .filter((o) => o.domainId === d.id)
-                  .map((o) => {
-                    const m = masteryByObj.get(o.id);
-                    const pct = m && m.attempts > 0 ? Math.round(m.score * 100) : null;
-                    const current = o.id === objective.id;
-                    return (
-                      <li key={o.id}>
-                        <button
-                          type="button"
-                          className={`learn-rail-item ${current ? "is-current" : ""}`}
-                          aria-current={current ? "true" : undefined}
-                          onClick={() => selectObjective(o.id)}
-                        >
-                          <span className="learn-rail-id tabular">{o.id}</span>
-                          <span className="learn-rail-title">{o.title}</span>
-                          <span className={`learn-rail-pct tabular ${pct === null ? "is-new" : meterTone(pct)}`}>
-                            <span
-                              className="learn-rail-meter"
-                              role="meter"
-                              aria-label="Mastery"
-                              aria-valuemin={0}
-                              aria-valuemax={100}
-                              aria-valuenow={pct ?? 0}
-                              aria-valuetext={pct === null ? "Not started" : `${pct}%`}
-                            >
-                              <span style={{ width: `${pct ?? 0}%` }} />
+          {exam.blueprint.domains.map((d) => {
+            const domainHeadId = `${railDomainIdPrefix}-domain-${d.id}`;
+            return (
+              <div key={d.id} className="learn-rail-group">
+                <p id={domainHeadId} className="learn-rail-domain">
+                  <span className="tabular">{d.id}.0</span> {d.title}
+                </p>
+                <ul aria-labelledby={domainHeadId}>
+                  {exam.objectives
+                    .filter((o) => o.domainId === d.id)
+                    .map((o) => {
+                      const m = masteryByObj.get(o.id);
+                      const pct = m && m.attempts > 0 ? Math.round(m.score * 100) : null;
+                      const current = o.id === objective.id;
+                      return (
+                        <li key={o.id}>
+                          <button
+                            type="button"
+                            className={`learn-rail-item ${current ? "is-current" : ""}`}
+                            aria-current={current ? "true" : undefined}
+                            onClick={() => selectObjective(o.id)}
+                          >
+                            <span className="learn-rail-id tabular">{o.id}</span>
+                            <span className="learn-rail-title">{o.title}</span>
+                            <span className={`learn-rail-pct tabular ${pct === null ? "is-new" : meterTone(pct)}`}>
+                              <span className="learn-rail-meter" aria-hidden="true">
+                                <span style={{ width: `${pct ?? 0}%` }} />
+                              </span>
+                              <span aria-hidden="true">{pct === null ? "New" : `${pct}%`}</span>
+                              <span className="sr-only">{pct === null ? ", not started" : `, ${pct}% mastery`}</span>
                             </span>
-                            <span aria-hidden="true">{pct === null ? "New" : `${pct}%`}</span>
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </div>
-          ))}
+                          </button>
+                        </li>
+                      );
+                    })}
+                </ul>
+              </div>
+            );
+          })}
         </nav>
 
         <div className="learn-main">
@@ -431,15 +487,23 @@ export function LearnView({
               />
             </div>
             <ol className="learn-steps" aria-label="Lesson steps">
-              <li className={stepClass(stage === "walkthrough", walkthroughDone)}>
+              <li
+                className={stepClass(stage === "walkthrough", walkthroughDone)}
+                aria-current={stage === "walkthrough" ? "step" : undefined}
+              >
                 {walkthroughDone ? (
                   <CheckCircleIcon size={15} className="learn-step-check" />
                 ) : (
                   <span className="learn-step-n">1</span>
                 )}
-                <span>Read</span>
+                <span>
+                  Read{walkthroughDone && <span className="sr-only"> (completed)</span>}
+                </span>
               </li>
-              <li className={stepClass(stage === "recall", recallDone)}>
+              <li
+                className={stepClass(stage === "recall", recallDone)}
+                aria-current={stage === "recall" ? "step" : undefined}
+              >
                 {recallDone ? (
                   <CheckCircleIcon size={15} className="learn-step-check" />
                 ) : (
@@ -447,18 +511,27 @@ export function LearnView({
                 )}
                 <span className="tabular">
                   Recall{recallItems.length > 0 ? ` (${recallItems.length})` : ""}
+                  {recallDone && <span className="sr-only"> (completed)</span>}
                 </span>
               </li>
-              <li className={stepClass(stage === "applied", appliedDone)}>
+              <li
+                className={stepClass(stage === "applied", appliedDone)}
+                aria-current={stage === "applied" ? "step" : undefined}
+              >
                 {appliedDone ? (
                   <CheckCircleIcon size={15} className="learn-step-check" />
                 ) : (
                   <span className="learn-step-n">3</span>
                 )}
-                <span>Apply</span>
+                <span>
+                  Apply{appliedDone && <span className="sr-only"> (completed)</span>}
+                </span>
               </li>
               {showMistakesStep && (
-                <li className={`${stepClass(stage === "mistakes", mistakesDone)} step-mistakes`}>
+                <li
+                  className={`${stepClass(stage === "mistakes", mistakesDone)} step-mistakes`}
+                  aria-current={stage === "mistakes" ? "step" : undefined}
+                >
                   {mistakesDone ? (
                     <CheckCircleIcon size={15} className="learn-step-check" />
                   ) : (
@@ -466,6 +539,7 @@ export function LearnView({
                   )}
                   <span className="tabular">
                     Fix mistakes ({stage === "mistakes" ? mistakeQueue.length : lessonMistakes.length})
+                    {mistakesDone && <span className="sr-only"> (completed)</span>}
                   </span>
                 </li>
               )}
@@ -474,7 +548,7 @@ export function LearnView({
 
           {stage === "walkthrough" && (
             <section key={`walk-${objective.id}`} className="sheet sheet-enter">
-              <h2 className="sheet-title">
+              <h2 ref={lessonHeadingRef} tabIndex={-1} className="sheet-title">
                 <span className="tabular">{objective.id}</span> {objective.title}
               </h2>
               {concepts.length > 0 && (
@@ -497,7 +571,7 @@ export function LearnView({
                 </div>
               )}
               <div className="learn-notes">
-                <strong>What to know</strong>
+                <h3 className="learn-subhead">What to know</h3>
                 {takeaways.length > 0 ? (
                   <ul className="learn-notes-list">
                     {takeaways.map((t, i) => (
@@ -508,19 +582,37 @@ export function LearnView({
                   <p className="k-muted-text">No study items are mapped to this objective yet.</p>
                 )}
               </div>
-              <Button
-                variant="primary"
-                icon={<PlayIcon size={14} />}
-                disabled={recallItems.length === 0 && !appliedItem}
-                onClick={advanceFromWalkthrough}
-              >
-                {recallItems.length > 0 ? "Check what you recall" : "Try the applied question"}
-              </Button>
+              {recallItems.length === 0 && !appliedItem ? (
+                <div className="learn-empty-actions">
+                  <p className="k-muted-text">
+                    No recall or applied questions are available for this objective yet.
+                  </p>
+                  {nextObjectiveWithItems && (
+                    <Button
+                      variant="primary"
+                      icon={<ChevronRightIcon size={14} />}
+                      onClick={() => selectObjective(nextObjectiveWithItems.id)}
+                    >
+                      Skip to next objective ({nextObjectiveWithItems.id})
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <Button variant="primary" icon={<PlayIcon size={14} />} onClick={advanceFromWalkthrough}>
+                  {recallItems.length > 0 ? "Check what you recall" : "Try the applied question"}
+                </Button>
+              )}
             </section>
           )}
 
           {stage === "recall" && recallItems[recallIndex] && (
             <section className="stage-active">
+              <h2 ref={lessonHeadingRef} tabIndex={-1} className="learn-stage-heading">
+                <span className="tabular">{objective.id}</span> {objective.title}{" "}
+                <span className="k-muted-text tabular">
+                  · Recall {recallIndex + 1} of {recallItems.length}
+                </span>
+              </h2>
               <div className="stage-meta-bar">
                 <span className="tabular">
                   Recall {recallIndex + 1} of {recallItems.length},{" "}
@@ -536,7 +628,7 @@ export function LearnView({
                 streak={lessonStreak}
                 retryActions={buildRetryActions(recallItems[recallIndex]!)}
                 onGraded={(g, r) => void recordItemGrade(recallItems[recallIndex]!, g, r)}
-                hotkeys
+                hotkeys={singleKeyShortcuts}
                 onNext={advanceFromRecall}
                 nextLabel={
                   recallIndex + 1 < recallItems.length
@@ -553,6 +645,10 @@ export function LearnView({
 
           {stage === "applied" && appliedItem && (
             <section className="stage-active">
+              <h2 ref={lessonHeadingRef} tabIndex={-1} className="learn-stage-heading">
+                <span className="tabular">{objective.id}</span> {objective.title}{" "}
+                <span className="k-muted-text">· Applied</span>
+              </h2>
               <div className="stage-meta-bar">
                 <span>
                   Applied question, <strong>{TYPE_LABEL[appliedItem.type]}</strong>
@@ -567,7 +663,7 @@ export function LearnView({
                 streak={lessonStreak}
                 retryActions={buildRetryActions(appliedItem)}
                 onGraded={(g, r) => void recordItemGrade(appliedItem, g, r)}
-                hotkeys
+                hotkeys={singleKeyShortcuts}
                 onNext={enterMistakesOrFinish}
                 nextLabel={
                   lessonMistakes.length > 0
@@ -580,6 +676,10 @@ export function LearnView({
 
           {stage === "mistakes" && mistakeQueue[0] && (
             <section className="stage-active">
+              <h2 ref={lessonHeadingRef} tabIndex={-1} className="learn-stage-heading">
+                <span className="tabular">{objective.id}</span> {objective.title}{" "}
+                <span className="k-muted-text">· Fix mistakes</span>
+              </h2>
               <div className="stage-meta-bar stage-meta-mistakes">
                 <span className="tabular">
                   <strong>Fix mistakes</strong> · {mistakeQueue.length} remaining
@@ -609,7 +709,7 @@ export function LearnView({
                     r,
                   )
                 }
-                hotkeys
+                hotkeys={singleKeyShortcuts}
                 onNext={advanceFromMistake}
                 nextLabel={
                   lastGradeCorrect ? (mistakeQueue.length === 1 ? "Finish lesson" : "Next mistake") : "Re-queue & continue"
@@ -643,13 +743,14 @@ export function LearnView({
                   size={56}
                   stroke={5}
                   tone={avgScore === null || avgScore >= 75 ? "emerald" : avgScore >= 50 ? "amber" : "cobalt"}
+                  ariaLabel={`Lesson score ${avgScore ?? 100} percent`}
                 />
                 <div>
                   <span className="celebrate-kicker">
                     <SparkleIcon size={13} />
                     <span>Lesson complete</span>
                   </span>
-                  <h2 className="sheet-title" style={{ margin: "2px 0 0" }}>
+                  <h2 ref={lessonHeadingRef} tabIndex={-1} className="sheet-title" style={{ margin: "2px 0 0" }}>
                     <span className="tabular">{objective.id}</span> {objective.title}
                   </h2>
                 </div>

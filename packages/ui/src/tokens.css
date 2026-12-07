@@ -20,6 +20,7 @@
 
   --border-hairline: #e3e3dd;
   --border-strong: #cfcfc7;
+  --border-control: #85857b;
 
   --ink-primary: #141413;
   --ink-secondary: #53534d;
@@ -30,6 +31,7 @@
   --accent-violet-hover: #6d28d9;
   --accent-violet-soft: #f4eeff;
   --accent-violet-border: #d8c3fe;
+  --accent-violet-band: #8b5cf6;
 
   /* Compatibility aliases for existing --accent-cobalt* rules */
   --accent-cobalt: var(--accent-violet);
@@ -37,14 +39,15 @@
   --accent-cobalt-hover: var(--accent-violet-hover);
   --accent-cobalt-soft: var(--accent-violet-soft);
   --accent-cobalt-border: var(--accent-violet-border);
+  --accent-cobalt-band: var(--accent-violet-band);
 
   --sem-emerald: #0b7a50;
-  --sem-emerald-fill: #0f9d68;
+  --sem-emerald-fill: #0d8a5b;
   --sem-emerald-soft: #ecfaf3;
   --sem-emerald-border: #b6e7d1;
 
   --sem-amber: #a85605;
-  --sem-amber-fill: #d97706;
+  --sem-amber-fill: #b45309;
   --sem-amber-soft: #fef6e8;
   --sem-amber-border: #f5d39b;
 
@@ -134,7 +137,7 @@ html {
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: 100%;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -210,7 +213,9 @@ pre {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
   }
 }

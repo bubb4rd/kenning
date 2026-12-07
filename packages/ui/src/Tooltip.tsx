@@ -4,6 +4,7 @@ import { FloatingLayer, useFloatingPosition } from "./Floating.tsx";
 /* ---------- Tooltip (hover after a short delay, instantly on keyboard focus) ---------- */
 
 const HOVER_DELAY_MS = 300;
+const CLOSE_DELAY_MS = 120;
 /** Moving straight from one tooltip anchor to the next skips the delay (toolbar Back -> Forward). */
 const WARM_MS = 400;
 let lastHiddenAt = 0;
@@ -36,68 +37,120 @@ export function Tooltip({
   const anchorRef = useRef<HTMLElement | null>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const timer = useRef<number | undefined>(undefined);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const pointerOnTooltip = useRef(false);
+  const focused = useRef(false);
 
-  const hide = useCallback(() => {
+  const hideNow = useCallback(() => {
     window.clearTimeout(timer.current);
+    window.clearTimeout(closeTimer.current);
+    pointerOnTooltip.current = false;
     setOpen((was) => {
       if (was) lastHiddenAt = Date.now();
       return false;
     });
   }, []);
 
+  const scheduleHide = useCallback(() => {
+    window.clearTimeout(timer.current);
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => {
+      if (pointerOnTooltip.current || focused.current) return;
+      hideNow();
+    }, CLOSE_DELAY_MS);
+  }, [hideNow]);
+
   const show = (el: HTMLElement, instant: boolean) => {
     anchorRef.current = el;
     window.clearTimeout(timer.current);
+    window.clearTimeout(closeTimer.current);
     if (instant || Date.now() - lastHiddenAt < WARM_MS) setOpen(true);
     else timer.current = window.setTimeout(() => setOpen(true), HOVER_DELAY_MS);
   };
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      window.clearTimeout(closeTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") hide();
+      if (e.key === "Escape") {
+        focused.current = false;
+        hideNow();
+      }
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [open, hide]);
+  }, [open, hideNow]);
 
-  useFloatingPosition(open, anchorRef, layerRef, { placement, align: "center", gap: 6, onAnchorLost: hide });
+  useFloatingPosition(open, anchorRef, layerRef, { placement, align: "center", gap: 6, onAnchorLost: hideNow });
 
   const p = children.props;
+  const describedBy = [p["aria-describedby"], id].filter(Boolean).join(" ");
   const anchor = React.cloneElement<AnchorProps>(children, {
-    "aria-describedby": open ? [p["aria-describedby"], id].filter(Boolean).join(" ") : p["aria-describedby"],
+    "aria-describedby": describedBy,
     onPointerEnter: (e: React.PointerEvent<HTMLElement>) => {
       p.onPointerEnter?.(e);
       if (e.pointerType !== "touch") show(e.currentTarget, false);
     },
     onPointerLeave: (e: React.PointerEvent<HTMLElement>) => {
       p.onPointerLeave?.(e);
-      hide();
+      scheduleHide();
     },
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       p.onPointerDown?.(e);
-      hide();
+      focused.current = false;
+      hideNow();
     },
     onFocus: (e: React.FocusEvent<HTMLElement>) => {
       p.onFocus?.(e);
-      if (isFocusVisible(e.currentTarget)) show(e.currentTarget, true);
+      if (isFocusVisible(e.currentTarget)) {
+        focused.current = true;
+        show(e.currentTarget, true);
+      }
     },
     onBlur: (e: React.FocusEvent<HTMLElement>) => {
       p.onBlur?.(e);
-      hide();
+      focused.current = false;
+      hideNow();
     },
   });
 
   return (
     <>
       {anchor}
+      {!open && (
+        <span id={id} className="k-sr">
+          {content}
+        </span>
+      )}
       {open && (
         <FloatingLayer>
-          <div ref={layerRef} id={id} role="tooltip" className="k-float k-tooltip">
+          <div
+            ref={layerRef}
+            id={id}
+            role="tooltip"
+            className="k-float k-tooltip"
+            onPointerEnter={() => {
+              pointerOnTooltip.current = true;
+              window.clearTimeout(closeTimer.current);
+            }}
+            onPointerLeave={() => {
+              pointerOnTooltip.current = false;
+              scheduleHide();
+            }}
+          >
             <span>{content}</span>
-            {kbd && <kbd className="k-keycap k-keycap-sm">{kbd}</kbd>}
+            {kbd && (
+              <kbd className="k-keycap k-keycap-sm" aria-hidden="true">
+                {kbd}
+              </kbd>
+            )}
           </div>
         </FloatingLayer>
       )}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { askTutor, type AIConfig } from "@kenning/ai";
 import { TYPE_LABEL, type AnyResponse, type Grade, type Item } from "@kenning/core";
 import { Button, ChevronDownIcon, ChevronRightIcon, GearIcon, MessageIcon } from "@kenning/ui";
@@ -155,14 +155,35 @@ export function TutorDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const bodyId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const connectBtnRef = useRef<HTMLButtonElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
+
+  const providerId = aiConfig.activeProviderId;
+
+  useEffect(() => {
+    if (!open) return;
+    const target = providerId ? inputRef.current : connectBtnRef.current;
+    target?.focus();
+    bodyRef.current?.scrollIntoView({ block: "nearest" });
+  }, [open, providerId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const el = messagesRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [open, messages.length, busy]);
+
   if (aiConfig.noAiMode) {
     return null;
   }
 
-  const providerId = aiConfig.activeProviderId;
-
   const send = async () => {
-    if (!providerId || !question.trim()) return;
+    if (busy || !providerId || !question.trim()) return;
     const q = question.trim();
     const priorMessages = messages;
     setQuestion("");
@@ -185,16 +206,30 @@ export function TutorDrawer({
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+      inputRef.current?.focus();
     }
   };
 
   return (
-    <section className="tutor-drawer">
+    <section
+      className="tutor-drawer"
+      aria-label="AI Tutor"
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape" && !e.defaultPrevented) {
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen(false);
+          toggleRef.current?.focus();
+        }
+      }}
+    >
       <div>
         <Button
+          ref={toggleRef}
           variant="quiet"
           size="sm"
           aria-expanded={open}
+          aria-controls={bodyId}
           icon={open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
           onClick={() => setOpen((o) => !o)}
         >
@@ -206,27 +241,40 @@ export function TutorDrawer({
       </div>
 
       {open && (
-        <div className="tutor-body">
+        <div ref={bodyRef} id={bodyId} className="tutor-body">
           {!providerId ? (
             <div className="tutor-connect-cta">
               <span className="k-muted-text">Connect an AI provider to ask follow-up questions about this item.</span>
-              <Button variant="secondary" size="sm" icon={<GearIcon size={13} />} onClick={onOpenSettings}>
+              <Button
+                ref={connectBtnRef}
+                variant="secondary"
+                size="sm"
+                icon={<GearIcon size={13} />}
+                onClick={onOpenSettings}
+              >
                 Connect AI
               </Button>
             </div>
           ) : (
             <>
-              {messages.length > 0 && (
-                <div className="tutor-messages">
-                  {messages.map((m, i) => (
-                    <div key={i} className={`tutor-msg tutor-msg-${m.role}`}>
-                      <strong>{m.role === "user" ? "You" : `Tutor (${providerId})`}</strong>
-                      <p>{m.text}</p>
-                      {m.takeaway && <small className="k-muted-text">Takeaway: {m.takeaway}</small>}
-                    </div>
-                  ))}
-                </div>
-              )}
+              <div
+                ref={messagesRef}
+                className={`tutor-messages ${messages.length === 0 && !busy ? "is-empty" : ""}`.trim()}
+                role="log"
+                aria-live="polite"
+                aria-relevant="additions text"
+                tabIndex={0}
+                aria-label="Tutor conversation"
+              >
+                {messages.map((m, i) => (
+                  <div key={i} className={`tutor-msg tutor-msg-${m.role}`}>
+                    <strong>{m.role === "user" ? "You" : `Tutor (${providerId})`}</strong>
+                    <p>{m.text}</p>
+                    {m.takeaway && <small className="k-muted-text">Takeaway: {m.takeaway}</small>}
+                  </div>
+                ))}
+                {busy && <p className="k-muted-text tutor-thinking">Thinking…</p>}
+              </div>
               {error && (
                 <p className="k-errors" role="alert">
                   {error}
@@ -240,11 +288,15 @@ export function TutorDrawer({
                 }}
               >
                 <input
+                  ref={inputRef}
                   aria-label="Ask AI Tutor"
                   placeholder="Ask why a distractor is wrong, or ask for another example…"
                   value={question}
-                  disabled={busy}
-                  onChange={(e) => setQuestion(e.target.value)}
+                  readOnly={busy}
+                  aria-busy={busy}
+                  onChange={(e) => {
+                    if (!busy) setQuestion(e.target.value);
+                  }}
                 />
                 <Button type="submit" variant="primary" size="sm" disabled={busy || !question.trim()}>
                   {busy ? "Thinking…" : "Ask"}

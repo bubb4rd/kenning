@@ -1,11 +1,18 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { IS_PBQ, TYPE_LABEL, type ExamSession, type Pack } from "@kenning/core";
 import { CelebrationBurst } from "./Celebration.tsx";
-import { ChevronLeftIcon, ChevronRightIcon, FlagIcon, PlayIcon } from "./Icons.tsx";
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, FlagIcon, PlayIcon } from "./Icons.tsx";
 import { ItemView } from "./ItemView.tsx";
 import { BarStrip, Button, ScoreRing, Segmented, StatusBadge } from "./Primitives.tsx";
 
 type ReviewFilter = "all" | "missed" | "flagged" | "pbq";
+
+const FILTER_LABELS: Record<ReviewFilter, string> = {
+  all: "All questions",
+  missed: "Missed questions",
+  flagged: "Flagged questions",
+  pbq: "PBQs",
+};
 
 function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -24,6 +31,12 @@ export function ExamReportView({
   onBack?: () => void;
   onStartNew?: () => void;
 }) {
+  const uid = useId();
+  const domainHeadingId = `${uid}-domain`;
+  const typeHeadingId = `${uid}-type`;
+  const objectiveHeadingId = `${uid}-objective`;
+  const reviewHeadingId = `${uid}-review`;
+
   const report = session.report;
   // Open on what went wrong: that is what the report is read for.
   const firstMissed = report?.items.find((r) => !r.grade.correct);
@@ -31,6 +44,7 @@ export function ExamReportView({
   const [selectedItemId, setSelectedItemId] = useState<string | null>(
     (firstMissed ?? report?.items[0])?.itemId ?? null,
   );
+  const [liveMessage, setLiveMessage] = useState("");
 
   const itemsById = useMemo(() => new Map(pack.items.map((i) => [i.id, i])), [pack]);
 
@@ -44,24 +58,55 @@ export function ExamReportView({
     );
   }
 
-  const filteredItems = report.items.filter((r) => {
-    if (filter === "missed") return !r.grade.correct;
-    if (filter === "flagged") return r.flagged;
-    if (filter === "pbq") return IS_PBQ[r.type];
-    return true;
-  });
+  const filterList = (f: ReviewFilter) =>
+    report.items.filter((r) => {
+      if (f === "missed") return !r.grade.correct;
+      if (f === "flagged") return r.flagged;
+      if (f === "pbq") return IS_PBQ[r.type];
+      return true;
+    });
+
+  const filteredItems = filterList(filter);
 
   const activeResult =
     filteredItems.find((r) => r.itemId === selectedItemId) ?? filteredItems[0] ?? null;
   const activeItem = activeResult ? itemsById.get(activeResult.itemId) : null;
   const activePos = activeResult ? filteredItems.indexOf(activeResult) : -1;
+
+  const handleFilterChange = (nextFilter: ReviewFilter) => {
+    const nextList = filterList(nextFilter);
+    setFilter(nextFilter);
+    if (nextList.length > 0 && !nextList.some((r) => r.itemId === selectedItemId)) {
+      setSelectedItemId(nextList[0]!.itemId);
+    }
+    setLiveMessage(
+      `Filter changed to ${FILTER_LABELS[nextFilter]}: ${nextList.length} ${nextList.length === 1 ? "question" : "questions"}.`,
+    );
+  };
+
+  const selectQuestion = (itemId: string) => {
+    setSelectedItemId(itemId);
+    const qNum = report.items.findIndex((x) => x.itemId === itemId) + 1;
+    const pos = filteredItems.findIndex((x) => x.itemId === itemId);
+    const target = filteredItems[pos];
+    if (target) {
+      setLiveMessage(
+        `Viewing Question ${qNum} (${pos + 1} of ${filteredItems.length}), ${target.grade.correct ? "correct" : "incorrect"}.`,
+      );
+    }
+  };
+
   const step = (delta: number) => {
     const next = filteredItems[activePos + delta];
-    if (next) setSelectedItemId(next.itemId);
+    if (next) selectQuestion(next.itemId);
   };
 
   return (
     <div className="k-report">
+      <div className="k-sr" role="status" aria-live="polite" aria-atomic="true">
+        {liveMessage}
+      </div>
+
       <header className={`k-report-hero ${report.passed ? "is-celebrate" : ""}`}>
         <CelebrationBurst active={report.passed} triggerKey={session.id} tone="emerald" count={32} spread={1.25} />
         <div className="k-report-ring">
@@ -125,9 +170,9 @@ export function ExamReportView({
         </div>
       </header>
 
-      <section className="k-report-section">
-        <h2>By domain</h2>
-        <table className="k-table">
+      <section className="k-report-section" aria-labelledby={domainHeadingId}>
+        <h2 id={domainHeadingId}>By domain</h2>
+        <table className="k-table" aria-labelledby={domainHeadingId}>
           <thead>
             <tr>
               <th scope="col">Domain</th>
@@ -139,9 +184,9 @@ export function ExamReportView({
           <tbody>
             {report.byDomain.map((d) => (
               <tr key={d.domainId}>
-                <td>
+                <th scope="row">
                   <strong className="tabular">{d.domainId}.0</strong> {d.title}
-                </td>
+                </th>
                 <td className="tabular">{Math.round(d.weight * 100)}%</td>
                 <td className="tabular">
                   {d.itemCount === 0 ? "–" : `${d.correctCount}/${d.itemCount}`}
@@ -167,9 +212,9 @@ export function ExamReportView({
       </section>
 
       <div className="k-report-grid">
-        <section className="k-report-section">
-          <h2>By question type</h2>
-          <table className="k-table">
+        <section className="k-report-section" aria-labelledby={typeHeadingId}>
+          <h2 id={typeHeadingId}>By question type</h2>
+          <table className="k-table" aria-labelledby={typeHeadingId}>
             <thead>
               <tr>
                 <th scope="col">Type</th>
@@ -180,7 +225,7 @@ export function ExamReportView({
             <tbody>
               {report.byType.map((t) => (
                 <tr key={t.type}>
-                  <td>{t.label}</td>
+                  <th scope="row">{t.label}</th>
                   <td className="tabular">
                     {t.correctCount}/{t.itemCount}
                   </td>
@@ -191,9 +236,9 @@ export function ExamReportView({
           </table>
         </section>
 
-        <section className="k-report-section">
-          <h2>By objective</h2>
-          <table className="k-table">
+        <section className="k-report-section" aria-labelledby={objectiveHeadingId}>
+          <h2 id={objectiveHeadingId}>By objective</h2>
+          <table className="k-table" aria-labelledby={objectiveHeadingId}>
             <thead>
               <tr>
                 <th scope="col">Objective</th>
@@ -206,9 +251,9 @@ export function ExamReportView({
                 .sort((a, b) => a.scorePct - b.scorePct || a.objectiveId.localeCompare(b.objectiveId))
                 .map((o) => (
                   <tr key={o.objectiveId}>
-                    <td>
+                    <th scope="row">
                       <strong className="tabular">{o.objectiveId}</strong> {o.title}
-                    </td>
+                    </th>
                     <td className="tabular">
                       {o.correctCount}/{o.itemCount}
                     </td>
@@ -220,14 +265,14 @@ export function ExamReportView({
         </section>
       </div>
 
-      <section className="k-report-section">
+      <section className="k-report-section" aria-labelledby={reviewHeadingId}>
         <div className="k-section-head">
-          <h2>Question review</h2>
+          <h2 id={reviewHeadingId}>Question review</h2>
           <Segmented
             size="sm"
             label="Filter reviewed items"
             value={filter}
-            onChange={setFilter}
+            onChange={handleFilterChange}
             options={[
               { value: "all", label: `All (${report.items.length})` },
               { value: "missed", label: `Missed (${report.items.filter((r) => !r.grade.correct).length})` },
@@ -241,14 +286,25 @@ export function ExamReportView({
           {filteredItems.map((r) => {
             const qNum = report.items.findIndex((x) => x.itemId === r.itemId) + 1;
             const active = activeResult?.itemId === r.itemId;
+            const chipLabel = [
+              `Question ${qNum}`,
+              IS_PBQ[r.type] ? "PBQ" : null,
+              r.grade.correct ? "correct" : "incorrect",
+              r.flagged ? "flagged" : null,
+            ]
+              .filter(Boolean)
+              .join(", ");
             return (
               <button
                 key={r.itemId}
                 type="button"
                 className={`k-q-chip tabular ${r.grade.correct ? "k-chip-pass" : "k-chip-fail"} ${active ? "k-chip-active" : ""}`}
-                onClick={() => setSelectedItemId(r.itemId)}
+                aria-label={chipLabel}
+                aria-current={active ? "true" : undefined}
+                onClick={() => selectQuestion(r.itemId)}
                 title={`Q${qNum} · ${TYPE_LABEL[r.type]} · Objective ${r.objectives.join(", ")}`}
               >
+                {r.grade.correct ? <CheckIcon size={11} /> : <CloseIcon size={11} />}
                 <span>Q{qNum}</span>
                 {IS_PBQ[r.type] && <small>PBQ</small>}
                 {r.flagged && <FlagIcon size={12} />}
