@@ -1,6 +1,8 @@
 export { ItemView, type ItemViewMode, type ItemViewProps, type RetryActions } from "./ItemView.tsx";
 export { FirewallEditor, EMPTY_RULE } from "./FirewallEditor.tsx";
 export { inlineCode } from "./inline.tsx";
+export { Markdown, type MarkdownProps } from "./Markdown.tsx";
+export { parseMarkdown, parseInline, type InlineNode, type MarkdownBlock, type MarkdownListItem } from "./markdown.ts";
 export { ProvenanceBadge } from "./ProvenanceBadge.tsx";
 export { ExamReportView } from "./ExamReportView.tsx";
 export { Select, type SelectGroup, type SelectItem, type SelectOption, type SelectProps } from "./Select.tsx";
