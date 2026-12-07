@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   checkPack,
   createItemVariant,
@@ -63,29 +63,23 @@ import {
   WifiOffIcon,
   type RetryActions,
 } from "@kenning/ui";
-import rawAplus from "../../../packs/aplus/pack.json";
-import rawNetPlus from "../../../packs/netplus-009/pack.json";
-import rawSecPlus from "../../../packs/secplus-701/pack.json";
 import { loadAIConfig, saveAIConfig } from "./aiRuntime.ts";
-import { DrillView } from "./DrillView.tsx";
-import { ExamMode } from "./ExamMode.tsx";
-import { ExplainView } from "./ExplainView.tsx";
-import { ItemEditorView } from "./ItemEditorView.tsx";
-import { LearnView } from "./LearnView.tsx";
-import { LibraryView } from "./LibraryView.tsx";
-import { MasteryView } from "./MasteryView.tsx";
+import { loadBundledPacks } from "./bundledPacks.ts";
 import { objectiveGroups, ORIGIN_SHORT } from "./pickerOptions.tsx";
-import { ReviewView } from "./ReviewView.tsx";
-import { SettingsView } from "./SettingsView.tsx";
 import { TodayView } from "./TodayView.tsx";
 import { openRepository, type StorageHandle } from "./storage.ts";
 import { TutorDrawer } from "./TutorDrawer.tsx";
 import { useRephrase } from "./useRephrase.ts";
 
-const BUNDLED_PACKS: Pack[] = [rawSecPlus, rawAplus, rawNetPlus]
-  .map((r) => Pack.safeParse(r))
-  .filter((r): r is { success: true; data: Pack } => r.success)
-  .map((r) => r.data);
+const DrillView = lazy(() => import("./DrillView.tsx").then((m) => ({ default: m.DrillView })));
+const ExamMode = lazy(() => import("./ExamMode.tsx").then((m) => ({ default: m.ExamMode })));
+const ExplainView = lazy(() => import("./ExplainView.tsx").then((m) => ({ default: m.ExplainView })));
+const ItemEditorView = lazy(() => import("./ItemEditorView.tsx").then((m) => ({ default: m.ItemEditorView })));
+const LearnView = lazy(() => import("./LearnView.tsx").then((m) => ({ default: m.LearnView })));
+const LibraryView = lazy(() => import("./LibraryView.tsx").then((m) => ({ default: m.LibraryView })));
+const MasteryView = lazy(() => import("./MasteryView.tsx").then((m) => ({ default: m.MasteryView })));
+const ReviewView = lazy(() => import("./ReviewView.tsx").then((m) => ({ default: m.ReviewView })));
+const SettingsView = lazy(() => import("./SettingsView.tsx").then((m) => ({ default: m.SettingsView })));
 
 const IS_MAC = typeof navigator !== "undefined" && /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
 const MOD = IS_MAC ? "⌘" : "Ctrl+";
@@ -201,14 +195,46 @@ function saveUiPrefs(prefs: UiPrefs): void {
 }
 
 export function App() {
-  if (BUNDLED_PACKS.length === 0) {
+  const [bundledPacks, setBundledPacks] = useState<Pack[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadBundledPacks()
+      .then((packs) => {
+        if (!cancelled) setBundledPacks(packs);
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (loadError) {
+    return (
+      <main className="app-error" role="alert">
+        <h1>Could not load bundled packs</h1>
+        <p className="k-muted-text">{loadError}</p>
+      </main>
+    );
+  }
+  if (bundledPacks === null) {
+    return (
+      <main className="app-error" role="status">
+        <p className="k-muted-text">Loading study packs…</p>
+      </main>
+    );
+  }
+  if (bundledPacks.length === 0) {
     return (
       <main className="app-error">
         <h1>No valid packs bundled</h1>
       </main>
     );
   }
-  return <Shell initialPacks={BUNDLED_PACKS} />;
+  return <Shell initialPacks={bundledPacks} />;
 }
 
 interface PaletteCommand {
@@ -1468,124 +1494,132 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               </div>
             )}
 
-            {tab === "learn" && storage && (
-              <LearnView
-                key={`learn-${pack.id}-${exam.code}`}
-                pack={pack}
-                examCode={exam.code}
-                masteries={masteriesByExam[exam.code] ?? []}
-                aiConfig={aiConfig}
-                repo={storage.repo}
-                onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
-                onOpenSettings={() => setTab("settings")}
-              />
-            )}
+            <Suspense
+              fallback={
+                <section className="sheet" role="status">
+                  <p className="k-muted-text">Loading view…</p>
+                </section>
+              }
+            >
+              {tab === "learn" && storage && (
+                <LearnView
+                  key={`learn-${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  masteries={masteriesByExam[exam.code] ?? []}
+                  aiConfig={aiConfig}
+                  repo={storage.repo}
+                  onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
+                  onOpenSettings={() => setTab("settings")}
+                />
+              )}
 
-            {tab === "drill" && storage && (
-              <DrillView
-                key={`drill-${pack.id}-${exam.code}`}
-                pack={pack}
-                examCode={exam.code}
-                masteries={masteriesByExam[exam.code] ?? []}
-                aiConfig={aiConfig}
-                repo={storage.repo}
-                onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
-                onOpenSettings={() => setTab("settings")}
-              />
-            )}
+              {tab === "drill" && storage && (
+                <DrillView
+                  key={`drill-${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  masteries={masteriesByExam[exam.code] ?? []}
+                  aiConfig={aiConfig}
+                  repo={storage.repo}
+                  onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
+                  onOpenSettings={() => setTab("settings")}
+                />
+              )}
 
-            {tab === "review" && storage && (
-              <ReviewView
-                key={`review-${pack.id}-${exam.code}`}
-                pack={pack}
-                examCode={exam.code}
-                repo={storage.repo}
-                schedule={reviewSchedule}
-                aiConfig={aiConfig}
-                onOpenSettings={() => setTab("settings")}
-                onReviewed={() => refreshPackData(storage.repo, pack, exam.code)}
-                onStartPractice={() => setTab("practice")}
-              />
-            )}
+              {tab === "review" && storage && (
+                <ReviewView
+                  key={`review-${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  repo={storage.repo}
+                  schedule={reviewSchedule}
+                  aiConfig={aiConfig}
+                  onOpenSettings={() => setTab("settings")}
+                  onReviewed={() => refreshPackData(storage.repo, pack, exam.code)}
+                  onStartPractice={() => setTab("practice")}
+                />
+              )}
 
-            {tab === "exam" && storage && (
-              <ExamMode
-                key={`${pack.id}-${exam.code}`}
-                pack={pack}
-                examCode={exam.code}
-                repo={storage.repo}
-                sessions={sessions}
-                onSessionsChanged={() => refreshPackData(storage.repo, pack, exam.code)}
-              />
-            )}
+              {tab === "exam" && storage && (
+                <ExamMode
+                  key={`${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  repo={storage.repo}
+                  sessions={sessions}
+                  onSessionsChanged={() => refreshPackData(storage.repo, pack, exam.code)}
+                />
+              )}
 
-            {tab === "explain" && (
-              <ExplainView
-                key={`${pack.id}-${exam.code}`}
-                pack={pack}
-                examCode={exam.code}
-                aiConfig={aiConfig}
-                repo={storage?.repo}
-                masteries={masteriesByExam[exam.code] ?? []}
-                onMasteryChanged={storage ? () => refreshPackData(storage.repo, pack, exam.code) : undefined}
-                onOpenSettings={() => setTab("settings")}
-              />
-            )}
+              {tab === "explain" && (
+                <ExplainView
+                  key={`${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  aiConfig={aiConfig}
+                  repo={storage?.repo}
+                  masteries={masteriesByExam[exam.code] ?? []}
+                  onMasteryChanged={storage ? () => refreshPackData(storage.repo, pack, exam.code) : undefined}
+                  onOpenSettings={() => setTab("settings")}
+                />
+              )}
 
-            {tab === "mastery" && (
-              <MasteryView
-                key={`mastery-${pack.id}-${exam.code}`}
-                pack={pack}
-                examCode={exam.code}
-                masteriesByExam={masteriesByExam}
-                sessions={sessions}
-                onSelectExam={(code) => setActiveExamCode(code)}
-                onPracticeObjective={practiceObjective}
-              />
-            )}
+              {tab === "mastery" && (
+                <MasteryView
+                  key={`mastery-${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  masteriesByExam={masteriesByExam}
+                  sessions={sessions}
+                  onSelectExam={(code) => setActiveExamCode(code)}
+                  onPracticeObjective={practiceObjective}
+                />
+              )}
 
-            {tab === "library" && storage && (
-              <LibraryView
-                key={`library-${pack.id}-${exam.code}`}
-                packs={packs}
-                activePackId={pack.id}
-                activeExamCode={exam.code}
-                bundledPackIds={bundledPackIds}
-                aiConfig={aiConfig}
-                repo={storage.repo}
-                onSelectPack={(id) => {
-                  setActivePackId(id);
-                  setTab("today");
-                }}
-                onPackInstalled={handlePackInstalled}
-                onPackUpdated={(updated) => {
-                  setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-                }}
-                onPackDeleted={handlePackDeleted}
-                onOpenItem={(itemId) => {
-                  setObjectiveFilter("all");
-                  setSource("all");
-                  setSelectedId(itemId);
-                  setTab("practice");
-                }}
-                onOpenSettings={() => setTab("settings")}
-              />
-            )}
+              {tab === "library" && storage && (
+                <LibraryView
+                  key={`library-${pack.id}-${exam.code}`}
+                  packs={packs}
+                  activePackId={pack.id}
+                  activeExamCode={exam.code}
+                  bundledPackIds={bundledPackIds}
+                  aiConfig={aiConfig}
+                  repo={storage.repo}
+                  onSelectPack={(id) => {
+                    setActivePackId(id);
+                    setTab("today");
+                  }}
+                  onPackInstalled={handlePackInstalled}
+                  onPackUpdated={(updated) => {
+                    setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+                  }}
+                  onPackDeleted={handlePackDeleted}
+                  onOpenItem={(itemId) => {
+                    setObjectiveFilter("all");
+                    setSource("all");
+                    setSelectedId(itemId);
+                    setTab("practice");
+                  }}
+                  onOpenSettings={() => setTab("settings")}
+                />
+              )}
 
-            {tab === "author" && storage && (
-              <ItemEditorView
-                key={`${pack.id}-${exam.code}`}
-                pack={pack}
-                examCode={exam.code}
-                repo={storage.repo}
-                onPackUpdated={async (updated, createdId) => {
-                  setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-                  setSelectedId(createdId);
-                }}
-              />
-            )}
+              {tab === "author" && storage && (
+                <ItemEditorView
+                  key={`${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  repo={storage.repo}
+                  onPackUpdated={async (updated, createdId) => {
+                    setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+                    setSelectedId(createdId);
+                  }}
+                />
+              )}
 
-            {tab === "settings" && <SettingsView config={aiConfig} onChange={updateAiConfig} />}
+              {tab === "settings" && <SettingsView config={aiConfig} onChange={updateAiConfig} />}
+            </Suspense>
             </div>
           </div>
         </main>
