@@ -14,7 +14,7 @@ import {
   type ResponseFor,
 } from "@kenning/core";
 import { EMPTY_RULE, FirewallEditor } from "./FirewallEditor.tsx";
-import { inlineCode } from "./inline.tsx";
+import { inlineCode, plainText } from "./inline.tsx";
 import {
   AlertCircleIcon,
   ArrowDownIcon,
@@ -989,7 +989,7 @@ function MatchingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                   </option>
                   {item.right.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {inlineCode(r.text)}
+                      {plainText(r.text)}
                     </option>
                   ))}
                 </select>
@@ -1039,17 +1039,26 @@ function OrderingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
           <li
             key={id}
             draggable={!locked}
-            onDragStart={() => setDragIdx(i)}
+            onDragStart={(e) => {
+              // Some webviews only complete a drag that carries data.
+              e.dataTransfer.setData("text/plain", id);
+              e.dataTransfer.effectAllowed = "move";
+              setDragIdx(i);
+            }}
             onDragOver={(e) => {
               if (!locked) {
                 e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
                 if (dragOverIdx !== i) setDragOverIdx(i);
               }
             }}
             onDragLeave={() => {
               if (dragOverIdx === i) setDragOverIdx(null);
             }}
-            onDrop={() => dropOn(i)}
+            onDrop={(e) => {
+              e.preventDefault();
+              dropOn(i);
+            }}
             onDragEnd={() => {
               setDragIdx(null);
               setDragOverIdx(null);
@@ -1262,7 +1271,10 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
               key={dev.id}
               className="k-topo-chip"
               draggable={!locked}
-              onDragStart={(e) => e.dataTransfer.setData("text/plain", dev.id)}
+              onDragStart={(e) => {
+                e.dataTransfer.setData("text/plain", dev.id);
+                e.dataTransfer.effectAllowed = "copy";
+              }}
               onDragEnd={() => setDragOverSlot(null)}
             >
               <GripIcon size={12} />
@@ -1317,7 +1329,7 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                         </option>
                         {item.devices.map((dev) => (
                           <option key={dev.id} value={dev.id}>
-                            {inlineCode(dev.text)}
+                            {plainText(dev.text)}
                           </option>
                         ))}
                       </select>
