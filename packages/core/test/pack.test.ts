@@ -23,6 +23,14 @@ describe("aplus multi-exam pack", () => {
     expect(r.data.exams.map((e) => e.code)).toEqual(["220-1201", "220-1202"]);
     expect(checkPack(r.data)).toEqual([]);
 
+    expect(r.data.exams.map((exam) => exam.objectives.length)).toEqual([27, 36]);
+    const practiced = new Set(r.data.items.flatMap((item) => item.objectives));
+    for (const exam of r.data.exams) {
+      for (const objective of exam.objectives) {
+        expect(practiced.has(`${exam.code}:${objective.id}`)).toBe(true);
+      }
+    }
+
     const core1 = buildExamSimulation(r.data, "220-1201", { seed: 1 });
     const core2 = buildExamSimulation(r.data, "220-1202", { seed: 1 });
     expect(core1.itemIds.length).toBeGreaterThan(0);

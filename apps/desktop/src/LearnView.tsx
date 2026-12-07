@@ -129,15 +129,20 @@ export function LearnView({
     return counts;
   }, [pack.items, exam]);
 
-  const { concepts, takeaways, recallItems, appliedItem } = useMemo(() => {
+  const { concepts, takeaways, readings, recallItems, appliedItem } = useMemo(() => {
     if (!objective) {
-      return { concepts: [] as string[], takeaways: [] as string[], recallItems: [] as Item[], appliedItem: null as Item | null };
+      return { concepts: [] as string[], takeaways: [] as string[], readings: [] as string[], recallItems: [] as Item[], appliedItem: null as Item | null };
     }
     const objItems = pack.items.filter((i) =>
       i.objectives.some((ref) => normalizeObjectiveId(exam, ref) === objective.id),
     );
     const conceptList = [...new Set(objItems.flatMap((i) => i.concepts))];
     const notes = [...new Set(objItems.map((i) => i.explanation))].slice(0, 5);
+
+    const readings = [...new Set(objItems.flatMap(({ provenance }) => {
+      const ref = provenance.sourceRef;
+      return ref?.page ? [`${ref.title}, p. ${ref.page}`] : [];
+    }))];
 
     const recall = objItems
       .filter((i) => RECALL_TYPES.has(i.type))
@@ -153,7 +158,7 @@ export function LearnView({
         ? recall
         : objItems.filter((i) => i.id !== applied?.id).slice(0, 2);
 
-    return { concepts: conceptList, takeaways: notes, recallItems: warmup, appliedItem: applied };
+    return { concepts: conceptList, takeaways: notes, readings, recallItems: warmup, appliedItem: applied };
   }, [pack, exam, objective]);
 
   // The question the current step shows; a rewrite only renders if it was made for this exact item.
@@ -582,6 +587,14 @@ export function LearnView({
                   <p className="k-muted-text">No study items are mapped to this objective yet.</p>
                 )}
               </div>
+              {readings.length > 0 && (
+                <details className="learn-notes">
+                  <summary>Course reading</summary>
+                  <ul className="learn-notes-list">
+                    {readings.map((reading) => <li key={reading}>{reading}</li>)}
+                  </ul>
+                </details>
+              )}
               {recallItems.length === 0 && !appliedItem ? (
                 <div className="learn-empty-actions">
                   <p className="k-muted-text">
