@@ -18,3 +18,8 @@ export function inlineCode(text: string | undefined): ReactNode {
     ),
   );
 }
+
+/** The same prose with its backticks removed, for places that only take plain text, like `<option>`. */
+export function plainText(text: string | undefined): string {
+  return text ? text.replace(/`/g, "") : "";
+}
