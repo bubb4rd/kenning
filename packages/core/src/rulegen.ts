@@ -175,21 +175,32 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
     }
 
     // Highlighted cloze text: `==answer==` or Anki `{{c1::answer}}` / `{{c1::answer::hint}}` (plan §10b)
-    const ankiCloze = line.match(/\{\{c\d+::([^:}]+)(?:::([^}]+))?\}\}/i);
-    const highlightCloze = !ankiCloze ? line.match(/==([^=]{2,80})==/) : null;
-    if (ankiCloze || highlightCloze) {
-      const answer = (ankiCloze ? ankiCloze[1]! : highlightCloze![1]!).trim();
-      const hint = ankiCloze?.[2]?.trim();
+    const clozeRe = /\{\{c\d+::([^:}]+)(?:::([^}]+))?\}\}|==([^=]{2,80})==/gi;
+    const clozeMatches = [...line.matchAll(clozeRe)];
+    if (clozeMatches.length > 0) {
       const cleaned = line.replace(/^(?:[-*]\s+)?/, "");
+      const offset = line.length - cleaned.length;
       const fullText = cleaned
         .replace(/\{\{c\d+::([^:}]+)(?:::[^}]+)?\}\}/gi, "$1")
         .replace(/==([^=]+)==/g, "$1");
-      const prompt = ankiCloze
-        ? cleaned.replace(ankiCloze[0], hint ? `[${hint}]` : "[_____]")
-        : cleaned.replace(highlightCloze![0], "[_____]");
-      if (answer.length >= 2) {
+      for (const m of clozeMatches) {
+        const isAnki = m[1] !== undefined;
+        const answer = (isAnki ? m[1]! : m[3]!).trim();
+        if (answer.length < 2) continue;
+        const hint = isAnki ? m[2]?.trim() : undefined;
+        const matchStart = (m.index ?? 0) - offset;
+        const matchEnd = matchStart + m[0].length;
+        const before = cleaned
+          .slice(0, Math.max(0, matchStart))
+          .replace(/\{\{c\d+::([^:}]+)(?:::[^}]+)?\}\}/gi, "$1")
+          .replace(/==([^=]+)==/g, "$1");
+        const after = cleaned
+          .slice(Math.max(0, matchEnd))
+          .replace(/\{\{c\d+::([^:}]+)(?:::[^}]+)?\}\}/gi, "$1")
+          .replace(/==([^=]+)==/g, "$1");
+        const blank = hint ? `[${hint}]` : "[_____]";
         clozes.push({
-          prompt,
+          prompt: `${before}${blank}${after}`,
           answer,
           hint,
           fullText,
@@ -228,6 +239,37 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
   return assemblePersonalPack(topics, pairs, lists, tfs, clozes, options);
 }
 
+/** RFC 4180 single-line delimiter parser supporting quoted fields and escaped `""`. */
+function parseDelimitedLine(line: string, sep: string): string[] {
+  const fields: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        current += ch;
+      }
+    } else if (ch === '"' && current.length === 0) {
+      inQuotes = true;
+    } else if (ch === sep) {
+      fields.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  fields.push(current.trim());
+  return fields;
+}
+
 /** Parse CSV or Quizlet-style TSV (`term,definition` or `term\tdefinition`) into a No-AI personal pack. */
 export function buildPackFromCsv(text: string, options: RuleGenOptions): RuleGenResult {
   const lines = text
@@ -239,10 +281,10 @@ export function buildPackFromCsv(text: string, options: RuleGenOptions): RuleGen
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     const sep = line.includes("\t") ? "\t" : ",";
-    const idx = line.indexOf(sep);
-    if (idx === -1) continue;
-    const term = line.slice(0, idx).trim().replace(/^"|"$/g, "");
-    const def = line.slice(idx + 1).trim().replace(/^"|"$/g, "");
+    const cols = parseDelimitedLine(line, sep);
+    if (cols.length < 2) continue;
+    const term = cols[0]!;
+    const def = cols.slice(1).join(sep === "," ? ", " : " ").trim();
     if (!term || !def) continue;
     if (i === 0 && /^(term|front|question)$/i.test(term) && /^(definition|back|answer)$/i.test(def)) continue;
     pairs.push({ term, def, topic: "Imported Terms" });

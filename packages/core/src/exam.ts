@@ -3,7 +3,13 @@ import { EXAM_ELIGIBLE, IS_PBQ, TYPE_LABEL, type Item, type ItemType } from "./i
 import type { Exam, Pack } from "./pack.ts";
 import type { Origin } from "./provenance.ts";
 
-export type ExamSessionStatus = "in_progress" | "completed";
+export type ExamSessionStatus = "in_progress" | "completed" | "abandoned";
+
+/** True when enough of an exam was answered to count as a meaningful simulation (at least half). */
+export function isSubstantialExamReport(report: ExamReport | null | undefined): boolean {
+  if (!report || report.totalItems <= 0) return false;
+  return report.answeredCount >= Math.ceil(report.totalItems * 0.5);
+}
 
 export type AnyResponse = ResponseFor<ItemType>;
 

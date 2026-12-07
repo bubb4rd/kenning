@@ -91,6 +91,22 @@ export class MemoryRepository implements Repository {
     this.persist();
   }
 
+  async deletePack(packId: string): Promise<void> {
+    delete this.state.packs[packId];
+    this.state.responses = this.state.responses.filter((r) => r.packId !== packId);
+    for (const key of Object.keys(this.state.mastery)) {
+      if (this.state.mastery[key]?.packId === packId) delete this.state.mastery[key];
+    }
+    for (const key of Object.keys(this.state.reviews)) {
+      if (this.state.reviews[key]?.packId === packId) delete this.state.reviews[key];
+    }
+    for (const key of Object.keys(this.state.examSessions)) {
+      if (this.state.examSessions[key]?.packId === packId) delete this.state.examSessions[key];
+    }
+    this.state.reports = this.state.reports.filter((r) => r.packId !== packId);
+    this.persist();
+  }
+
   async getPack(packId: string): Promise<Pack | null> {
     const entry = this.state.packs[packId];
     return entry ? structuredClone(entry.pack) : null;
@@ -151,7 +167,7 @@ export class MemoryRepository implements Repository {
 
     const reviewKey = `${input.pack.id}:${input.item.id}`;
     const prevCard = this.state.reviews[reviewKey] ?? null;
-    const rating = gradeToRating(input.grade, input.elapsedMs ?? 0);
+    const rating = gradeToRating(input.grade, input.elapsedMs ?? 0, input.response);
     this.state.reviews[reviewKey] = scheduleReview(prevCard, input.pack.id, input.item.id, rating, createdAt);
 
     this.persist();
@@ -160,9 +176,10 @@ export class MemoryRepository implements Repository {
 
   async listResponses(
     packId: string,
-    opts: { itemId?: string; mode?: string; limit?: number } = {},
+    opts: { examCode?: string; itemId?: string; mode?: string; limit?: number } = {},
   ): Promise<StoredResponse[]> {
     let list = this.state.responses.filter((r) => r.packId === packId);
+    if (opts.examCode) list = list.filter((r) => r.examCode === opts.examCode);
     if (opts.itemId) list = list.filter((r) => r.itemId === opts.itemId);
     if (opts.mode) list = list.filter((r) => r.mode === opts.mode);
     list = [...list].reverse();
@@ -170,10 +187,11 @@ export class MemoryRepository implements Repository {
     return structuredClone(list);
   }
 
-  async getLatestGradesByItem(packId: string): Promise<Record<string, Grade>> {
+  async getLatestGradesByItem(packId: string, examCode?: string): Promise<Record<string, Grade>> {
     const out: Record<string, Grade> = {};
     for (const r of this.state.responses) {
       if (r.packId !== packId) continue;
+      if (examCode && r.examCode !== examCode) continue;
       out[r.itemId] = structuredClone(r.grade);
     }
     return out;
@@ -184,6 +202,12 @@ export class MemoryRepository implements Repository {
       .filter((m) => m.packId === packId && m.examCode === examCode)
       .sort((a, b) => a.objectiveId.localeCompare(b.objectiveId))
       .map((m) => structuredClone(m));
+  }
+
+  async upsertMastery(mastery: ObjectiveMastery): Promise<void> {
+    const key = `${mastery.packId}:${mastery.examCode}:${mastery.objectiveId}`;
+    this.state.mastery[key] = structuredClone(mastery);
+    this.persist();
   }
 
   async listReviewSchedule(packId: string): Promise<ReviewCard[]> {
@@ -207,6 +231,11 @@ export class MemoryRepository implements Repository {
 
   async saveExamSession(session: ExamSession): Promise<void> {
     this.state.examSessions[session.id] = structuredClone(session);
+    this.persist();
+  }
+
+  async deleteExamSession(sessionId: string): Promise<void> {
+    delete this.state.examSessions[sessionId];
     this.persist();
   }
 
@@ -234,6 +263,11 @@ export class MemoryRepository implements Repository {
     this.state.reports.push(report);
     this.persist();
     return structuredClone(report);
+  }
+
+  async deleteItemReport(reportId: string): Promise<void> {
+    this.state.reports = this.state.reports.filter((r) => r.id !== reportId);
+    this.persist();
   }
 
   async listItemReports(packId: string): Promise<ItemReport[]> {

@@ -99,5 +99,10 @@ export type Pack = z.infer<typeof Pack>;
  * Used to display the "No-AI Verified" badge so friends know nothing in the pack came from an AI model.
  */
 export function isNoAiPack(pack: Pack): boolean {
-  return pack.items.length > 0 && pack.items.every((item) => item.provenance.method !== "ai_generated");
+  return (
+    pack.items.length > 0 &&
+    pack.items.every(
+      (item) => item.provenance.method !== "ai_generated" && item.provenance.method !== "ai_generated_reviewed",
+    )
+  );
 }

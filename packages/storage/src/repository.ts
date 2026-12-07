@@ -30,7 +30,7 @@ export interface RecordResponseInput {
   pack: Pack;
   examCode: string;
   item: Item;
-  mode: "practice" | "exam" | "drill" | "review";
+  mode: "practice" | "exam" | "drill" | "review" | "explain";
   examSessionId?: string | null;
   response: AnyResponse;
   grade: Grade;
@@ -44,7 +44,7 @@ export interface StoredResponse {
   examCode: string;
   examSessionId: string | null;
   itemId: string;
-  mode: "practice" | "exam" | "drill" | "review";
+  mode: "practice" | "exam" | "drill" | "review" | "explain";
   response: AnyResponse;
   grade: Grade;
   score: number;
@@ -79,23 +79,30 @@ export interface Repository {
   init(): Promise<void>;
 
   upsertPack(pack: Pack): Promise<void>;
+  deletePack(packId: string): Promise<void>;
   getPack(packId: string): Promise<Pack | null>;
   listPacks(): Promise<PackSummary[]>;
 
   recordResponse(input: RecordResponseInput): Promise<StoredResponse>;
-  listResponses(packId: string, opts?: { itemId?: string; mode?: string; limit?: number }): Promise<StoredResponse[]>;
-  getLatestGradesByItem(packId: string): Promise<Record<string, Grade>>;
+  listResponses(
+    packId: string,
+    opts?: { examCode?: string; itemId?: string; mode?: string; limit?: number },
+  ): Promise<StoredResponse[]>;
+  getLatestGradesByItem(packId: string, examCode?: string): Promise<Record<string, Grade>>;
 
   getMastery(packId: string, examCode: string): Promise<ObjectiveMastery[]>;
+  upsertMastery(mastery: ObjectiveMastery): Promise<void>;
 
   listReviewSchedule(packId: string): Promise<ReviewCard[]>;
   getDueReviews(packId: string, nowIso?: string): Promise<ReviewCard[]>;
   upsertReviewCard(card: ReviewCard): Promise<void>;
 
   saveExamSession(session: ExamSession): Promise<void>;
+  deleteExamSession(sessionId: string): Promise<void>;
   getExamSession(sessionId: string): Promise<ExamSession | null>;
   listExamSessions(packId: string, examCode?: string): Promise<ExamSession[]>;
 
   reportItem(report: ItemReportInput): Promise<ItemReport>;
+  deleteItemReport(reportId: string): Promise<void>;
   listItemReports(packId: string): Promise<ItemReport[]>;
 }
