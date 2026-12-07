@@ -3,6 +3,9 @@ export { FirewallEditor, EMPTY_RULE } from "./FirewallEditor.tsx";
 export { inlineCode } from "./inline.tsx";
 export { ProvenanceBadge } from "./ProvenanceBadge.tsx";
 export { ExamReportView } from "./ExamReportView.tsx";
+export { Select, type SelectGroup, type SelectItem, type SelectOption, type SelectProps } from "./Select.tsx";
+export { Tooltip } from "./Tooltip.tsx";
+export { PortalProvider, type PortalRenderer } from "./Floating.tsx";
 export {
   BarStrip,
   Button,

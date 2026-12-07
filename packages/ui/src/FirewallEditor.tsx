@@ -1,5 +1,6 @@
 import type { FirewallRule, Grade, ItemOf } from "@kenning/core";
 import { inlineCode } from "./inline.tsx";
+import { Select } from "./Select.tsx";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -22,6 +23,9 @@ interface Props {
 }
 
 const FIELD_NAME = { src: "source", dst: "destination", port: "port" } as const;
+
+const ACTION_OPTIONS = (["allow", "deny"] as const).map((a) => ({ value: a, label: a }));
+const PROTO_OPTIONS = (["tcp", "udp", "icmp", "any"] as const).map((p) => ({ value: p, label: p }));
 
 export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) {
   const set = (i: number, patch: Partial<FirewallRule>) =>
@@ -72,15 +76,14 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
               <tr key={i}>
                 <td className="tabular k-muted-text">{i + 1}</td>
                 <td>
-                  <select
+                  <Select
+                    variant="inline"
                     aria-label={`Rule ${i + 1} action`}
                     value={r.action}
                     disabled={locked}
-                    onChange={(e) => set(i, { action: e.target.value as FirewallRule["action"] })}
-                  >
-                    <option value="allow">allow</option>
-                    <option value="deny">deny</option>
-                  </select>
+                    options={ACTION_OPTIONS}
+                    onChange={(action) => set(i, { action })}
+                  />
                 </td>
                 {(["src", "dst", "port"] as const).map((f) => {
                   const err = errorFor(i, f);
@@ -100,18 +103,14 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
                   );
                 })}
                 <td>
-                  <select
+                  <Select
+                    variant="inline"
                     aria-label={`Rule ${i + 1} protocol`}
                     value={r.proto}
                     disabled={locked}
-                    onChange={(e) => set(i, { proto: e.target.value as FirewallRule["proto"] })}
-                  >
-                    {(["tcp", "udp", "icmp", "any"] as const).map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                    options={PROTO_OPTIONS}
+                    onChange={(proto) => set(i, { proto })}
+                  />
                 </td>
                 <td className="k-row-actions">
                   <button

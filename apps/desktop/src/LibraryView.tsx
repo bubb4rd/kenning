@@ -26,10 +26,44 @@ import {
   FileTextIcon,
   GearIcon,
   StatusBadge,
+  Select,
   Switch,
   UploadIcon,
 } from "@kenning/ui";
 import { buildProvider } from "./aiRuntime.ts";
+import { objectiveGroups } from "./pickerOptions.tsx";
+
+const NOTE_FORMATS: Array<{ value: "markdown" | "csv"; title: string; description: string }> = [
+  {
+    value: "markdown",
+    title: "Markdown or document notes",
+    description: "Headings, term: definition lines, numbered steps and ==cloze==",
+  },
+  {
+    value: "csv",
+    title: "CSV or Quizlet TSV",
+    description: "One term,definition pair per line",
+  },
+];
+
+const AI_TYPE_OPTIONS: Array<{ label: string; options: Array<{ value: RuntimeGeneratableType; label: string }> }> = [
+  {
+    label: "Questions",
+    options: [
+      { value: "mcq.single", label: "Multiple choice" },
+      { value: "mcq.multi", label: "Multiple response" },
+      { value: "tf", label: "True / False" },
+    ],
+  },
+  {
+    label: "Performance-based",
+    options: [
+      { value: "matching", label: "Matching" },
+      { value: "ordering", label: "Ordering" },
+      { value: "pbq.config", label: "Configuration" },
+    ],
+  },
+];
 
 const SAMPLE_NOTES = `# Network Fundamentals
 | Term | Definition |
@@ -411,14 +445,27 @@ export function LibraryView({
               <span>Source title (shown on provenance badge)</span>
               <input value={sourceTitle} onChange={(e) => setSourceTitle(e.target.value)} placeholder="Ch. 4 Notes.md" />
             </label>
-            <label className="field-label">
-              <span>Input format</span>
-              <select value={format} onChange={(e) => setFormat(e.target.value as "markdown" | "csv")}>
-                <option value="markdown">Markdown / extracted document notes</option>
-                <option value="csv">CSV / Quizlet TSV (term,definition)</option>
-              </select>
-            </label>
           </div>
+
+          <fieldset className="radio-field">
+            <legend>Input format</legend>
+            <div className="radio-rows">
+              {NOTE_FORMATS.map((f) => (
+                <label key={f.value} className={`check-row ${format === f.value ? "is-on" : ""}`}>
+                  <input
+                    type="radio"
+                    name="noteFormat"
+                    checked={format === f.value}
+                    onChange={() => setFormat(f.value)}
+                  />
+                  <span className="check-row-copy">
+                    <span className="check-row-title">{f.title}</span>
+                    <span className="check-row-desc">{f.description}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
           <label className="field-label">
             <span>
@@ -543,28 +590,23 @@ export function LibraryView({
           <div className="form-grid-2">
             <label className="field-label">
               <span>Target objective ({activeExam.code})</span>
-              <select value={aiObjective} onChange={(e) => setAiObjective(e.target.value)} disabled={!canUseAi}>
-                {activeExam.objectives.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.id} · {o.title}
-                  </option>
-                ))}
-              </select>
+              <Select
+                aria-label={`Target objective (${activeExam.code})`}
+                value={aiObjective}
+                onChange={setAiObjective}
+                disabled={!canUseAi}
+                options={objectiveGroups(activeExam)}
+              />
             </label>
             <label className="field-label">
               <span>Item type</span>
-              <select
+              <Select
+                aria-label="Item type"
                 value={aiType}
-                onChange={(e) => setAiType(e.target.value as RuntimeGeneratableType)}
+                onChange={setAiType}
                 disabled={!canUseAi}
-              >
-                <option value="mcq.single">Multiple choice</option>
-                <option value="mcq.multi">Multiple response</option>
-                <option value="tf">True / False</option>
-                <option value="matching">PBQ · Matching</option>
-                <option value="ordering">PBQ · Ordering</option>
-                <option value="pbq.config">PBQ · Configuration</option>
-              </select>
+                options={AI_TYPE_OPTIONS}
+              />
             </label>
           </div>
           <div className={`switch-row ${canUseAi ? "" : "is-disabled"}`} onClick={() => canUseAi && setAiVerify((v) => !v)}>

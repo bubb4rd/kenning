@@ -23,10 +23,12 @@ import {
   PauseIcon,
   PlayIcon,
   Segmented,
+  Select,
   StatusBadge,
   Switch,
   TimerIcon,
 } from "@kenning/ui";
+import { ORIGIN_SHORT } from "./pickerOptions.tsx";
 
 type ReviewScreenFilter = "all" | "flagged" | "unanswered";
 
@@ -178,12 +180,13 @@ export function ExamMode({
     const onKey = (e: KeyboardEvent) => {
       const actions = keyActionsRef.current;
       if (!actions || e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (document.querySelector('[aria-modal="true"]')) return;
+      if (document.querySelector('[aria-modal="true"], [data-k-popover]')) return;
       const target = e.target instanceof HTMLElement ? e.target : null;
       const tag = target?.tagName ?? "";
       const isChoiceInput =
         target instanceof HTMLInputElement && (target.type === "radio" || target.type === "checkbox");
       if (!isChoiceInput && (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tag))) return;
+      if (target?.getAttribute("role") === "combobox") return;
       const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
       if (key === "Enter" && /^(BUTTON|A|SUMMARY)$/.test(tag)) return;
       const action =
@@ -237,6 +240,19 @@ export function ExamMode({
     const availableCount = eligibleItems.filter(
       (i) => sourceFilter === "all" || i.provenance.origin === sourceFilter,
     ).length;
+    const lengthOptions: Array<{ value: "full" | "20" | "10"; label: string }> = [
+      { value: "full", label: "Full" },
+      ...(availableCount >= 20 ? [{ value: "20" as const, label: "20" }] : []),
+      ...(availableCount >= 10 ? [{ value: "10" as const, label: "10" }] : []),
+    ];
+    // A preset the current source can't fill shows (and starts) as full length.
+    const preset = lengthOptions.some((o) => o.value === questionPreset) ? questionPreset : "full";
+    const fullCount = Math.min(availableCount, exam.blueprint.maxQuestions);
+    const presetCount = preset === "full" ? fullCount : Math.min(Number(preset), fullCount);
+    const presetMinutes =
+      preset === "full"
+        ? exam.blueprint.minutes
+        : Math.max(1, Math.round((presetCount / exam.blueprint.maxQuestions) * exam.blueprint.minutes));
     const pbqCount = eligibleItems.filter(
       (i) => IS_PBQ[i.type] && (sourceFilter === "all" || i.provenance.origin === sourceFilter),
     ).length;
@@ -273,29 +289,52 @@ export function ExamMode({
 
           <div className="exam-options">
             <div className="form-grid-2">
-              <label className="field-label">
+              <div className="field-label">
                 <span>Length</span>
-                <select value={questionPreset} onChange={(e) => setQuestionPreset(e.target.value as "full" | "20" | "10")}>
-                  <option value="full">
-                    Full length ({Math.min(availableCount, exam.blueprint.maxQuestions)} questions, {exam.blueprint.minutes}{" "}
-                    min)
-                  </option>
-                  {availableCount >= 20 && <option value="20">20 questions</option>}
-                  {availableCount >= 10 && <option value="10">10 questions</option>}
-                </select>
-              </label>
+                <Segmented
+                  size="sm"
+                  label="Length"
+                  value={preset}
+                  onChange={setQuestionPreset}
+                  options={lengthOptions}
+                />
+                <span className="field-meta tabular">
+                  {presetCount} questions, {presetMinutes} min
+                </span>
+              </div>
 
-              <label className="field-label">
-                <span>Source</span>
-                <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value as "all" | Origin)}>
-                  <option value="all">All sources</option>
-                  {origins.map((o) => (
-                    <option key={o} value={o}>
-                      {provenanceLabel({ origin: o, method: "human" }).badge}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {/* One origin means "All" and that origin are the same draw, so there is nothing to switch. */}
+              {origins.length > 1 && (
+                <div className="field-label">
+                  <span>Source</span>
+                  {origins.length <= 3 ? (
+                    <Segmented
+                      size="sm"
+                      label="Source"
+                      value={sourceFilter}
+                      onChange={setSourceFilter}
+                      options={[
+                        { value: "all" as "all" | Origin, label: "All" },
+                        ...origins.map((o) => ({ value: o as "all" | Origin, label: ORIGIN_SHORT[o] })),
+                      ]}
+                    />
+                  ) : (
+                    <Select
+                      size="sm"
+                      aria-label="Source"
+                      value={sourceFilter}
+                      onChange={setSourceFilter}
+                      options={[
+                        { value: "all" as "all" | Origin, label: "All sources" },
+                        ...origins.map((o) => ({
+                          value: o as "all" | Origin,
+                          label: provenanceLabel({ origin: o, method: "human" }).badge,
+                        })),
+                      ]}
+                    />
+                  )}
+                </div>
+              )}
             </div>
             <p className="k-muted-text tabular exam-bank-note">
               Drawn from {availableCount} eligible questions, {pbqCount} of them PBQs, weighted by the exam&apos;s domain

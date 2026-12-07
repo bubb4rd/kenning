@@ -37,8 +37,8 @@ button:disabled {
   box-shadow: none;
 }
 
-select,
-input,
+/* Text fields. :where() keeps specificity at a bare element so context rules still win. */
+input:where(:not([type="checkbox"], [type="radio"], [type="range"])),
 textarea {
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
@@ -52,19 +52,26 @@ textarea {
     background-color var(--dur-fast) var(--ease-studio);
 }
 
-select:hover:not(:disabled),
-input:hover:not(:disabled),
+/* Single-line fields share the 36px height of Select md and secondary buttons. */
+input:where(:not([type="checkbox"], [type="radio"], [type="range"])) {
+  min-height: 36px;
+}
+
+input:where(:not([type="checkbox"], [type="radio"], [type="range"])):hover:not(:disabled),
 textarea:hover:not(:disabled) {
   border-color: var(--border-strong);
 }
 
-select:focus,
-input:focus,
+input:where(:not([type="checkbox"], [type="radio"], [type="range"])):focus,
 textarea:focus {
-  border-color: var(--accent-cobalt);
+  border-color: var(--accent-violet);
 }
 
-select:disabled,
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-tertiary);
+}
+
 input:disabled,
 textarea:disabled {
   background: var(--bg-stone);
@@ -459,6 +466,340 @@ pre code {
 
 .k-seg-btn.is-on svg {
   color: var(--accent-cobalt);
+}
+
+/* ===== Select (tactile trigger + portal listbox) ===== */
+
+.k-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  height: 36px;
+  padding: 7px 30px 7px 10px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-key);
+  color: var(--ink-primary);
+  font-size: var(--type-body);
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.k-select:hover:not(:disabled) {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+}
+
+.k-select.is-open,
+.k-select.is-open:hover:not(:disabled) {
+  border-color: var(--accent-violet);
+}
+
+.k-select:disabled {
+  opacity: 1;
+  background: var(--bg-stone);
+  color: var(--ink-tertiary);
+  box-shadow: none;
+}
+
+.k-select.is-pass,
+.k-select.is-pass:hover:not(:disabled) {
+  border-color: var(--sem-emerald-border);
+}
+
+.k-select.is-fail,
+.k-select.is-fail:hover:not(:disabled) {
+  border-color: var(--sem-rose-border);
+}
+
+.k-select.is-pass:disabled,
+.k-select.is-fail:disabled {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+}
+
+.k-select-sm,
+.k-select-inline {
+  height: 30px;
+  padding: 5px 28px 5px 9px;
+  font-size: var(--type-small);
+}
+
+.k-select-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.k-select-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-select.is-placeholder .k-select-text {
+  color: var(--ink-tertiary);
+}
+
+.k-select-code {
+  flex: none;
+  min-width: 3ch;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+}
+
+.k-select-lead {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.k-select-chevron {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  margin-top: -6px;
+  color: var(--ink-tertiary);
+  pointer-events: none;
+}
+
+.k-select-sm .k-select-chevron,
+.k-select-inline .k-select-chevron {
+  right: 9px;
+}
+
+/* Inline answer cells: the hidden sizer stacks every label in one grid cell, so the trigger
+   takes its widest option's width and never jumps as answers change. */
+.k-select-inline {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-width: 7rem;
+}
+
+.k-select-inline > .k-select-value,
+.k-select-inline > .k-select-sizer {
+  grid-area: 1 / 1;
+}
+
+.k-select-sizer {
+  display: grid;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.k-select-sizer > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.k-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sem-emerald-fill);
+}
+
+.k-dot.is-empty {
+  background: transparent;
+}
+
+/* Floating layers: positioned in script against their anchor, rendered into <body>. */
+.k-float {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 90;
+}
+
+.k-float:not([data-placed]) {
+  visibility: hidden;
+}
+
+.k-select-pop {
+  display: flex;
+  flex-direction: column;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lift);
+  animation: k-float-in-down var(--dur-fast) var(--ease-snappy);
+}
+
+.k-select-pop[data-side="top"] {
+  animation-name: k-float-in-up;
+}
+
+.k-select-pop[data-side="right"] {
+  animation-name: k-float-in-side;
+}
+
+.k-select-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.k-select-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  color: var(--ink-primary);
+  font-size: var(--type-body);
+  line-height: 1.3;
+  cursor: pointer;
+  user-select: none;
+}
+
+.k-select-pop-sm .k-select-opt {
+  min-height: 28px;
+  padding: 5px 8px;
+  font-size: var(--type-small);
+}
+
+.k-select-opt .k-select-text {
+  flex: 1;
+}
+
+.k-select-opt.is-active {
+  background: var(--accent-violet-soft);
+}
+
+.k-select-opt.is-selected {
+  font-weight: 500;
+}
+
+.k-select-opt.is-disabled {
+  color: var(--ink-tertiary);
+  cursor: default;
+}
+
+.k-select-meta {
+  flex: none;
+  font-size: var(--type-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-tertiary);
+}
+
+.k-select-check {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--accent-violet);
+}
+
+.k-select-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 4px;
+  font-size: var(--type-micro);
+  font-weight: 600;
+  color: var(--ink-tertiary);
+}
+
+.k-select-group:first-child .k-select-group-head {
+  padding-top: 4px;
+}
+
+.k-select-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-bottom: 4px;
+  padding: 2px 6px 6px;
+  border-bottom: 1px solid var(--border-hairline);
+  color: var(--ink-tertiary);
+}
+
+.k-select-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  font-size: var(--type-small);
+}
+
+.k-select-empty {
+  padding: 10px 8px;
+  font-size: var(--type-small);
+  color: var(--ink-secondary);
+}
+
+/* ===== Tooltip ===== */
+
+.k-tooltip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 280px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lift);
+  color: var(--ink-primary);
+  font-size: var(--type-micro);
+  font-weight: 500;
+  line-height: 1.35;
+  pointer-events: none;
+  z-index: 95;
+  animation: k-float-in-down var(--dur-fast) var(--ease-snappy);
+}
+
+.k-tooltip[data-side="top"] {
+  animation-name: k-float-in-up;
+}
+
+@keyframes k-float-in-down {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes k-float-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes k-float-in-side {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-select-pop,
+  .k-tooltip {
+    animation: none;
+  }
 }
 
 /* ===== Switch ===== */
@@ -936,7 +1277,7 @@ pre code {
   min-width: 0;
 }
 
-.k-matching select {
+.k-matching .k-select {
   width: 100%;
   min-width: 0;
 }
@@ -1051,13 +1392,14 @@ tr.k-fail,
 .k-fw-rules input {
   width: 100%;
   min-width: 110px;
+  min-height: 30px;
   padding: 5px 8px;
   font-size: var(--type-small);
 }
 
-.k-fw-rules select {
-  padding: 5px 8px;
-  font-size: var(--type-small);
+/* Table layout squeezes cells to min-content; hold the trigger at its widest option. */
+.k-fw-rules .k-select {
+  min-width: max-content;
 }
 
 .k-invalid {
@@ -1438,7 +1780,7 @@ tr.k-fail,
   gap: 16px;
 }
 
-.k-config-row select,
+.k-config-row .k-select,
 .k-config-row input {
   width: 100%;
   min-width: 0;
@@ -1645,6 +1987,7 @@ tr.k-fail,
 
 .k-term-input-row input {
   flex: 1;
+  min-height: 0;
   background: #101216;
   border-color: #343946;
   color: #e6ebf2;

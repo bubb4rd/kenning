@@ -34,6 +34,7 @@ import {
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  ChevronUpDownIcon,
   ClipboardCheckIcon,
   CpuIcon,
   DatabaseIcon,
@@ -50,12 +51,15 @@ import {
   PencilIcon,
   RefreshIcon,
   SearchIcon,
+  Segmented,
+  Select,
   SidebarIcon,
   StatusBadge,
   StreakPill,
   SunIcon,
   TargetIcon,
   TimerIcon,
+  Tooltip,
   WifiOffIcon,
   type RetryActions,
 } from "@kenning/ui";
@@ -70,6 +74,7 @@ import { ItemEditorView } from "./ItemEditorView.tsx";
 import { LearnView } from "./LearnView.tsx";
 import { LibraryView } from "./LibraryView.tsx";
 import { MasteryView } from "./MasteryView.tsx";
+import { objectiveGroups, ORIGIN_SHORT } from "./pickerOptions.tsx";
 import { ReviewView } from "./ReviewView.tsx";
 import { SettingsView } from "./SettingsView.tsx";
 import { TodayView } from "./TodayView.tsx";
@@ -96,6 +101,17 @@ export type AppTab =
   | "settings";
 
 type SourceFilter = "all" | Origin;
+
+const REPORT_REASONS: Array<{ value: ItemReportInput["reason"]; label: string }> = [
+  { value: "wrong_answer", label: "Wrong answer key" },
+  { value: "ambiguous", label: "Ambiguous wording" },
+  { value: "outdated", label: "Outdated content" },
+  { value: "typo", label: "Typo" },
+  { value: "other", label: "Other" },
+];
+
+/** The sidebar switcher picks a pack and one of its exams in one go. */
+const PACK_EXAM_SEP = "::";
 
 interface NavEntry {
   id: AppTab;
@@ -321,6 +337,8 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
   // The saved exam is restored once its pack is actually loaded (user packs arrive after storage opens).
   const pendingExamRef = useRef<string | null>(savedPrefs.examCode ?? null);
+  // An exam picked in another pack from the sidebar switcher, applied once that pack is active.
+  const requestedExamRef = useRef<string | null>(null);
   const [activeExamCode, setActiveExamCode] = useState<string>(
     pack.id === savedPrefs.packId && pack.exams.some((e) => e.code === savedPrefs.examCode)
       ? savedPrefs.examCode!
@@ -442,10 +460,13 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
   // Reset exam/filter when pack changes.
   useEffect(() => {
+    const requested = requestedExamRef.current;
+    requestedExamRef.current = null;
     const wanted = pendingExamRef.current;
     const restore = pack.id === savedPrefs.packId && wanted !== null && pack.exams.some((e) => e.code === wanted);
     if (pack.id === savedPrefs.packId) pendingExamRef.current = null;
-    setActiveExamCode(restore ? wanted : pack.exams[0]!.code);
+    if (requested !== null && pack.exams.some((e) => e.code === requested)) setActiveExamCode(requested);
+    else setActiveExamCode(restore ? wanted : pack.exams[0]!.code);
     setSource("all");
     setObjectiveFilter("all");
     setAdaptiveReason(null);
@@ -478,6 +499,8 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return;
+      // An open select list keeps the keyboard until it closes.
+      if (document.querySelector("[data-k-popover]")) return;
       if (e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((open) => !open);
@@ -584,6 +607,18 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     return selected && variantSeed !== null ? createItemVariant(selected, variantSeed) : selected;
   }, [selected, variantSeed, rephrasedItem]);
   const origins = [...new Set(examItems.map((i) => i.provenance.origin))];
+  const objectiveCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of examItems) {
+      if (source !== "all" && item.provenance.origin !== source) continue;
+      for (const ref of item.objectives) {
+        const id = normalizeObjectiveId(exam, ref);
+        if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [examItems, exam, source]);
+  const sourceCount = source === "all" ? examItems.length : examItems.filter((i) => i.provenance.origin === source).length;
 
   // Once this exam's history has loaded, start Practice on the first question still unsolved
   // instead of question 1 every launch. Runs once per pack/exam; later picks are the learner's.
@@ -889,36 +924,42 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         </div>
 
         <div className="pack-switcher">
-          <div className="pack-switch-row">
-            <Emblem kind={packEmblem} size="sm" />
-            <select
-              className="pack-select"
-              aria-label="Course pack"
-              value={pack.id}
-              onChange={(e) => setActivePackId(e.target.value)}
-            >
-              {packs.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {pack.exams.length > 1 && (
-            <select
-              className="exam-select"
-              aria-label="Exam"
-              value={exam.code}
-              onChange={(e) => setActiveExamCode(e.target.value)}
-            >
-              {pack.exams.map((ex) => (
-                <option key={ex.code} value={ex.code}>
-                  {ex.code} — {ex.title.replace(/^CompTIA\s+/i, "")}
-                </option>
-              ))}
-            </select>
-          )}
+          <Select
+            aria-label="Course pack and exam"
+            triggerClassName="pack-switch-row"
+            placement={sidebarCollapsed ? "right" : "bottom"}
+            value={`${pack.id}${PACK_EXAM_SEP}${exam.code}`}
+            options={packs.map((p) => ({
+              label: p.title,
+              leading: <Emblem kind={emblemForPack(p.id, p.title)} size="sm" />,
+              options: p.exams.map((ex) => ({
+                value: `${p.id}${PACK_EXAM_SEP}${ex.code}`,
+                label: ex.title.replace(/^CompTIA\s+/i, ""),
+                textValue: `${p.title} ${ex.title}`,
+              })),
+            }))}
+            onChange={(v) => {
+              const [packId = "", code = ""] = v.split(PACK_EXAM_SEP);
+              if (packId === pack.id) {
+                setActiveExamCode(code);
+              } else {
+                requestedExamRef.current = code;
+                setActivePackId(packId);
+              }
+            }}
+            renderTrigger={() => (
+              <>
+                <Emblem kind={packEmblem} size="sm" />
+                <span className="pack-switch-text">
+                  <span className="pack-switch-title">{pack.title}</span>
+                  <span className="pack-switch-sub">
+                    {pack.exams.length > 1 ? exam.title.replace(/^CompTIA\s+/i, "") : exam.code}
+                  </span>
+                </span>
+                <ChevronUpDownIcon size={12} className="pack-switch-chevron" />
+              </>
+            )}
+          />
         </div>
 
         <nav className="nav" aria-label="Primary navigation" ref={navRef}>
@@ -984,40 +1025,46 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
       <div className="main">
         <header className="toolbar">
-          <button
-            type="button"
-            className="k-icon-btn"
-            aria-label="Toggle sidebar"
-            /* tells-ok: fake-shortcut Cmd+\ toggles sidebar via global keydown listener */
-            title="Toggle sidebar (⌘\)"
-            onClick={() => setSidebarCollapsed((c) => !c)}
-          >
-            <SidebarIcon size={16} />
-          </button>
+          {/* tells-ok: fake-shortcut Cmd+\ toggles sidebar via global keydown listener */}
+          <Tooltip content={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"} kbd="⌘\">
+            <button
+              type="button"
+              className="k-icon-btn"
+              aria-label="Toggle sidebar"
+              aria-keyshortcuts="Meta+\"
+              onClick={() => setSidebarCollapsed((c) => !c)}
+            >
+              <SidebarIcon size={16} />
+            </button>
+          </Tooltip>
 
           <div className="toolbar-history">
-            <button
-              type="button"
-              className="k-icon-btn"
-              aria-label="Back"
-              /* tells-ok: fake-shortcut Cmd+[ goes back via global keydown listener */
-              title="Back (⌘[)"
-              disabled={!canGoBack}
-              onClick={() => window.history.back()}
-            >
-              <ChevronLeftIcon size={16} />
-            </button>
-            <button
-              type="button"
-              className="k-icon-btn"
-              aria-label="Forward"
-              /* tells-ok: fake-shortcut Cmd+] goes forward via global keydown listener */
-              title="Forward (⌘])"
-              disabled={!canGoForward}
-              onClick={() => window.history.forward()}
-            >
-              <ChevronRightIcon size={16} />
-            </button>
+            {/* tells-ok: fake-shortcut Cmd+[ goes back via global keydown listener */}
+            <Tooltip content="Back" kbd="⌘[">
+              <button
+                type="button"
+                className="k-icon-btn"
+                aria-label="Back"
+                aria-keyshortcuts="Meta+["
+                disabled={!canGoBack}
+                onClick={() => window.history.back()}
+              >
+                <ChevronLeftIcon size={16} />
+              </button>
+            </Tooltip>
+            {/* tells-ok: fake-shortcut Cmd+] goes forward via global keydown listener */}
+            <Tooltip content="Forward" kbd="⌘]">
+              <button
+                type="button"
+                className="k-icon-btn"
+                aria-label="Forward"
+                aria-keyshortcuts="Meta+]"
+                disabled={!canGoForward}
+                onClick={() => window.history.forward()}
+              >
+                <ChevronRightIcon size={16} />
+              </button>
+            </Tooltip>
           </div>
 
           <div className="toolbar-context">
@@ -1199,17 +1246,13 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                             </Button>
                           ) : (
                             <div className="report-form sheet-compact">
-                              <select
+                              <Select
                                 aria-label="Issue reason"
+                                className="report-reason"
                                 value={reportReason}
-                                onChange={(e) => setReportReason(e.target.value as ItemReportInput["reason"])}
-                              >
-                                <option value="wrong_answer">Wrong answer key</option>
-                                <option value="ambiguous">Ambiguous wording</option>
-                                <option value="outdated">Outdated content</option>
-                                <option value="typo">Typo</option>
-                                <option value="other">Other</option>
-                              </select>
+                                options={REPORT_REASONS}
+                                onChange={setReportReason}
+                              />
                               <input
                                 aria-label="Issue details"
                                 placeholder="Briefly describe the issue…"
@@ -1256,28 +1299,57 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     </div>
 
                     <div className="rail-filters">
-                      <label className="field-label">
-                        <span>Source</span>
-                        <select value={source} onChange={(e) => setSource(e.target.value as SourceFilter)}>
-                          <option value="all">All sources</option>
-                          {origins.map((o) => (
-                            <option key={o} value={o}>
-                              {provenanceLabel({ origin: o, method: "human" }).badge}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      {/* One origin means "All" and that origin are the same list, so there is nothing to switch. */}
+                      {origins.length > 1 && (
+                        <div className="field-label">
+                          <span>Source</span>
+                          {origins.length <= 3 ? (
+                            <Segmented
+                              size="sm"
+                              label="Source"
+                              value={source}
+                              onChange={setSource}
+                              options={[
+                                { value: "all" as SourceFilter, label: "All" },
+                                ...origins.map((o) => ({ value: o as SourceFilter, label: ORIGIN_SHORT[o] })),
+                              ]}
+                            />
+                          ) : (
+                            <Select
+                              size="sm"
+                              aria-label="Source"
+                              value={source}
+                              onChange={setSource}
+                              options={[
+                                { value: "all" as SourceFilter, label: "All sources" },
+                                ...origins.map((o) => ({
+                                  value: o as SourceFilter,
+                                  label: provenanceLabel({ origin: o, method: "human" }).badge,
+                                })),
+                              ]}
+                            />
+                          )}
+                        </div>
+                      )}
 
                       <label className="field-label">
                         <span>Objective</span>
-                        <select value={objectiveFilter} onChange={(e) => setObjectiveFilter(e.target.value)}>
-                          <option value="all">All objectives ({examItems.length})</option>
-                          {exam.objectives.map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.id} {o.title}
-                            </option>
-                          ))}
-                        </select>
+                        <Select
+                          size="sm"
+                          aria-label="Objective"
+                          value={objectiveFilter}
+                          onChange={setObjectiveFilter}
+                          options={[
+                            {
+                              value: "all",
+                              label: "All objectives",
+                              meta: <span className="tabular">{sourceCount}</span>,
+                            },
+                            ...objectiveGroups(exam, {
+                              meta: (id) => <span className="tabular">{objectiveCounts.get(id) ?? 0}</span>,
+                            }),
+                          ]}
+                        />
                       </label>
                     </div>
 

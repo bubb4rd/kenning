@@ -11,6 +11,7 @@ import {
   CheckCircleIcon,
   CpuIcon,
   RefreshIcon,
+  Select,
   StatusBadge,
   Switch,
   WifiOffIcon,
@@ -299,19 +300,12 @@ export function SettingsView({
                         }
                       />
                       {st?.models && st.models.length > 0 ? (
-                        <select
-                          aria-label={`${p.name} model`}
-                          value={config.models[p.id] ?? st.models[0]}
-                          onChange={(e) =>
-                            onChange({ ...config, models: { ...config.models, [p.id]: e.target.value } })
-                          }
-                        >
-                          {st.models.map((m) => (
-                            <option key={m} value={m}>
-                              {m}
-                            </option>
-                          ))}
-                        </select>
+                        <ModelSelect
+                          label={`${p.name} model`}
+                          models={st.models}
+                          value={config.models[p.id] ?? st.models[0]!}
+                          onChange={(m) => onChange({ ...config, models: { ...config.models, [p.id]: m } })}
+                        />
                       ) : (
                         <input
                           aria-label={`${p.name} model`}
@@ -444,5 +438,30 @@ export function SettingsView({
         ) : null}
       </section>
     </div>
+  );
+}
+
+/** Local model list; long lists from a busy Ollama install get a filter field. */
+function ModelSelect({
+  label,
+  models,
+  value,
+  onChange,
+}: {
+  label: string;
+  models: string[];
+  value: string;
+  onChange: (model: string) => void;
+}) {
+  // A saved model the server no longer reports stays visible instead of silently showing another.
+  const all = models.includes(value) ? models : [value, ...models];
+  return (
+    <Select
+      aria-label={label}
+      value={value}
+      onChange={onChange}
+      searchable={all.length > 20}
+      options={all.map((m) => ({ value: m, label: m }))}
+    />
   );
 }

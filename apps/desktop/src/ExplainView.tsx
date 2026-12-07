@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { gradeExplainItBack, type AIConfig, type ExplainItBackFeedback } from "@kenning/ai";
 import { normalizeObjectiveId, type Pack } from "@kenning/core";
-import { Button, CheckCircleIcon, CpuIcon, GearIcon, StatusBadge } from "@kenning/ui";
+import { Button, CheckCircleIcon, CpuIcon, GearIcon, Select, StatusBadge } from "@kenning/ui";
 import { buildProvider } from "./aiRuntime.ts";
+import { objectiveGroups } from "./pickerOptions.tsx";
 
 export function ExplainView({
   pack,
@@ -106,13 +107,13 @@ export function ExplainView({
         <section className="sheet form-stack">
           <label className="field-label">
             <span>Objective</span>
-            <select value={objective.id} onChange={(e) => resetForObjective(e.target.value)}>
-              {exam.objectives.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.id} {o.title}
-                </option>
-              ))}
-            </select>
+            <Select
+              size="sm"
+              aria-label="Objective"
+              value={objective.id}
+              onChange={resetForObjective}
+              options={objectiveGroups(exam)}
+            />
           </label>
 
           <label className="field-label">

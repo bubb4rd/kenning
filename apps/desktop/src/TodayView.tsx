@@ -228,7 +228,7 @@ export function TodayView({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Enter" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
-      if (isTypingTarget(e.target) || document.querySelector('[aria-modal="true"]')) return;
+      if (isTypingTarget(e.target) || document.querySelector('[aria-modal="true"], [data-k-popover]')) return;
       e.preventDefault();
       hero.run();
     };

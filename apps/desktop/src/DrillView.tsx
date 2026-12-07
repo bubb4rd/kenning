@@ -26,6 +26,7 @@ import {
   MasteryRing,
   RefreshIcon,
   Segmented,
+  Select,
   SparkleIcon,
   StatusBadge,
   StreakPill,
@@ -33,6 +34,7 @@ import {
   TargetIcon,
   type RetryActions,
 } from "@kenning/ui";
+import { objectiveGroups } from "./pickerOptions.tsx";
 import { MASTERY_TARGET } from "./studyPlan.ts";
 import { useRephrase } from "./useRephrase.ts";
 
@@ -461,40 +463,35 @@ export function DrillView({
           ]}
         />
         {mode === "type" ? (
-          <select
+          <Select
+            size="sm"
             aria-label="Question format"
             value={selectedType}
-            onChange={(e) => {
-              setSelectedType(e.target.value as ItemType);
+            onChange={(t) => {
+              setSelectedType(t);
               resetDrill();
             }}
-          >
-            {availableTypes.map((t) => (
-              <option key={t} value={t}>
-                {graspedTypeSet.has(t) ? "✓ " : ""}
-                {TYPE_LABEL[t]} ({examItems.filter((i) => i.type === t).length})
-              </option>
-            ))}
-          </select>
+            options={availableTypes.map((t) => ({
+              value: t,
+              label: TYPE_LABEL[t],
+              leading: <GraspedDot grasped={graspedTypeSet.has(t)} />,
+              meta: <span className="tabular">{examItems.filter((i) => i.type === t).length}</span>,
+            }))}
+          />
         ) : (
-          <select
+          <Select
+            size="sm"
             aria-label="Objective"
             value={selectedObjective}
-            onChange={(e) => {
-              setSelectedObjective(e.target.value);
+            onChange={(id) => {
+              setSelectedObjective(id);
               resetDrill();
             }}
-          >
-            {exam.objectives.map((o) => {
-              const cnt = objectiveCounts.get(o.id) ?? 0;
-              return (
-                <option key={o.id} value={o.id}>
-                  {graspedObjectiveSet.has(o.id) ? "✓ " : ""}
-                  {o.id} {o.title} ({cnt})
-                </option>
-              );
+            options={objectiveGroups(exam, {
+              leading: (id) => <GraspedDot grasped={graspedObjectiveSet.has(id)} />,
+              meta: (id) => <span className="tabular">{objectiveCounts.get(id) ?? 0}</span>,
             })}
-          </select>
+          />
         )}
         <div className="switch-row drill-variant" onClick={() => setAutoVariant((v) => !v)}>
           <Switch checked={autoVariant} onChange={setAutoVariant} label="New variant on each repeat" />
@@ -648,5 +645,14 @@ export function DrillView({
         </section>
       )}
     </div>
+  );
+}
+
+/** Emerald dot for a grasped section; an empty one keeps the other rows aligned. */
+function GraspedDot({ grasped }: { grasped: boolean }) {
+  return grasped ? (
+    <span className="k-dot" role="img" aria-label="Grasped" />
+  ) : (
+    <span className="k-dot is-empty" aria-hidden="true" />
   );
 }

@@ -100,34 +100,61 @@ body {
   flex: none;
 }
 
+/* One trigger for pack and exam; the popover lists each pack's exams under the pack. */
 .pack-switch-row {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 6px;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 9px 5px 6px;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   box-shadow: var(--shadow-raised);
+  color: var(--ink-primary);
+  font-weight: 400;
+  text-align: left;
 }
 
-.pack-select {
+.pack-switch-row:hover:not(:disabled) {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+}
+
+.pack-switch-row.is-open,
+.pack-switch-row.is-open:hover:not(:disabled) {
+  border-color: var(--accent-violet);
+}
+
+.pack-switch-text {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
-  border: 0;
-  padding: 3px 2px;
-  background: transparent;
-  font-size: var(--type-small);
-  font-weight: 600;
-  color: var(--ink-primary);
+  line-height: 1.3;
 }
 
-.exam-select {
-  width: 100%;
-  padding: 5px 8px;
+.pack-switch-title,
+.pack-switch-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pack-switch-title {
+  font-size: var(--type-small);
+  font-weight: 600;
+}
+
+.pack-switch-sub {
   font-size: var(--type-micro);
-  font-weight: 500;
-  background: var(--bg-surface);
+  color: var(--ink-tertiary);
+}
+
+.pack-switch-chevron {
+  flex: none;
+  color: var(--ink-tertiary);
 }
 
 .nav {
@@ -363,8 +390,8 @@ body {
 
 .app.is-collapsed .brand-name,
 .app.is-collapsed .storage-tag,
-.app.is-collapsed .pack-select,
-.app.is-collapsed .exam-select,
+.app.is-collapsed .pack-switch-text,
+.app.is-collapsed .pack-switch-chevron,
 .app.is-collapsed .nav-label,
 .app.is-collapsed .nav-count,
 .app.is-collapsed .nav-kbd,
@@ -618,7 +645,16 @@ body {
   color: var(--ink-secondary);
 }
 
-.field-label select,
+.field-label > .k-segmented {
+  align-self: flex-start;
+}
+
+.field-meta {
+  font-size: var(--type-micro);
+  font-weight: 400;
+  color: var(--ink-tertiary);
+}
+
 .field-label input,
 .field-label textarea {
   font-weight: 400;
@@ -713,11 +749,6 @@ body {
   gap: 8px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--border-hairline);
-}
-
-.rail-filters select {
-  padding: 5px 8px;
-  font-size: var(--type-micro);
 }
 
 .item-list {
@@ -849,6 +880,10 @@ body {
 
 .report-form input {
   flex: 1 1 200px;
+}
+
+.report-form .report-reason {
+  flex: 0 0 190px;
 }
 
 /* ===== Tutor Drawer ===== */
@@ -1151,10 +1186,9 @@ body {
   gap: 12px 20px;
 }
 
-.drill-bar select {
-  width: auto;
-  min-width: 260px;
-  max-width: 420px;
+.drill-bar .k-select {
+  width: 300px;
+  max-width: 100%;
 }
 
 .drill-variant {
@@ -2129,6 +2163,50 @@ body {
   margin-top: 3px;
 }
 
+.check-row.is-on {
+  border-color: var(--accent-violet-border);
+  background: var(--accent-violet-soft);
+}
+
+.check-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.check-row-title {
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.check-row-desc {
+  font-size: var(--type-small);
+  color: var(--ink-secondary);
+}
+
+/* A labelled set of radio rows (True/False key, notes format). */
+.radio-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.radio-field legend {
+  margin-bottom: 5px;
+  padding: 0;
+  font-size: var(--type-small);
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.radio-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+}
+
 .provider-list {
   display: flex;
   flex-direction: column;
@@ -2222,7 +2300,7 @@ body {
 }
 
 .provider-controls input,
-.provider-controls select {
+.provider-controls .k-select {
   flex: 1 1 180px;
 }
 
@@ -2681,6 +2759,7 @@ body {
 
 .palette-input-row input {
   flex: 1;
+  min-height: 0;
   border: 0;
   padding: 4px 6px;
   background: transparent;

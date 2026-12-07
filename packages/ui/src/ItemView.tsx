@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   canProduceVariant,
   createItemVariant,
@@ -33,6 +33,7 @@ import {
   XCircleIcon,
 } from "./Icons.tsx";
 import { ProvenanceBadge } from "./ProvenanceBadge.tsx";
+import { Select } from "./Select.tsx";
 
 export type ItemViewMode = "practice" | "exam" | "review";
 
@@ -269,7 +270,8 @@ export function ItemView({
     if (!keysLive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (document.querySelector('[aria-modal="true"]')) return;
+      // An open dialog or select list owns the keyboard.
+      if (document.querySelector('[aria-modal="true"], [data-k-popover]')) return;
       const root = articleRef.current;
       if (!root) return;
       const target = e.target instanceof HTMLElement ? e.target : null;
@@ -277,6 +279,7 @@ export function ItemView({
       const isChoiceInput =
         target instanceof HTMLInputElement && (target.type === "radio" || target.type === "checkbox");
       if (!isChoiceInput && (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tag))) return;
+      if (target?.getAttribute("role") === "combobox") return;
       const onControl = /^(BUTTON|A|SUMMARY)$/.test(tag);
       const graded = root.querySelector(".k-feedback") !== null;
 
@@ -969,30 +972,30 @@ function MatchingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
   const locked = mode === "review" || !!grade;
   const complete = item.left.every((l) => pairs[l.id]);
   const rightText = (id: string) => item.right.find((r) => r.id === id)?.text;
+  const uid = useId();
+  const rightOptions = item.right.map((r) => ({ value: r.id, label: inlineCode(r.text), textValue: plainText(r.text) }));
   return (
     <div className="k-matching">
       <p className="k-stem">{inlineCode(item.prompt)}</p>
       <ul>
-        {item.left.map((l) => {
+        {item.left.map((l, idx) => {
           const ok = grade?.perPair[l.id];
           return (
             <li key={l.id} className={grade ? (ok ? "k-pass" : "k-fail") : undefined}>
               <label>
-                <span className="k-match-term">{inlineCode(l.text)}</span>
-                <select
+                <span className="k-match-term" id={`${uid}-${idx}`}>
+                  {inlineCode(l.text)}
+                </span>
+                <Select
+                  variant="inline"
+                  aria-labelledby={`${uid}-${idx}`}
+                  placeholder="Choose match…"
                   value={pairs[l.id] ?? ""}
                   disabled={locked}
-                  onChange={(e) => onChange({ pairs: { ...pairs, [l.id]: e.target.value } })}
-                >
-                  <option value="" disabled>
-                    Choose match…
-                  </option>
-                  {item.right.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {plainText(r.text)}
-                    </option>
-                  ))}
-                </select>
+                  tone={grade ? (ok ? "pass" : "fail") : undefined}
+                  options={rightOptions}
+                  onChange={(v) => onChange({ pairs: { ...pairs, [l.id]: v } })}
+                />
               </label>
               {grade && !ok && <small className="k-row-verdict">Correct: {rightText(item.pairs[l.id]!)}</small>}
             </li>
@@ -1138,32 +1141,29 @@ function ConfigBody({ item, mode, value, onChange, grade, submit }: BodyProps<"p
   const selections = value?.selections ?? {};
   const locked = mode === "review" || !!grade;
   const complete = item.fields.every((f) => selections[f.id]);
+  const uid = useId();
   return (
     <div className="k-config">
       <p className="k-scenario">{inlineCode(item.scenario)}</p>
       <section className="k-config-panel" aria-label={item.panelTitle}>
         <header className="k-config-title">{item.panelTitle}</header>
         <div className="k-config-fields">
-          {item.fields.map((f) => {
+          {item.fields.map((f, idx) => {
             const ok = grade?.perField[f.id];
             return (
               <div key={f.id} className={`k-config-row ${grade ? (ok ? "k-pass" : "k-fail") : ""}`}>
                 <label>
-                  <span>{f.label}</span>
-                  <select
+                  <span id={`${uid}-${idx}`}>{f.label}</span>
+                  <Select
+                    variant="inline"
+                    aria-labelledby={`${uid}-${idx}`}
+                    placeholder="Select setting…"
                     value={selections[f.id] ?? ""}
                     disabled={locked}
-                    onChange={(e) => onChange({ selections: { ...selections, [f.id]: e.target.value } })}
-                  >
-                    <option value="" disabled>
-                      Select setting…
-                    </option>
-                    {f.options.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
+                    tone={grade ? (ok ? "pass" : "fail") : undefined}
+                    options={f.options.map((opt) => ({ value: opt, label: opt }))}
+                    onChange={(v) => onChange({ selections: { ...selections, [f.id]: v } })}
+                  />
                 </label>
                 {grade && (
                   <small className="k-config-why">
@@ -1185,6 +1185,7 @@ function ConfigBody({ item, mode, value, onChange, grade, submit }: BodyProps<"p
 
 function LogBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.log">) {
   const answers = value?.answers ?? {};
+  const uid = useId();
   const locked = mode === "review" || !!grade;
   const complete = item.questions.every((q) => (answers[q.id] ?? "").trim() !== "");
   const logLines = item.artifact.split(/\r?\n/);
@@ -1205,27 +1206,23 @@ function LogBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.
       </section>
 
       <div className="k-config-fields k-log-questions">
-        {item.questions.map((q) => {
+        {item.questions.map((q, idx) => {
           const ok = grade?.perQuestion[q.id];
           return (
             <div key={q.id} className={`k-config-row ${grade ? (ok ? "k-pass" : "k-fail") : ""}`}>
               <label>
-                <span>{inlineCode(q.prompt)}</span>
+                <span id={`${uid}-${idx}`}>{inlineCode(q.prompt)}</span>
                 {q.options ? (
-                  <select
+                  <Select
+                    variant="inline"
+                    aria-labelledby={`${uid}-${idx}`}
+                    placeholder="Choose…"
                     value={answers[q.id] ?? ""}
                     disabled={locked}
-                    onChange={(e) => onChange({ answers: { ...answers, [q.id]: e.target.value } })}
-                  >
-                    <option value="" disabled>
-                      Choose…
-                    </option>
-                    {q.options.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
+                    tone={grade ? (ok ? "pass" : "fail") : undefined}
+                    options={q.options.map((opt) => ({ value: opt, label: opt }))}
+                    onChange={(v) => onChange({ answers: { ...answers, [q.id]: v } })}
+                  />
                 ) : (
                   <input
                     value={answers[q.id] ?? ""}
@@ -1258,6 +1255,12 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
   const allSlots = item.zones.flatMap((z) => z.slots);
   const complete = allSlots.every((s) => Boolean(placements[s.id]));
   const deviceLabel = (id: string) => item.devices.find((d) => d.id === id)?.text ?? id;
+  const uid = useId();
+  const deviceOptions = item.devices.map((dev) => ({
+    value: dev.id,
+    label: inlineCode(dev.text),
+    textValue: plainText(dev.text),
+  }));
 
   return (
     <div className="k-topo">
@@ -1285,15 +1288,16 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
       </div>
 
       <div className="k-topo-zones">
-        {item.zones.map((zone) => (
+        {item.zones.map((zone, zoneIdx) => (
           <section key={zone.id} className="k-topo-zone" aria-label={zone.name}>
             <header className="k-topo-zone-head">
               <strong>{zone.name}</strong>
               {zone.cidr && <code className="tabular">{zone.cidr}</code>}
             </header>
             <div className="k-topo-slots">
-              {zone.slots.map((slot) => {
+              {zone.slots.map((slot, slotIdx) => {
                 const ok = grade?.perSlot[slot.id];
+                const labelId = `${uid}-${zoneIdx}-${slotIdx}`;
                 return (
                   <div
                     key={slot.id}
@@ -1318,21 +1322,17 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                     }}
                   >
                     <label>
-                      <span>{slot.label}</span>
-                      <select
+                      <span id={labelId}>{slot.label}</span>
+                      <Select
+                        variant="inline"
+                        aria-labelledby={labelId}
+                        placeholder="Place appliance…"
                         value={placements[slot.id] ?? ""}
                         disabled={locked}
-                        onChange={(e) => onChange({ placements: { ...placements, [slot.id]: e.target.value } })}
-                      >
-                        <option value="" disabled>
-                          Place appliance…
-                        </option>
-                        {item.devices.map((dev) => (
-                          <option key={dev.id} value={dev.id}>
-                            {plainText(dev.text)}
-                          </option>
-                        ))}
-                      </select>
+                        tone={grade ? (ok ? "pass" : "fail") : undefined}
+                        options={deviceOptions}
+                        onChange={(v) => onChange({ placements: { ...placements, [slot.id]: v } })}
+                      />
                     </label>
                     {grade && (
                       <small className="k-config-why">
@@ -1356,6 +1356,7 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
 function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.terminal">) {
   const history = value?.history ?? [];
   const answers = value?.answers ?? {};
+  const uid = useId();
   const locked = mode === "review" || !!grade;
   const [cmdInput, setCmdInput] = useState("");
   const [transcript, setTranscript] = useState<Array<{ cmd: string; output: string }>>(() =>
@@ -1444,27 +1445,23 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
       )}
 
       <div className="k-config-fields k-log-questions">
-        {item.questions.map((q) => {
+        {item.questions.map((q, idx) => {
           const ok = grade?.perQuestion[q.id];
           return (
             <div key={q.id} className={`k-config-row ${grade ? (ok ? "k-pass" : "k-fail") : ""}`}>
               <label>
-                <span>{inlineCode(q.prompt)}</span>
+                <span id={`${uid}-${idx}`}>{inlineCode(q.prompt)}</span>
                 {q.options ? (
-                  <select
+                  <Select
+                    variant="inline"
+                    aria-labelledby={`${uid}-${idx}`}
+                    placeholder="Choose…"
                     value={answers[q.id] ?? ""}
                     disabled={locked}
-                    onChange={(e) => onChange({ history, answers: { ...answers, [q.id]: e.target.value } })}
-                  >
-                    <option value="" disabled>
-                      Choose…
-                    </option>
-                    {q.options.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
+                    tone={grade ? (ok ? "pass" : "fail") : undefined}
+                    options={q.options.map((opt) => ({ value: opt, label: opt }))}
+                    onChange={(v) => onChange({ history, answers: { ...answers, [q.id]: v } })}
+                  />
                 ) : (
                   <input
                     value={answers[q.id] ?? ""}
@@ -1494,6 +1491,7 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
 
 function HotspotBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.hotspot">) {
   const assignments = value?.assignments ?? {};
+  const labelOptions = item.labels.map((l) => ({ value: l.id, label: l.text }));
   const locked = mode === "review" || !!grade;
   const [focusedPin, setFocusedPin] = useState<string | null>(item.hotspots[0]?.id ?? null);
   const complete = item.hotspots.every((h) => Boolean(assignments[h.id]));
@@ -1575,22 +1573,17 @@ function HotspotBody({ item, mode, value, onChange, grade, submit }: BodyProps<"
                 <span>
                   Pin <strong>{h.marker}</strong>
                 </span>
-                <select
+                <Select
+                  variant="inline"
                   aria-label={`Pin ${h.marker} component`}
+                  placeholder="Identify component…"
                   value={assignments[h.id] ?? ""}
                   disabled={locked}
+                  tone={grade ? (ok ? "pass" : "fail") : undefined}
                   onFocus={() => setFocusedPin(h.id)}
-                  onChange={(e) => onChange({ assignments: { ...assignments, [h.id]: e.target.value } })}
-                >
-                  <option value="" disabled>
-                    Identify component…
-                  </option>
-                  {item.labels.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.text}
-                    </option>
-                  ))}
-                </select>
+                  options={labelOptions}
+                  onChange={(v) => onChange({ assignments: { ...assignments, [h.id]: v } })}
+                />
               </label>
               {grade && (
                 <small className="k-config-why">
