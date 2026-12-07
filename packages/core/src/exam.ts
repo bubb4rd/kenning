@@ -96,6 +96,13 @@ export interface ExamSession {
   report: ExamReport | null;
 }
 
+export interface ExamItemExposure {
+  /** Number of prior exam simulations in which this item appeared. */
+  count: number;
+  /** Timestamp (epoch ms or ISO string) of the most recent appearance. */
+  lastSeenAt?: number | string;
+}
+
 export interface BuildExamOptions {
   id?: string;
   maxQuestions?: number;
@@ -105,6 +112,40 @@ export interface BuildExamOptions {
   sourceFilter?: Origin[];
   pbqLimit?: number;
   now?: string;
+  /**
+   * Prior item exposure across earlier simulations. Unseen items (count 0) are drawn first
+   * within each domain and PBQ bucket; when unseen items are exhausted, least-exposed and
+   * oldest-seen items backfill first.
+   */
+  priorExposure?:
+    | ReadonlySet<string>
+    | ReadonlyArray<string>
+    | Readonly<Record<string, ExamItemExposure>>;
+}
+
+/** Aggregate per-item exposure counts and latest timestamps across prior exam sessions. */
+export function summarizeExamExposure(
+  sessions: ReadonlyArray<Pick<ExamSession, "itemIds" | "startedAt" | "completedAt" | "updatedAt">>,
+): Record<string, { count: number; lastSeenAt: number }> {
+  const out: Record<string, { count: number; lastSeenAt: number }> = {};
+  for (const session of sessions) {
+    const ts = Math.max(
+      Date.parse(session.completedAt ?? "") || 0,
+      Date.parse(session.updatedAt ?? "") || 0,
+      Date.parse(session.startedAt ?? "") || 0,
+    );
+    const uniqueInSession = new Set(session.itemIds);
+    for (const itemId of uniqueInSession) {
+      const prev = out[itemId];
+      if (!prev) {
+        out[itemId] = { count: 1, lastSeenAt: ts };
+      } else {
+        prev.count += 1;
+        if (ts > prev.lastSeenAt) prev.lastSeenAt = ts;
+      }
+    }
+  }
+  return out;
 }
 
 /** Deterministic PRNG (mulberry32) for reproducible exam generation in tests. */
@@ -127,6 +168,48 @@ function shuffle<T>(items: T[], rng: () => number): T[] {
     [out[i], out[j]] = [out[j]!, out[i]!];
   }
   return out;
+}
+
+function normalizeExposure(
+  prior: BuildExamOptions["priorExposure"],
+): Map<string, { count: number; lastSeenAt: number }> | null {
+  if (!prior) return null;
+  const map = new Map<string, { count: number; lastSeenAt: number }>();
+  if (prior instanceof Set || Array.isArray(prior)) {
+    for (const id of prior) {
+      const prev = map.get(id);
+      map.set(id, { count: (prev?.count ?? 0) + 1, lastSeenAt: 0 });
+    }
+  } else {
+    for (const [id, entry] of Object.entries(prior)) {
+      if (!entry || entry.count <= 0) continue;
+      const ts =
+        typeof entry.lastSeenAt === "number"
+          ? entry.lastSeenAt
+          : typeof entry.lastSeenAt === "string"
+            ? Date.parse(entry.lastSeenAt) || 0
+            : 0;
+      map.set(id, { count: entry.count, lastSeenAt: ts });
+    }
+  }
+  return map.size > 0 ? map : null;
+}
+
+function orderPoolByExposure(
+  pool: Item[],
+  exposure: Map<string, { count: number; lastSeenAt: number }> | null,
+  rng: () => number,
+): Item[] {
+  const shuffled = shuffle(pool, rng);
+  if (!exposure) return shuffled;
+  return shuffled.sort((a, b) => {
+    const ea = exposure.get(a.id);
+    const eb = exposure.get(b.id);
+    const ca = ea?.count ?? 0;
+    const cb = eb?.count ?? 0;
+    if (ca !== cb) return ca - cb;
+    return (ea?.lastSeenAt ?? 0) - (eb?.lastSeenAt ?? 0);
+  });
 }
 
 /** Resolve an objective reference (bare "4.5" or qualified "SY0-701:4.5") against an exam. */
@@ -208,6 +291,7 @@ export function buildExamSimulation(pack: Pack, examCode?: string, options: Buil
 
   const rng = makeRng(options.seed);
   const allowedOrigins = options.sourceFilter ? new Set(options.sourceFilter) : null;
+  const exposure = normalizeExposure(options.priorExposure);
 
   const eligible = pack.items.filter((item) => {
     if (!EXAM_ELIGIBLE[item.type]) return false;
@@ -220,12 +304,14 @@ export function buildExamSimulation(pack: Pack, examCode?: string, options: Buil
   }
 
   const targetCount = Math.min(options.maxQuestions ?? exam.blueprint.maxQuestions, eligible.length);
-  const pbqPool = shuffle(
+  const pbqPool = orderPoolByExposure(
     eligible.filter((i) => IS_PBQ[i.type]),
+    exposure,
     rng,
   );
-  const stdPool = shuffle(
+  const stdPool = orderPoolByExposure(
     eligible.filter((i) => !IS_PBQ[i.type]),
+    exposure,
     rng,
   );
 
@@ -234,6 +320,8 @@ export function buildExamSimulation(pack: Pack, examCode?: string, options: Buil
   const pbqCap = Math.min(options.pbqLimit ?? defaultPbqCap, pbqPool.length, targetCount);
 
   // Group standard items by domain for weight-proportional selection.
+  // Because stdPool is already ordered unseen-first -> least-exposed -> oldest-seen,
+  // each domain bucket preserves that priority while remaining randomized within equal exposure.
   const byDomain = new Map<string, Item[]>();
   for (const d of exam.blueprint.domains) byDomain.set(d.id, []);
   for (const item of stdPool) {
@@ -271,8 +359,9 @@ export function buildExamSimulation(pack: Pack, examCode?: string, options: Buil
 
     // Backfill any unfilled domain quota from remaining standard items, then remaining PBQs.
     if (selectedStd.length < stdTarget) {
-      const leftoverStd = shuffle(
+      const leftoverStd = orderPoolByExposure(
         [...byDomain.values()].flat(),
+        exposure,
         rng,
       );
       for (const item of leftoverStd) {

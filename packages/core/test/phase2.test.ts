@@ -147,10 +147,104 @@ describe("FSRS scheduler and adaptive selector", () => {
   it("selects highest-priority adaptive item using domain weight, mastery, and variety", () => {
     const pack = Pack.parse(rawSecPlus);
     const exam = pack.exams[0]!;
-    const pick = selectNextAdaptiveItem(exam, pack.items, [], [], "2026-11-26T12:00:00Z");
+    const pick = selectNextAdaptiveItem(exam, pack.items, [], [], "2026-11-26T12:00:00Z", { seed: 42 });
     expect(pick).not.toBeNull();
     // Domain 4 has the highest weight (28%), so unpracticed Domain 4 should win first.
     expect(pick?.domainId).toBe("4");
+  });
+
+  it("never repeats seen questions over 60 consecutive adaptive reps while unseen items remain", () => {
+    const pack = Pack.parse(rawSecPlus);
+    const exam = pack.exams[0]!;
+    const now = "2026-11-26T12:00:00Z";
+    const latestGrades: Record<string, { correct: boolean; score: number }> = {};
+    const recent: Array<{ id: string; type: Item["type"] }> = [];
+    const seen = new Set<string>();
+    let currentId: string | undefined;
+
+    for (let rep = 0; rep < 60; rep++) {
+      const pick = selectNextAdaptiveItem(exam, pack.items, [], recent, now, {
+        latestGrades,
+        currentItemId: currentId,
+        seed: 100 + rep,
+      });
+      expect(pick).not.toBeNull();
+      expect(pick!.item.id).not.toBe(currentId);
+      expect(seen.has(pick!.item.id)).toBe(false);
+      seen.add(pick!.item.id);
+      const ok = rep % 4 !== 0;
+      latestGrades[pick!.item.id] = { correct: ok, score: ok ? 1 : 0 };
+      recent.push({ id: pick!.item.id, type: pick!.item.type });
+      currentId = pick!.item.id;
+    }
+
+    expect(seen.size).toBe(60);
+  });
+
+  it("surfaces missed and FSRS-due items after unseen items are exhausted, then rotates stale solved items", () => {
+    const pack = Pack.parse(rawSecPlus);
+    const exam = pack.exams[0]!;
+    const subset = pack.items.filter((i) => i.objectives.includes("4.1")).slice(0, 6);
+    expect(subset.length).toBeGreaterThanOrEqual(4);
+
+    // Mark all items seen: item[1] missed, item[2] due via FSRS, others solved at different times.
+    const latestGrades: Record<string, { correct: boolean; score: number }> = {};
+    for (const it of subset) latestGrades[it.id] = { correct: true, score: 1 };
+    latestGrades[subset[1]!.id] = { correct: false, score: 0 };
+
+    const reviewCards = subset.map((it, idx) => ({
+      packId: pack.id,
+      itemId: it.id,
+      dueAt: idx === 2 ? "2026-11-25T00:00:00Z" : "2026-12-10T00:00:00Z",
+      stability: 5,
+      difficulty: 5,
+      reps: 1,
+      lapses: idx === 1 ? 1 : 0,
+      lastReviewedAt: `2026-11-${String(10 + idx).padStart(2, "0")}T00:00:00Z`,
+      updatedAt: `2026-11-${String(10 + idx).padStart(2, "0")}T00:00:00Z`,
+    }));
+
+    const now = "2026-11-26T12:00:00Z";
+    const pick1 = selectNextAdaptiveItem(exam, subset, [], [], now, {
+      latestGrades,
+      reviewCards,
+      currentItemId: subset[0]!.id,
+      seed: 7,
+    });
+    expect(pick1).not.toBeNull();
+    expect([subset[1]!.id, subset[2]!.id]).toContain(pick1!.item.id);
+
+    // Once missed & due items are on cooldown (in recentItems), selector rotates to the stalest solved item.
+    const recent = [
+      { id: subset[1]!.id, type: subset[1]!.type },
+      { id: subset[2]!.id, type: subset[2]!.type },
+    ];
+    const pick2 = selectNextAdaptiveItem(exam, subset, [], recent, now, {
+      latestGrades,
+      reviewCards,
+      currentItemId: subset[0]!.id,
+      seed: 11,
+    });
+    expect(pick2).not.toBeNull();
+    expect(pick2!.item.id).not.toBe(subset[0]!.id);
+    expect(pick2!.item.id).not.toBe(subset[1]!.id);
+    expect(pick2!.item.id).not.toBe(subset[2]!.id);
+    // subset[3] has the oldest lastReviewedAt among remaining non-current solved items (2026-11-13 vs 14, 15).
+    expect(pick2!.item.id).toBe(subset[3]!.id);
+  });
+
+  it("varies selection across seeds within an equal-priority objective instead of locking to index 0", () => {
+    const pack = Pack.parse(rawSecPlus);
+    const exam = pack.exams[0]!;
+    const sameObjMcq = pack.items.filter((i) => i.type === "mcq.single" && i.objectives.includes("4.1")).slice(0, 6);
+    expect(sameObjMcq.length).toBeGreaterThanOrEqual(4);
+
+    const pickedIds = new Set<string>();
+    for (let seed = 1; seed <= 25; seed++) {
+      const pick = selectNextAdaptiveItem(exam, sameObjMcq, [], [], "2026-11-26T12:00:00Z", { seed });
+      if (pick) pickedIds.add(pick.item.id);
+    }
+    expect(pickedIds.size).toBeGreaterThanOrEqual(3);
   });
 });
 

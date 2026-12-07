@@ -6,6 +6,8 @@ import {
   createItemVariant,
   findSiblingItem,
   normalizeObjectiveId,
+  orderDrillPool,
+  pickInitialDrillObjective,
   pickNextDrillSection,
   primaryDomainForItem,
   TYPE_LABEL,
@@ -68,6 +70,7 @@ export function DrillView({
   pack,
   examCode,
   masteries = [],
+  latestGrades = {},
   aiConfig,
   repo,
   onGraded,
@@ -77,6 +80,7 @@ export function DrillView({
   pack: Pack;
   examCode: string;
   masteries?: ObjectiveMastery[];
+  latestGrades?: Readonly<Record<string, Grade>>;
   aiConfig: AIConfig;
   repo: Repository;
   onGraded: () => Promise<void>;
@@ -103,6 +107,10 @@ export function DrillView({
     () => exam.objectives.filter((o) => (objectiveCounts.get(o.id) ?? 0) > 0),
     [exam.objectives, objectiveCounts],
   );
+  const domainWeights = useMemo(
+    () => new Map(exam.blueprint.domains.map((d) => [d.id, d.weight])),
+    [exam.blueprint.domains],
+  );
   const masteryByObjective = useMemo(() => new Map(masteries.map((m) => [m.objectiveId, m])), [masteries]);
   const masteredObjectiveIds = useMemo(
     () =>
@@ -114,10 +122,15 @@ export function DrillView({
     [masteries],
   );
 
-  const [mode, setMode] = useState<"type" | "objective">("type");
+  const [mode, setMode] = useState<"type" | "objective">(() =>
+    drillableObjectives.length > 0 ? "objective" : "type",
+  );
   const [selectedType, setSelectedType] = useState<ItemType>(availableTypes[0] ?? "pbq.firewall");
   const [selectedObjective, setSelectedObjective] = useState<string>(
-    drillableObjectives[0]?.id ?? exam.objectives[0]!.id,
+    () =>
+      pickInitialDrillObjective(drillableObjectives, domainWeights, masteryByObjective, MASTERY_TARGET) ??
+      drillableObjectives[0]?.id ??
+      exam.objectives[0]!.id,
   );
   const [autoVariant, setAutoVariant] = useState(true);
 
@@ -141,6 +154,8 @@ export function DrillView({
   const rephrase = useRephrase(aiConfig);
   const openedAt = useRef(Date.now());
   const graspCardRef = useRef<HTMLElement>(null);
+  const latestGradesRef = useRef(latestGrades);
+  latestGradesRef.current = latestGrades;
 
   const variantSwitchId = useId();
   const variantLabelId = useId();
@@ -153,13 +168,49 @@ export function DrillView({
     );
   }, [examItems, exam, mode, selectedType, selectedObjective]);
 
-  const poolItem = useMemo(() => {
-    if (pool.length === 0) return null;
-    const base = pool[rep % pool.length]!;
-    return autoVariant && rep > 0 ? createItemVariant(base, 1000 + rep * 37) : base;
-  }, [pool, rep, autoVariant]);
+  const poolKey = useMemo(
+    () => `${mode}:${mode === "type" ? selectedType : selectedObjective}:${pool.map((i) => i.id).join(",")}`,
+    [mode, selectedType, selectedObjective, pool],
+  );
+  const cycle = pool.length > 0 ? Math.floor(rep / pool.length) : 0;
 
-  const activeBaseItem = overrideCard?.baseItem ?? (pool.length > 0 ? pool[rep % pool.length]! : null);
+  // Snapshot one shuffled pass per cycle: cycle 0 puts unseen -> missed -> solved (each bucket
+  // shuffled) using prior history; subsequent cycles freshly shuffle the pool while avoiding
+  // back-to-back repeats across cycle boundaries.
+  const cycleStateRef = useRef<{
+    poolKey: string;
+    cycle: number;
+    order: Item[];
+    priorSeenIds: Set<string>;
+  } | null>(null);
+
+  if (
+    !cycleStateRef.current ||
+    cycleStateRef.current.poolKey !== poolKey ||
+    cycleStateRef.current.cycle !== cycle
+  ) {
+    const prev = cycleStateRef.current;
+    const samePool = prev !== null && prev.poolKey === poolKey;
+    const avoidFirstId = samePool && prev.order.length > 0 ? prev.order[prev.order.length - 1]!.id : null;
+    const priorSeenIds = samePool ? prev.priorSeenIds : new Set(Object.keys(latestGradesRef.current));
+    const order = orderDrillPool(pool, {
+      latestGrades: cycle === 0 ? latestGradesRef.current : undefined,
+      avoidFirstId,
+    });
+    cycleStateRef.current = { poolKey, cycle, order, priorSeenIds };
+  }
+
+  const orderedPool = cycleStateRef.current.order;
+  const priorSeenIds = cycleStateRef.current.priorSeenIds;
+  const poolBaseItem = orderedPool.length > 0 ? orderedPool[rep % orderedPool.length]! : null;
+  const isRepeatPoolItem = Boolean(poolBaseItem && (cycle > 0 || priorSeenIds.has(poolBaseItem.id)));
+
+  const poolItem = useMemo(() => {
+    if (!poolBaseItem) return null;
+    return autoVariant && isRepeatPoolItem ? createItemVariant(poolBaseItem, 1000 + rep * 37) : poolBaseItem;
+  }, [poolBaseItem, rep, autoVariant, isRepeatPoolItem]);
+
+  const activeBaseItem = overrideCard?.baseItem ?? poolBaseItem;
   const currentItem = overrideCard?.item ?? poolItem;
 
   const priorMastery = useMemo(() => {
@@ -272,6 +323,7 @@ export function DrillView({
   }, [showGraspChoice]);
 
   const resetDrill = (preserveAdvanceFocus = false) => {
+    cycleStateRef.current = null;
     setRep(0);
     setTrail([]);
     setAttempts([]);
@@ -590,7 +642,9 @@ export function DrillView({
             {overrideCard ? (
               <StatusBadge status="learning" label={overrideCard.badge} />
             ) : (
-              autoVariant && rep > 0 && canProduceVariant(currentItem) && <StatusBadge status="info" label="Variant" />
+              autoVariant &&
+              isRepeatPoolItem &&
+              canProduceVariant(currentItem) && <StatusBadge status="info" label="Variant" />
             )}
             {retestQueue.length > 0 && (
               <StatusBadge

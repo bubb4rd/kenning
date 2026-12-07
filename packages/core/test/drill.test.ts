@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { assessDrillGrasp, pickNextDrillSection, type DrillAttempt } from "../src/drill.ts";
+import {
+  assessDrillGrasp,
+  orderDrillPool,
+  pickInitialDrillObjective,
+  pickNextDrillSection,
+  type DrillAttempt,
+} from "../src/drill.ts";
 
 function makeAttempts(sequence: Array<boolean | number>, opts?: { poolSize?: number; difficulty?: number; sameItem?: boolean }): DrillAttempt[] {
   const pool = opts?.poolSize ?? 10;
@@ -138,5 +144,79 @@ describe("pickNextDrillSection", () => {
   it("returns null when there is no other section to move to", () => {
     expect(pickNextDrillSection(["1.1"], "1.1")).toBeNull();
     expect(pickNextDrillSection([], "1.1")).toBeNull();
+  });
+});
+
+describe("orderDrillPool", () => {
+  const pool = ["a", "b", "c", "d", "e", "f"].map((id) => ({ id }));
+
+  it("orders pass 0 as unseen -> missed -> solved and shuffles deterministically with a seed", () => {
+    const latestGrades = {
+      a: { correct: true },
+      b: { correct: false },
+      c: { correct: true },
+      d: { correct: false },
+    };
+    const ordered = orderDrillPool(pool, { latestGrades, seed: 42 });
+    const ids = ordered.map((x) => x.id);
+
+    expect(ids).toHaveLength(6);
+    expect(new Set(ids).size).toBe(6);
+    // Unseen (e, f) come first
+    expect(new Set(ids.slice(0, 2))).toEqual(new Set(["e", "f"]));
+    // Missed (b, d) come second
+    expect(new Set(ids.slice(2, 4))).toEqual(new Set(["b", "d"]));
+    // Solved (a, c) come last
+    expect(new Set(ids.slice(4, 6))).toEqual(new Set(["a", "c"]));
+
+    // Same seed is reproducible
+    expect(orderDrillPool(pool, { latestGrades, seed: 42 }).map((x) => x.id)).toEqual(ids);
+  });
+
+  it("avoids repeating the boundary item across consecutive cycles", () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const cycle1 = orderDrillPool(pool, { seed });
+      const lastId = cycle1[cycle1.length - 1]!.id;
+      const cycle2 = orderDrillPool(pool, { avoidFirstId: lastId, seed: seed + 1000 });
+      expect(cycle2[0]!.id).not.toBe(lastId);
+      expect(new Set(cycle2.map((x) => x.id)).size).toBe(pool.length);
+    }
+  });
+});
+
+describe("pickInitialDrillObjective", () => {
+  const objectives = [
+    { id: "1.1", domainId: "1" },
+    { id: "2.1", domainId: "2" },
+    { id: "4.1", domainId: "4" },
+  ];
+  const weights = new Map([
+    ["1", 0.12],
+    ["2", 0.22],
+    ["4", 0.28],
+  ]);
+
+  it("picks the highest-weight unmastered objective when history is empty", () => {
+    expect(pickInitialDrillObjective(objectives, weights, new Map())).toBe("4.1");
+  });
+
+  it("skips mastered objectives and targets the highest-priority weak objective", () => {
+    const mastery = new Map([
+      ["4.1", { score: 0.92, attempts: 6 }],
+      ["2.1", { score: 0.3, attempts: 4 }],
+      ["1.1", { score: 0.5, attempts: 2 }],
+    ]);
+    expect(pickInitialDrillObjective(objectives, weights, mastery)).toBe("2.1");
+  });
+
+  it("falls back gracefully when all objectives are mastered or pool is empty", () => {
+    const allMastered = new Map([
+      ["4.1", { score: 0.85, attempts: 5 }],
+      ["2.1", { score: 0.9, attempts: 5 }],
+      ["1.1", { score: 0.95, attempts: 5 }],
+    ]);
+    // 4.1 has highest weight * (1 - mastery) = 0.28 * 0.15 = 0.042
+    expect(pickInitialDrillObjective(objectives, weights, allMastered)).toBe("4.1");
+    expect(pickInitialDrillObjective([], weights, allMastered)).toBeNull();
   });
 });

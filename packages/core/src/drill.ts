@@ -206,3 +206,106 @@ export function pickNextDrillSection(
     null
   );
 }
+
+export interface DrillOrderOptions {
+  /** Latest grades from prior sessions; when given, orders unseen -> missed -> solved (each bucket shuffled). */
+  latestGrades?: Readonly<Record<string, { correct: boolean }>>;
+  /** Avoid placing this item first (prevents back-to-back repeats across cycle boundaries when pool.length > 1). */
+  avoidFirstId?: string | null;
+  /** Optional PRNG seed for deterministic shuffling in tests. */
+  seed?: number;
+}
+
+function makeDrillRng(seed?: number): () => number {
+  if (seed === undefined) return Math.random;
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffleDrill<T>(items: ReadonlyArray<T>, rng: () => number): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
+
+/**
+ * Orders a drill pool for one full pass without repeats:
+ * - When `latestGrades` is supplied (cycle 0), puts unseen items first, then missed, then solved,
+ *   shuffling within each bucket.
+ * - Otherwise (subsequent cycles), freshly shuffles the full pool.
+ * - Whenever `pool.length > 1` and `avoidFirstId` matches index 0, swaps it away so cycle
+ *   boundaries never repeat the same question back-to-back.
+ */
+export function orderDrillPool<T extends { id: string }>(
+  pool: ReadonlyArray<T>,
+  options: DrillOrderOptions = {},
+): T[] {
+  if (pool.length <= 1) return [...pool];
+  const rng = makeDrillRng(options.seed);
+  const grades = options.latestGrades;
+
+  let ordered: T[];
+  if (grades) {
+    const unseen: T[] = [];
+    const missed: T[] = [];
+    const solved: T[] = [];
+    for (const item of pool) {
+      const g = grades[item.id];
+      if (!g) unseen.push(item);
+      else if (!g.correct) missed.push(item);
+      else solved.push(item);
+    }
+    ordered = [...shuffleDrill(unseen, rng), ...shuffleDrill(missed, rng), ...shuffleDrill(solved, rng)];
+  } else {
+    ordered = shuffleDrill(pool, rng);
+  }
+
+  if (options.avoidFirstId && ordered[0]!.id === options.avoidFirstId) {
+    const swapIdx = ordered.findIndex((x, idx) => idx > 0 && x.id !== options.avoidFirstId);
+    if (swapIdx > 0) {
+      [ordered[0], ordered[swapIdx]] = [ordered[swapIdx]!, ordered[0]!];
+    }
+  }
+  return ordered;
+}
+
+/**
+ * Picks the highest-priority unmastered objective to open Drill on, weighting domain weight and
+ * weakness (`exam_weight * (1 - mastery)`). Falls back to the first drillable objective if all are mastered.
+ */
+export function pickInitialDrillObjective(
+  objectives: ReadonlyArray<{ id: string; domainId: string }>,
+  domainWeights: ReadonlyMap<string, number>,
+  masteryByObjective: ReadonlyMap<string, { score: number; attempts: number }>,
+  masteryTarget = 0.8,
+): string | null {
+  if (objectives.length === 0) return null;
+
+  let bestUnmastered: { id: string; score: number } | null = null;
+  let bestAny: { id: string; score: number } | null = null;
+
+  for (const obj of objectives) {
+    const w = domainWeights.get(obj.domainId) ?? 0.1;
+    const m = masteryByObjective.get(obj.id);
+    const mastery = m && m.attempts > 0 ? m.score : 0.35;
+    const prio = w * (1 - mastery);
+    if (!bestAny || prio > bestAny.score) {
+      bestAny = { id: obj.id, score: prio };
+    }
+    const isMastered = Boolean(m && m.attempts > 0 && m.score >= masteryTarget);
+    if (!isMastered && (!bestUnmastered || prio > bestUnmastered.score)) {
+      bestUnmastered = { id: obj.id, score: prio };
+    }
+  }
+
+  return bestUnmastered?.id ?? bestAny?.id ?? objectives[0]!.id;
+}

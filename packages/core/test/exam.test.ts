@@ -7,6 +7,7 @@ import {
   primaryDomainForItem,
   scoreExamSession,
   summarizeDomainMastery,
+  summarizeExamExposure,
   updateMastery,
   type ObjectiveMastery,
 } from "../src/index.ts";
@@ -135,6 +136,78 @@ describe("exam simulation", () => {
     expect(report.rawScore).toBe(1);
     expect(report.estimatedScaledScore).toBe(900);
     expect(report.passed).toBe(true);
+  });
+
+  it("avoids repeating questions across consecutive 90-question SY0-701 simulations using priorExposure", () => {
+    const exam = pack.exams[0]!;
+    const sessions = [];
+
+    const sim1 = buildExamSimulation(pack, "SY0-701", {
+      seed: 101,
+      now: "2026-11-01T10:00:00Z",
+    });
+    sessions.push(sim1);
+
+    const sim2 = buildExamSimulation(pack, "SY0-701", {
+      seed: 202,
+      now: "2026-11-05T10:00:00Z",
+      priorExposure: summarizeExamExposure(sessions),
+    });
+    sessions.push(sim2);
+
+    const sim3 = buildExamSimulation(pack, "SY0-701", {
+      seed: 303,
+      now: "2026-11-10T10:00:00Z",
+      priorExposure: summarizeExamExposure(sessions),
+    });
+    sessions.push(sim3);
+
+    const s1 = new Set(sim1.itemIds);
+    const s2 = new Set(sim2.itemIds);
+    const s3 = new Set(sim3.itemIds);
+    const union12 = new Set([...s1, ...s2]);
+    const union = new Set([...s1, ...s2, ...s3]);
+
+    // Exams 1 & 2 have zero overlap (180/180 distinct). Exam 3 draws every remaining unseen item per domain
+    // (Domain 4 has 73 standard items vs ~75 needed across 3 exams), yielding >= 265/270 distinct items,
+    // and any domain backfill on Exam 3 comes from Exam 1 (oldest) before Exam 2.
+    expect(sim1.itemIds).toHaveLength(90);
+    expect(sim2.itemIds).toHaveLength(90);
+    expect(sim3.itemIds).toHaveLength(90);
+    expect(union12.size).toBe(180);
+    expect(union.size).toBeGreaterThanOrEqual(265);
+    const sim3FromSim2 = sim3.itemIds.filter((id) => s2.has(id));
+    expect(sim3FromSim2).toHaveLength(0);
+
+    // Domain weights remain faithful to the SY0-701 blueprint on every exam.
+    for (const sim of [sim1, sim2, sim3]) {
+      const counts = new Map<string, number>();
+      for (const id of sim.itemIds) {
+        const item = pack.items.find((i) => i.id === id)!;
+        const domainId = primaryDomainForItem(exam, item);
+        if (domainId) counts.set(domainId, (counts.get(domainId) ?? 0) + 1);
+      }
+      for (const domain of exam.blueprint.domains) {
+        const share = (counts.get(domain.id) ?? 0) / sim.itemIds.length;
+        expect(Math.abs(share - domain.weight)).toBeLessThanOrEqual(0.06);
+      }
+    }
+
+    // Exam 4 draws all 22 remaining unseen items first, then backfills from Exam 1 (oldest) before Exam 3 (newest).
+    const exposureBefore4 = summarizeExamExposure(sessions);
+    const sim4 = buildExamSimulation(pack, "SY0-701", {
+      seed: 404,
+      priorExposure: exposureBefore4,
+    });
+    const unseenBefore4 = pack.items
+      .filter((i) => !["tf", "flashcard", "short_answer"].includes(i.type) && !union.has(i.id))
+      .map((i) => i.id);
+    const drawnFromUnseen = unseenBefore4.filter((id) => sim4.itemIds.includes(id));
+    expect(drawnFromUnseen.length).toBeGreaterThanOrEqual(Math.min(18, unseenBefore4.length));
+
+    const fromSim1 = sim4.itemIds.filter((id) => s1.has(id)).length;
+    const fromSim3 = sim4.itemIds.filter((id) => s3.has(id)).length;
+    expect(fromSim1).toBeGreaterThan(fromSim3);
   });
 });
 

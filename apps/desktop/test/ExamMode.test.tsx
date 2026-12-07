@@ -2,6 +2,7 @@ import React from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildExamSimulation } from "@kenning/core";
 import { MemoryRepository } from "@kenning/storage";
 import { ExamMode } from "../src/ExamMode.tsx";
 import { createTestPack } from "./fixtures.ts";
@@ -127,5 +128,41 @@ describe("ExamMode", () => {
       expect(screen.getByRole("button", { name: /Start exam simulation/i })).toBeTruthy();
     });
     expect(await repo.listExamSessions(pack.id, "TST-101")).toHaveLength(0);
+  });
+
+  it("shows unseen count in lobby when prior sessions exist and draws unseen items first", async () => {
+    const user = userEvent.setup();
+    const pack = createTestPack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+    const onSessionsChanged = vi.fn(async () => {});
+
+    // Prior session already used q-1 and q-2, leaving q-3 unseen.
+    const priorSession = {
+      ...buildExamSimulation(pack, "TST-101", { maxQuestions: 2, seed: 1 }),
+      id: "prior-exam-1",
+      startedAt: "2026-11-01T10:00:00Z",
+      completedAt: "2026-11-01T10:15:00Z",
+      itemIds: ["q-1", "q-2"],
+      status: "completed" as const,
+    };
+
+    render(
+      <ExamMode
+        pack={pack}
+        examCode="TST-101"
+        repo={repo}
+        sessions={[priorSession]}
+        onSessionsChanged={onSessionsChanged}
+      />,
+    );
+
+    expect(screen.getByText(/3 eligible questions \(1 unseen in exams\)/i)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: /Start exam simulation/i }));
+    // The unseen item (q-3) must be drawn in the new simulation.
+    const saved = await repo.listExamSessions(pack.id, "TST-101");
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.itemIds).toContain("q-3");
   });
 });

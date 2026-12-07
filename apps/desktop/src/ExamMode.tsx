@@ -7,6 +7,7 @@ import {
   primaryDomainForItem,
   provenanceLabel,
   scoreExamSession,
+  summarizeExamExposure,
   TYPE_LABEL,
   type AnyResponse,
   type ExamSession,
@@ -486,9 +487,16 @@ export function ExamMode({
     return () => cancelAnimationFrame(raf);
   }, [view]);
 
-  const availableCount = useMemo(
-    () => eligibleItems.filter((i) => sourceFilter === "all" || i.provenance.origin === sourceFilter).length,
+  const priorExposure = useMemo(() => summarizeExamExposure(sessions), [sessions]);
+
+  const filteredEligible = useMemo(
+    () => eligibleItems.filter((i) => sourceFilter === "all" || i.provenance.origin === sourceFilter),
     [eligibleItems, sourceFilter],
+  );
+  const availableCount = filteredEligible.length;
+  const unseenCount = useMemo(
+    () => filteredEligible.filter((i) => !priorExposure[i.id]).length,
+    [filteredEligible, priorExposure],
   );
 
   const startNewExam = async (effectivePreset: "full" | "20" | "10") => {
@@ -515,6 +523,7 @@ export function ExamMode({
         durationSeconds,
         strict,
         sourceFilter: sourceFilter === "all" ? undefined : [sourceFilter],
+        priorExposure,
       });
       await persistSession(session);
       await onSessionsChanged();
@@ -696,8 +705,9 @@ export function ExamMode({
               )}
             </div>
             <p className="k-muted-text tabular exam-bank-note">
-              Drawn from {availableCount} eligible questions, {pbqCount} of them PBQs, weighted by the exam&apos;s domain
-              blueprint.
+              Drawn from {availableCount} eligible questions
+              {sessions.length > 0 ? ` (${unseenCount} unseen in exams)` : ""}, {pbqCount} of them PBQs, weighted by the
+              exam&apos;s domain blueprint.
             </p>
 
             <label className="switch-row" htmlFor={strictId}>
