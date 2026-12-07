@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AIConfig } from "@kenning/ai";
 import {
   assessDrillGrasp,
+  canProduceVariant,
   createItemVariant,
   findSiblingItem,
   normalizeObjectiveId,
@@ -32,6 +33,7 @@ import {
   StreakPill,
   Switch,
   TargetIcon,
+  Tooltip,
   type RetryActions,
 } from "@kenning/ui";
 import { objectiveGroups } from "./pickerOptions.tsx";
@@ -70,6 +72,7 @@ export function DrillView({
   repo,
   onGraded,
   onOpenSettings,
+  singleKeyShortcuts = true,
 }: {
   pack: Pack;
   examCode: string;
@@ -78,6 +81,7 @@ export function DrillView({
   repo: Repository;
   onGraded: () => Promise<void>;
   onOpenSettings?: () => void;
+  singleKeyShortcuts?: boolean;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const examItems = useMemo(
@@ -120,6 +124,7 @@ export function DrillView({
   const [rep, setRep] = useState(0);
   const [graded, setGraded] = useState(false);
   const [lastAttempt, setLastAttempt] = useState<{ itemId: string; grade: Grade; response: AnyResponse } | null>(null);
+  const [hasAdvanced, setHasAdvanced] = useState(false);
   const [stats, setStats] = useState({ total: 0, correct: 0, streak: 0 });
   const [trail, setTrail] = useState<Array<{ id: number; ok: boolean }>>([]);
   const [attempts, setAttempts] = useState<DrillAttempt[]>([]);
@@ -127,6 +132,7 @@ export function DrillView({
   const [graspBurstKey, setGraspBurstKey] = useState(0);
   const [graspPromptOpen, setGraspPromptOpen] = useState(false);
   const [graspDismissed, setGraspDismissed] = useState(false);
+  const [graspAnnouncement, setGraspAnnouncement] = useState("");
   const [graspedTypeIds, setGraspedTypeIds] = useState<string[]>([]);
   const [graspedObjectiveIds, setGraspedObjectiveIds] = useState<string[]>([]);
   const [overrideCard, setOverrideCard] = useState<DrillOverride | null>(null);
@@ -135,6 +141,10 @@ export function DrillView({
   const rephrase = useRephrase(aiConfig);
   const openedAt = useRef(Date.now());
   const graspCardRef = useRef<HTMLElement>(null);
+
+  const variantSwitchId = useId();
+  const variantLabelId = useId();
+  const graspTitleId = useId();
 
   const pool = useMemo(() => {
     if (mode === "type") return examItems.filter((i) => i.type === selectedType);
@@ -243,24 +253,35 @@ export function DrillView({
     );
   }, [activeBaseItem, examItems, exam, visitedSiblingIds]);
 
+  const focusLabel =
+    mode === "type"
+      ? TYPE_LABEL[selectedType]
+      : `${selectedObjective} ${exam.objectives.find((o) => o.id === selectedObjective)?.title ?? ""}`;
+
+  const showGraspChoice = graspPromptOpen && graded;
+  const graspPct = Math.round(grasp.score * 100);
+
   useEffect(() => {
-    if (!graspPromptOpen) return;
+    if (!showGraspChoice) return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
     const id = window.requestAnimationFrame(() => {
       graspCardRef.current?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+      graspCardRef.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(id);
-  }, [graspPromptOpen]);
+  }, [showGraspChoice]);
 
-  const resetDrill = () => {
+  const resetDrill = (preserveAdvanceFocus = false) => {
     setRep(0);
     setTrail([]);
     setAttempts([]);
     setStats({ total: 0, correct: 0, streak: 0 });
     setGraded(false);
     setLastAttempt(null);
+    setHasAdvanced(preserveAdvanceFocus);
     setGraspPromptOpen(false);
     setGraspDismissed(false);
+    setGraspAnnouncement("");
     setOverrideCard(null);
     setRetestQueue([]);
     setVisitedSiblingIds([]);
@@ -321,8 +342,12 @@ export function DrillView({
         setGraspedTypeIds((prev) => (prev.includes(selectedType) ? prev : [...prev, selectedType]));
       }
       if (!graspDismissed) {
+        const nextPct = Math.round(nextGrasp.score * 100);
         setGraspPromptOpen(true);
         setGraspBurstKey((k) => k + 1);
+        setGraspAnnouncement(
+          `${mode === "objective" ? "Topic" : "Format"} grasped: ${focusLabel} at ${nextPct}%. Ready to move on or keep drilling.`,
+        );
       }
     } else if (graspDismissed && nextGrasp.score < REARM_GRASP_SCORE) {
       setGraspDismissed(false);
@@ -339,7 +364,9 @@ export function DrillView({
     setRep(nextR);
     setGraded(false);
     setLastAttempt(null);
+    setHasAdvanced(true);
     setGraspPromptOpen(false);
+    setGraspAnnouncement("");
     rephrase.reset();
     openedAt.current = Date.now();
 
@@ -374,7 +401,7 @@ export function DrillView({
     } else {
       setSelectedType(nextTarget.id as ItemType);
     }
-    resetDrill();
+    resetDrill(true);
     document.getElementById("main")?.scrollTo({ top: 0 });
   };
 
@@ -390,6 +417,7 @@ export function DrillView({
     });
     setGraded(false);
     setLastAttempt(null);
+    setHasAdvanced(true);
     setGraspPromptOpen(false);
     rephrase.reset();
     openedAt.current = Date.now();
@@ -415,6 +443,7 @@ export function DrillView({
       });
       setGraded(false);
       setLastAttempt(null);
+      setHasAdvanced(true);
       setGraspPromptOpen(false);
       openedAt.current = Date.now();
     });
@@ -436,16 +465,12 @@ export function DrillView({
       }
     : undefined;
 
-  const focusLabel =
-    mode === "type"
-      ? TYPE_LABEL[selectedType]
-      : `${selectedObjective} ${exam.objectives.find((o) => o.id === selectedObjective)?.title ?? ""}`;
-
-  const showGraspChoice = graspPromptOpen && graded;
-  const graspPct = Math.round(grasp.score * 100);
-
   return (
     <div className="stack-page">
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {graspAnnouncement}
+      </div>
+
       <header className="screen-head">
         <div>
           <h1 className="screen-title">Drill</h1>
@@ -502,10 +527,15 @@ export function DrillView({
             })}
           />
         )}
-        <div className="switch-row drill-variant" onClick={() => setAutoVariant((v) => !v)}>
-          <Switch checked={autoVariant} onChange={setAutoVariant} label="New variant on each repeat" />
-          <span>New variant on each repeat</span>
-        </div>
+        <label className="switch-row drill-variant" htmlFor={variantSwitchId}>
+          <Switch
+            id={variantSwitchId}
+            checked={autoVariant}
+            onChange={setAutoVariant}
+            aria-labelledby={variantLabelId}
+          />
+          <span id={variantLabelId}>New variant on each repeat</span>
+        </label>
       </div>
 
       {currentItem ? (
@@ -522,7 +552,7 @@ export function DrillView({
             <span className="drill-rep-count tabular">
               Rep <strong>{rep + 1}</strong>
             </span>
-            <span className="drill-trail" aria-label={`${stats.correct} of ${stats.total} right`}>
+            <span className="drill-trail" aria-hidden="true">
               {trail.map((entry) => (
                 <span
                   key={entry.id}
@@ -541,26 +571,26 @@ export function DrillView({
               />
             ) : (
               attempts.length > 0 && (
-                <span
-                  className={`drill-grasp-meter is-${grasp.stage}`}
-                  title={`Estimated grasp ${graspPct}% — ${grasp.hint}`}
-                >
-                  <MasteryRing
-                    value={grasp.score}
-                    size={22}
-                    stroke={2.75}
-                    label={false}
-                    tone={grasp.stage === "close" ? "emerald" : "cobalt"}
-                  />
-                  <span className="drill-grasp-pct tabular">{graspPct}%</span>
-                  <span className="drill-grasp-hint">{grasp.hint}</span>
-                </span>
+                <Tooltip content={`Estimated grasp ${graspPct}% — ${grasp.hint}`}>
+                  <span className={`drill-grasp-meter is-${grasp.stage}`} tabIndex={0}>
+                    <MasteryRing
+                      value={grasp.score}
+                      size={22}
+                      stroke={2.75}
+                      label={false}
+                      tone={grasp.stage === "close" ? "emerald" : "cobalt"}
+                      ariaLabel={`Estimated grasp ${graspPct} percent`}
+                    />
+                    <span className="drill-grasp-pct tabular">{graspPct}%</span>
+                    <span className="drill-grasp-hint">{grasp.hint}</span>
+                  </span>
+                </Tooltip>
               )
             )}
             {overrideCard ? (
               <StatusBadge status="learning" label={overrideCard.badge} />
             ) : (
-              autoVariant && rep > 0 && <StatusBadge status="info" label="Variant" />
+              autoVariant && rep > 0 && canProduceVariant(currentItem) && <StatusBadge status="info" label="Variant" />
             )}
             {retestQueue.length > 0 && (
               <StatusBadge
@@ -594,8 +624,9 @@ export function DrillView({
             item={currentItem}
             streak={stats.streak}
             retryActions={retryActions}
+            autoFocusStem={hasAdvanced}
             onGraded={(g, r) => void handleGraded(g, r)}
-            hotkeys={!showGraspChoice}
+            hotkeys={singleKeyShortcuts && !showGraspChoice}
             onNext={showGraspChoice ? undefined : nextRep}
             nextLabel="Next rep"
           />
@@ -603,19 +634,27 @@ export function DrillView({
           {showGraspChoice && (
             <section
               ref={graspCardRef}
+              tabIndex={-1}
               className="sheet sheet-celebrate drill-grasp-card"
-              role="status"
-              aria-live="polite"
+              aria-labelledby={graspTitleId}
             >
               <div className="drill-grasp-body">
                 <div className="drill-grasp-lead">
-                  <MasteryRing value={grasp.score} size={52} stroke={4.5} tone="emerald" />
+                  <MasteryRing
+                    value={grasp.score}
+                    size={52}
+                    stroke={4.5}
+                    tone="emerald"
+                    ariaLabel={`Estimated grasp ${graspPct} percent`}
+                  />
                   <div className="drill-grasp-copy">
                     <span className="celebrate-kicker">
                       <SparkleIcon size={13} />
                       <span>{mode === "objective" ? "Topic grasped" : "Format grasped"}</span>
                     </span>
-                    <h2 className="drill-grasp-title">Ready to move on from {focusLabel}?</h2>
+                    <h2 id={graspTitleId} className="drill-grasp-title">
+                      Ready to move on from {focusLabel}?
+                    </h2>
                     <p className="drill-grasp-meta tabular">
                       {stats.correct} of {stats.total} right · {grasp.uniqueItems} unique question
                       {grasp.uniqueItems === 1 ? "" : "s"} · {grasp.streak} in a row

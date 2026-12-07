@@ -1,15 +1,19 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AIConfig } from "@kenning/ai";
 import {
+  canProduceVariant,
   createItemVariant,
+  gradeToRating,
   isReviewDue,
   itemPrompt,
   primaryDomainForItem,
+  scheduleReview,
   TYPE_LABEL,
   type AnyResponse,
   type Grade,
   type Pack,
   type ReviewCard,
+  type ReviewRating,
 } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
 import {
@@ -34,6 +38,13 @@ function formatDue(iso: string): string {
   return `In ${Math.round(hrs / 24)}d`;
 }
 
+function formatScheduledNotice(card: ReviewCard, rating: ReviewRating): string {
+  const due = formatDue(card.dueAt).toLowerCase();
+  if (rating === 1) return `Missed · returns ${due}`;
+  if (rating === 2) return `Partial · next due ${due}`;
+  return `Scheduled · next due ${due}`;
+}
+
 function describeCard(card: ReviewCard): string {
   const seen = card.reps + card.lapses;
   const missed = card.lapses === 0 ? "never missed" : `missed ${card.lapses === 1 ? "once" : `${card.lapses} times`}`;
@@ -56,6 +67,8 @@ function weekForecast(cards: ReviewCard[]): Array<{ label: string; count: number
   return days;
 }
 
+const PROMPT_TRUNCATE_AT = 160;
+
 export function ReviewView({
   pack,
   examCode,
@@ -65,6 +78,7 @@ export function ReviewView({
   onOpenSettings,
   onReviewed,
   onStartPractice,
+  singleKeyShortcuts = true,
 }: {
   pack: Pack;
   examCode: string;
@@ -74,6 +88,7 @@ export function ReviewView({
   onOpenSettings?: () => void;
   onReviewed: () => Promise<void>;
   onStartPractice: () => void;
+  singleKeyShortcuts?: boolean;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const itemsById = useMemo(() => new Map(pack.items.map((i) => [i.id, i])), [pack]);
@@ -91,9 +106,21 @@ export function ReviewView({
   const [activeItemId, setActiveItemId] = useState<string | null>(dueCards[0]?.itemId ?? null);
   const [gradedCurrent, setGradedCurrent] = useState(false);
   const [lastAttempt, setLastAttempt] = useState<{ itemId: string; grade: Grade; response: AnyResponse } | null>(null);
+  const [hasAdvanced, setHasAdvanced] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
+  const [correctCount, setCorrectCount] = useState(0);
   const [reviewStreak, setReviewStreak] = useState(0);
+  const [lastScheduled, setLastScheduled] = useState<{
+    itemId: string;
+    rating: ReviewRating;
+    dueAt: string;
+    text: string;
+  } | null>(null);
+  const [statusAnnouncement, setStatusAnnouncement] = useState("");
+  const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
   const openedAt = useRef(Date.now());
+  const completeHeadingRef = useRef<HTMLHeadingElement>(null);
+  const comingUpHeadingId = useId();
 
   const currentCard =
     dueCards.find((c) => c.itemId === activeItemId) ??
@@ -121,12 +148,7 @@ export function ReviewView({
         : null;
 
   const isVariantRequeue = Boolean(
-    presented &&
-      currentItem &&
-      presented.lapses > 0 &&
-      currentItem.type !== "flashcard" &&
-      currentItem.type !== "short_answer" &&
-      currentItem.type !== "tf",
+    presented && currentItem && presented.lapses > 0 && canProduceVariant(currentItem),
   );
   const renderedItem = useMemo(() => {
     if (!currentItem || !presented || !isVariantRequeue) return currentItem;
@@ -142,7 +164,7 @@ export function ReviewView({
     setGradedCurrent(true);
     setLastAttempt({ itemId: currentItem.id, grade: g, response });
     const elapsedMs = Math.max(0, Date.now() - openedAt.current);
-    await repo.recordResponse({
+    const stored = await repo.recordResponse({
       pack,
       examCode: exam.code,
       item: currentItem,
@@ -151,8 +173,22 @@ export function ReviewView({
       grade: g,
       elapsedMs,
     });
+    const rating = gradeToRating(g, elapsedMs);
+    const updatedCard = scheduleReview(currentCard, pack.id, currentItem.id, rating, stored.createdAt);
+    const noticeText = formatScheduledNotice(updatedCard, rating);
+
+    setLastScheduled({
+      itemId: currentItem.id,
+      rating,
+      dueAt: updatedCard.dueAt,
+      text: noticeText,
+    });
+    setStatusAnnouncement(noticeText);
     setGradedCurrent(true);
     setReviewedCount((n) => n + 1);
+    if (g.correct) {
+      setCorrectCount((n) => n + 1);
+    }
     setReviewStreak((st) => (g.correct ? st + 1 : 0));
     await onReviewed();
   };
@@ -162,6 +198,8 @@ export function ReviewView({
     setActiveItemId(next?.itemId ?? null);
     setGradedCurrent(false);
     setLastAttempt(null);
+    setLastScheduled(null);
+    setHasAdvanced(true);
     openedAt.current = Date.now();
   };
 
@@ -173,10 +211,22 @@ export function ReviewView({
   );
   const nextDue = upcoming.find((c) => !isReviewDue(c));
   const sessionTotal = reviewedCount + dueCards.length;
-  const allClearedThisSession = reviewedCount > 0 && dueCards.length === 0 && !renderedItem;
+  const missedCount = reviewedCount - correctCount;
+  const sessionFinished = reviewedCount > 0 && dueCards.length === 0 && !renderedItem;
+  const allClearedThisSession = sessionFinished && correctCount > 0 && missedCount === 0;
+
+  useEffect(() => {
+    if (sessionFinished) {
+      completeHeadingRef.current?.focus();
+    }
+  }, [sessionFinished]);
 
   return (
     <div className="stack-page">
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {statusAnnouncement}
+      </div>
+
       <header className="screen-head">
         <div>
           <h1 className="screen-title">Review</h1>
@@ -225,13 +275,22 @@ export function ReviewView({
                 title="Missed applied questions come back with shuffled choices or new values"
               />
             )}
+            {gradedCurrent && lastScheduled && lastScheduled.itemId === currentItem?.id && (
+              <span
+                className={`review-sched-pill tabular ${lastScheduled.rating === 1 ? "is-missed" : "is-scheduled"}`}
+              >
+                {lastScheduled.text}
+              </span>
+            )}
           </div>
           <ItemView
             key={`${renderedItem.id}-${presented?.reps ?? 0}-${presented?.lapses ?? 0}`}
             item={renderedItem}
             streak={reviewStreak}
+            allowRetry={false}
+            autoFocusStem={hasAdvanced}
             onGraded={(g, r) => void handleGraded(g, r)}
-            hotkeys
+            hotkeys={singleKeyShortcuts}
             onNext={goNext}
             nextLabel={dueCards.length > 0 ? "Next card" : "Finish"}
           />
@@ -258,30 +317,45 @@ export function ReviewView({
         </section>
       ) : (
         <section className={`sheet review-empty ${allClearedThisSession ? "sheet-celebrate" : ""}`}>
-          <CelebrationBurst active={allClearedThisSession} triggerKey={reviewedCount} tone="emerald" count={28} spread={1.1} />
+          <CelebrationBurst
+            active={allClearedThisSession}
+            triggerKey={reviewedCount}
+            tone="emerald"
+            count={28}
+            spread={1.1}
+          />
           {allClearedThisSession && (
             <span className="celebrate-kicker">
               <SparkleIcon size={13} />
               <span>Review session complete</span>
             </span>
           )}
-          <h2 className="sheet-title">
+          <h2 ref={completeHeadingRef} tabIndex={-1} className="sheet-title">
             <CheckCircleIcon size={19} className={allClearedThisSession ? "k-icon-draw" : undefined} />
-            <span>All caught up</span>
+            <span>{sessionFinished && missedCount > 0 ? "Review session finished" : "All caught up"}</span>
           </h2>
           <p className="k-muted-text tabular">
-            {allClearedThisSession
-              ? `You cleared ${reviewedCount} review card${reviewedCount === 1 ? "" : "s"} this session. `
-              : ""}
-            {nextDue ? `The next card is due ${formatDue(nextDue.dueAt).toLowerCase()}.` : "No cards are scheduled."}
+            {sessionFinished && missedCount > 0 ? (
+              <>
+                Session finished — {correctCount} of {reviewedCount} recalled. {missedCount} missed card
+                {missedCount === 1 ? "" : "s"} return{missedCount === 1 ? "s" : ""} in 10 min.
+              </>
+            ) : (
+              <>
+                {allClearedThisSession
+                  ? `You cleared ${reviewedCount} review card${reviewedCount === 1 ? "" : "s"} this session. `
+                  : ""}
+                {nextDue ? `The next card is due ${formatDue(nextDue.dueAt).toLowerCase()}.` : "No cards are scheduled."}
+              </>
+            )}
           </p>
         </section>
       )}
 
       {examCards.length > 0 && (
-        <section className="sheet">
+        <section className="sheet" aria-labelledby={comingUpHeadingId}>
           <div className="k-section-head">
-            <h2 className="sheet-title" style={{ margin: 0 }}>
+            <h2 id={comingUpHeadingId} className="sheet-title" style={{ margin: 0 }}>
               Coming up
             </h2>
           </div>
@@ -296,10 +370,7 @@ export function ReviewView({
               </div>
             ))}
           </div>
-          <table
-            className="k-table review-table"
-            data-tells-ok="clipped-text one line per card keeps the schedule scannable; the full question shows on hover and when it comes due"
-          >
+          <table className="k-table review-table" aria-labelledby={comingUpHeadingId}>
             <thead>
               <tr>
                 <th scope="col">Question</th>
@@ -312,11 +383,28 @@ export function ReviewView({
               {upcoming.map((c) => {
                 const it = itemsById.get(c.itemId);
                 const due = isReviewDue(c);
+                const fullPrompt = it ? itemPrompt(it) : c.itemId;
+                const isLong = fullPrompt.length > PROMPT_TRUNCATE_AT;
+                const isExpanded = Boolean(expandedRowIds[c.itemId]);
                 return (
                   <tr key={c.itemId}>
-                    <td className="review-q" title={it ? itemPrompt(it) : undefined}>
-                      {it ? itemPrompt(it) : c.itemId}
-                    </td>
+                    <th scope="row" className="review-q-cell">
+                      <span className={`review-q-text ${isLong && !isExpanded ? "is-clamped" : ""}`.trim()}>
+                        {fullPrompt}
+                      </span>
+                      {isLong && (
+                        <button
+                          type="button"
+                          className="review-q-toggle"
+                          aria-expanded={isExpanded}
+                          onClick={() =>
+                            setExpandedRowIds((prev) => ({ ...prev, [c.itemId]: !prev[c.itemId] }))
+                          }
+                        >
+                          {isExpanded ? "Show less" : "Show full prompt"}
+                        </button>
+                      )}
+                    </th>
                     <td>{it ? TYPE_LABEL[it.type] : "–"}</td>
                     <td className="tabular">{c.lapses}</td>
                     <td>

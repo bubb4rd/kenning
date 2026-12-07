@@ -56,7 +56,12 @@ export function useFloatingPosition(
 
   useLayoutEffect(() => {
     if (!open) return;
+    let lastLayerW = -1;
+    let lastLayerH = -1;
+    let placing = false;
+
     const place = () => {
+      if (placing) return;
       const anchor = anchorRef.current;
       const layer = layerRef.current;
       if (!anchor || !layer) return;
@@ -68,42 +73,55 @@ export function useFloatingPosition(
         return;
       }
 
-      // Measure at natural size: drop the previous height cap first.
-      layer.style.maxHeight = "none";
-      if (matchWidth) layer.style.minWidth = `${Math.round(a.width)}px`;
-      const natural = layer.getBoundingClientRect();
-      const w = natural.width;
-      const h = maxHeight ? Math.min(natural.height, maxHeight) : natural.height;
+      placing = true;
+      try {
+        // Measure at natural size: drop the previous height cap first.
+        layer.style.maxHeight = "none";
+        if (matchWidth) layer.style.minWidth = `${Math.round(a.width)}px`;
+        const natural = layer.getBoundingClientRect();
+        const w = natural.width;
+        const h = maxHeight ? Math.min(natural.height, maxHeight) : natural.height;
 
-      let top: number;
-      let left: number;
-      let side: FloatingPlacement;
-      let room: number;
+        let top: number;
+        let left: number;
+        let side: FloatingPlacement | "left";
+        let room: number;
 
-      if (placement === "right") {
-        side = "right";
-        left = a.right + gap;
-        if (left + w > vw - VIEWPORT_MARGIN) left = Math.max(VIEWPORT_MARGIN, a.left - gap - w);
-        room = vh - VIEWPORT_MARGIN * 2;
-        top = clamp(a.top, VIEWPORT_MARGIN, vh - VIEWPORT_MARGIN - Math.min(h, room));
-      } else {
-        const below = vh - a.bottom - gap - VIEWPORT_MARGIN;
-        const above = a.top - gap - VIEWPORT_MARGIN;
-        if (placement === "bottom") side = h <= below || below >= above ? "bottom" : "top";
-        else side = h <= above || above >= below ? "top" : "bottom";
-        room = side === "bottom" ? below : above;
-        const shown = Math.min(h, room);
-        top = side === "bottom" ? a.bottom + gap : a.top - gap - shown;
-        const ideal = align === "center" ? a.left + a.width / 2 - w / 2 : a.left;
-        left = clamp(ideal, VIEWPORT_MARGIN, vw - VIEWPORT_MARGIN - w);
+        if (placement === "right") {
+          side = "right";
+          left = a.right + gap;
+          if (left + w > vw - VIEWPORT_MARGIN) {
+            left = Math.max(VIEWPORT_MARGIN, a.left - gap - w);
+            side = "left";
+          }
+          room = Math.max(0, vh - VIEWPORT_MARGIN * 2);
+          top = clamp(a.top, VIEWPORT_MARGIN, vh - VIEWPORT_MARGIN - Math.min(h, room));
+        } else {
+          const below = Math.max(0, vh - a.bottom - gap - VIEWPORT_MARGIN);
+          const above = Math.max(0, a.top - gap - VIEWPORT_MARGIN);
+          if (placement === "bottom") side = h <= below || below >= above ? "bottom" : "top";
+          else side = h <= above || above >= below ? "top" : "bottom";
+          room = side === "bottom" ? below : above;
+          const shown = Math.min(h, room);
+          top = side === "bottom" ? a.bottom + gap : Math.max(VIEWPORT_MARGIN, a.top - gap - shown);
+          const ideal = align === "center" ? a.left + a.width / 2 - w / 2 : a.left;
+          left = clamp(ideal, VIEWPORT_MARGIN, vw - VIEWPORT_MARGIN - w);
+        }
+
+        const cap = maxHeight ? Math.min(maxHeight, room) : room;
+        const finalCap = Math.max(Math.min(80, room), Math.floor(cap));
+        layer.style.maxHeight = `${finalCap}px`;
+        layer.style.top = `${Math.round(top)}px`;
+        layer.style.left = `${Math.round(left)}px`;
+        layer.dataset.side = side;
+        layer.dataset.placed = "";
+
+        const after = layer.getBoundingClientRect();
+        lastLayerW = Math.round(after.width);
+        lastLayerH = Math.round(after.height);
+      } finally {
+        placing = false;
       }
-
-      const cap = maxHeight ? Math.min(maxHeight, room) : room;
-      layer.style.maxHeight = `${Math.max(80, Math.floor(cap))}px`;
-      layer.style.top = `${Math.round(top)}px`;
-      layer.style.left = `${Math.round(left)}px`;
-      layer.dataset.side = side;
-      layer.dataset.placed = "";
     };
 
     place();
@@ -116,9 +134,23 @@ export function useFloatingPosition(
     };
     window.addEventListener("scroll", schedule, true);
     window.addEventListener("resize", schedule);
-    // The anchor can change size without any scroll or resize (sidebar collapsing mid-animation).
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => schedule());
+    // Watch both anchor (sidebar animation) and layer (filtering shrinking an upward-flipped list).
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver((entries) => {
+            if (placing) return;
+            for (const entry of entries) {
+              if (entry.target === layerRef.current) {
+                const { width, height } = entry.target.getBoundingClientRect();
+                if (Math.round(width) === lastLayerW && Math.round(height) === lastLayerH) continue;
+              }
+              schedule();
+              return;
+            }
+          });
     if (anchorRef.current) observer?.observe(anchorRef.current);
+    if (layerRef.current) observer?.observe(layerRef.current);
     return () => {
       observer?.disconnect();
       cancelAnimationFrame(frame);

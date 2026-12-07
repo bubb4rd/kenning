@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   PROVIDER_CATALOG,
   type AIConfig,
@@ -40,10 +40,23 @@ function osKeychainLabel(): string {
 export function SettingsView({
   config,
   onChange,
+  singleKeyShortcuts = true,
+  onSingleKeyShortcutsChange,
 }: {
   config: AIConfig;
   onChange: (next: AIConfig) => void;
+  singleKeyShortcuts?: boolean;
+  onSingleKeyShortcutsChange?: (v: boolean) => void;
 }) {
+  const noAiId = useId();
+  const noAiLabelId = useId();
+  const shortcutsId = useId();
+  const shortcutsLabelId = useId();
+  const shortcutsDescId = useId();
+  const localPbqId = useId();
+  const localPbqLabelId = useId();
+  const localPbqDescId = useId();
+
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, ProviderStatus>>>({});
   const [draftKeys, setDraftKeys] = useState<Partial<Record<ProviderId, string>>>({});
   const [message, setMessage] = useState<string | null>(null);
@@ -236,9 +249,36 @@ export function SettingsView({
           <h2 className="sheet-title">{stateTitle}</h2>
           <p className="k-muted-text">{stateDetail}</p>
         </div>
-        <div className="switch-row" onClick={() => toggleNoAi(!config.noAiMode)}>
-          <Switch checked={config.noAiMode} onChange={toggleNoAi} label="No-AI mode" />
-          <strong>No-AI mode</strong>
+        <label className="switch-row" htmlFor={noAiId}>
+          <Switch id={noAiId} checked={config.noAiMode} onChange={toggleNoAi} aria-labelledby={noAiLabelId} />
+          <strong id={noAiLabelId}>No-AI mode</strong>
+        </label>
+      </section>
+
+      <section className="sheet">
+        <h2 className="sheet-title" style={{ marginBottom: 4 }}>
+          Keyboard &amp; accessibility
+        </h2>
+        <p className="k-muted-text provider-group-sub">
+          Control single-key study shortcuts across Practice, Learn, Drill, Review, and Exam modes.
+        </p>
+        <div style={{ marginTop: 12 }}>
+          <label className="switch-row" htmlFor={shortcutsId}>
+            <Switch
+              id={shortcutsId}
+              checked={singleKeyShortcuts}
+              onChange={(v) => onSingleKeyShortcutsChange?.(v)}
+              aria-labelledby={shortcutsLabelId}
+              aria-describedby={shortcutsDescId}
+            />
+            <span>
+              <strong id={shortcutsLabelId}>Single-key study shortcuts</strong>
+              <span id={shortcutsDescId} className="k-muted-text">
+                : allow A–H, 1–9, T/F, and N/P/M to select answers and navigate questions. Turn off for speech input or
+                assistive-technology compatibility.
+              </span>
+            </span>
+          </label>
         </div>
       </section>
 
@@ -391,14 +431,21 @@ export function SettingsView({
           </div>
           {group.items.some((p) => p.kind === "local") && (
             <div style={{ marginTop: 12 }}>
-              <div className="switch-row" onClick={() => onChange({ ...config, allowLocalPbq: !config.allowLocalPbq })}>
+              <label className="switch-row" htmlFor={localPbqId}>
                 <Switch
+                  id={localPbqId}
                   checked={config.allowLocalPbq}
                   onChange={(v) => onChange({ ...config, allowLocalPbq: v })}
-                  label="Allow local models to generate PBQs"
+                  aria-labelledby={localPbqLabelId}
+                  aria-describedby={localPbqDescId}
                 />
-                <span>Let local models write PBQs (off by default; small models get them wrong)</span>
-              </div>
+                <span>
+                  <strong id={localPbqLabelId}>Let local models write PBQs</strong>{" "}
+                  <span id={localPbqDescId} className="k-muted-text">
+                    (off by default; small models get them wrong)
+                  </span>
+                </span>
+              </label>
             </div>
           )}
         </section>

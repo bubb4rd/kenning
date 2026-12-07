@@ -40,7 +40,7 @@ button:disabled {
 /* Text fields. :where() keeps specificity at a bare element so context rules still win. */
 input:where(:not([type="checkbox"], [type="radio"], [type="range"])),
 textarea {
-  border: 1px solid var(--border-hairline);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   color: var(--ink-primary);
@@ -59,7 +59,7 @@ input:where(:not([type="checkbox"], [type="radio"], [type="range"])) {
 
 input:where(:not([type="checkbox"], [type="radio"], [type="range"])):hover:not(:disabled),
 textarea:hover:not(:disabled) {
-  border-color: var(--border-strong);
+  border-color: var(--ink-secondary);
 }
 
 input:where(:not([type="checkbox"], [type="radio"], [type="range"])):focus,
@@ -418,16 +418,19 @@ pre code {
 .k-segmented {
   display: inline-flex;
   align-items: stretch;
-  gap: 18px;
+  gap: 6px;
   border-bottom: 1px solid var(--border-hairline);
 }
 
 .k-seg-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-width: 36px;
+  min-height: 28px;
   height: 32px;
-  padding: 0 1px;
+  padding: 0 10px;
   margin-bottom: -1px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -441,7 +444,7 @@ pre code {
 }
 
 .k-segmented-sm {
-  gap: 14px;
+  gap: 4px;
 }
 
 .k-segmented-sm .k-seg-btn {
@@ -478,7 +481,7 @@ pre code {
   max-width: 100%;
   height: 36px;
   padding: 7px 30px 7px 10px;
-  border: 1px solid var(--border-hairline);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   box-shadow: var(--shadow-key);
@@ -491,7 +494,7 @@ pre code {
 
 .k-select:hover:not(:disabled) {
   background: var(--bg-surface);
-  border-color: var(--border-strong);
+  border-color: var(--ink-secondary);
 }
 
 .k-select.is-open,
@@ -508,12 +511,12 @@ pre code {
 
 .k-select.is-pass,
 .k-select.is-pass:hover:not(:disabled) {
-  border-color: var(--sem-emerald-border);
+  border-color: var(--sem-emerald);
 }
 
 .k-select.is-fail,
 .k-select.is-fail:hover:not(:disabled) {
-  border-color: var(--sem-rose-border);
+  border-color: var(--sem-rose);
 }
 
 .k-select.is-pass:disabled,
@@ -681,6 +684,7 @@ pre code {
 
 .k-select-opt.is-active {
   background: var(--accent-violet-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent-violet);
 }
 
 .k-select-opt.is-selected {
@@ -765,7 +769,6 @@ pre code {
   font-size: var(--type-micro);
   font-weight: 500;
   line-height: 1.35;
-  pointer-events: none;
   z-index: 95;
   animation: k-float-in-down var(--dur-fast) var(--ease-snappy);
 }
@@ -808,11 +811,11 @@ pre code {
   position: relative;
   display: inline-flex;
   align-items: center;
-  width: 40px;
-  height: 22px;
+  width: 42px;
+  height: 24px;
   padding: 2px;
-  border: 1px solid var(--border-strong);
-  border-radius: 11px;
+  border: 1px solid var(--border-control);
+  border-radius: 12px;
   background: var(--bg-stone);
   box-shadow: none;
   flex: none;
@@ -827,8 +830,8 @@ pre code {
 }
 
 .k-switch-knob {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: #ffffff;
   box-shadow: var(--shadow-raised);
@@ -977,6 +980,10 @@ pre code {
   width: 100%;
 }
 
+.k-item:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .k-item-head {
   display: flex;
   flex-wrap: wrap;
@@ -1075,6 +1082,12 @@ pre code {
   background: var(--bg-canvas);
 }
 
+.k-choice:focus-within,
+.k-choice:has(> input:focus-visible) {
+  outline: 2px solid var(--accent-cobalt);
+  outline-offset: 2px;
+}
+
 .k-choices:disabled .k-choice {
   cursor: default;
   box-shadow: none;
@@ -1163,8 +1176,8 @@ pre code {
 }
 
 .k-choice.k-opt-right .k-choice-key {
-  background: var(--sem-emerald-fill);
-  border-color: var(--sem-emerald-fill);
+  background: var(--sem-emerald);
+  border-color: var(--sem-emerald);
   color: #ffffff;
 }
 
@@ -1207,6 +1220,10 @@ pre code {
   align-items: center;
 }
 
+.k-tf-opt .k-choice-text {
+  flex: 1;
+}
+
 /* ===== Matching & Ordering ===== */
 
 .k-matching ul,
@@ -1235,7 +1252,7 @@ pre code {
     opacity var(--dur-fast) var(--ease-studio);
 }
 
-.k-ordering li {
+.k-ordering li[draggable="true"] {
   cursor: grab;
 }
 
@@ -1301,6 +1318,31 @@ pre code {
   color: var(--sem-rose);
 }
 
+.k-row-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--type-micro);
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+}
+
+.k-row-status.is-pass {
+  color: var(--sem-emerald);
+}
+
+.k-row-status.is-fail {
+  color: var(--sem-rose);
+}
+
+.k-row-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
 li.k-pass,
 tr.k-pass,
 .k-config-row.k-pass {
@@ -1352,6 +1394,7 @@ tr.k-fail,
   border-top: 1px solid var(--border-hairline);
   border-bottom: 1px solid var(--border-hairline);
   overflow-x: auto;
+  max-width: 100%;
   background: transparent;
 }
 
@@ -1373,9 +1416,19 @@ tr.k-fail,
 .k-fw-rules th,
 .k-fw-rules td {
   text-align: left;
-  padding: 8px;
+  padding: 6px 4px;
   border-bottom: 1px solid var(--border-hairline);
   vertical-align: middle;
+}
+
+.k-fw-rules th:first-child,
+.k-fw-rules td:first-child {
+  padding-left: 8px;
+}
+
+.k-fw-rules th:last-child,
+.k-fw-rules td:last-child {
+  padding-right: 8px;
 }
 
 .k-fw-rules th {
@@ -1391,15 +1444,31 @@ tr.k-fail,
 
 .k-fw-rules input {
   width: 100%;
-  min-width: 110px;
+  min-width: 84px;
   min-height: 30px;
-  padding: 5px 8px;
+  padding: 5px 6px;
   font-size: var(--type-small);
 }
 
-/* Table layout squeezes cells to min-content; hold the trigger at its widest option. */
-.k-fw-rules .k-select {
+/* Table layout squeezes cells to min-content; keep triggers compact without clipping in 2-col Practice. */
+.k-fw-rules .k-select,
+.k-fw-rules .k-select-inline {
   min-width: max-content;
+  padding: 5px 22px 5px 7px;
+}
+
+.k-fw-rules .k-select-chevron {
+  right: 6px;
+}
+
+.k-fw-rules .k-row-actions {
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.k-fw-rules .k-icon-btn-sm {
+  width: 26px;
+  height: 26px;
 }
 
 .k-invalid {
@@ -1629,7 +1698,8 @@ tr.k-fail,
   vertical-align: middle;
 }
 
-.k-table tbody tr:last-child td {
+.k-table tbody tr:last-child td,
+.k-table tbody tr:last-child th {
   border-bottom: 0;
 }
 
@@ -1637,6 +1707,12 @@ tr.k-fail,
   font-size: var(--type-micro);
   color: var(--ink-secondary);
   font-weight: 600;
+}
+
+.k-table tbody th {
+  font-size: var(--type-body);
+  color: var(--ink-primary);
+  font-weight: 400;
 }
 
 .k-bar-cell {
@@ -1697,7 +1773,10 @@ tr.k-fail,
 }
 
 .k-chip-active {
-  box-shadow: 0 0 0 2px var(--accent-cobalt);
+  border-color: var(--accent-violet);
+  background: var(--accent-violet-soft);
+  color: var(--accent-violet-text);
+  box-shadow: inset 0 0 0 1px var(--accent-violet);
 }
 
 .k-review-meta-row {
@@ -1806,6 +1885,11 @@ tr.k-fail,
   line-height: 1.6;
 }
 
+.k-artifact-code:focus-visible {
+  outline: 2px solid var(--accent-cobalt);
+  outline-offset: -2px;
+}
+
 .k-log-line {
   display: grid;
   grid-template-columns: 2.2rem 1fr;
@@ -1842,6 +1926,9 @@ tr.k-fail,
   box-shadow: var(--shadow-key);
   font-size: var(--type-small);
   font-weight: 500;
+}
+
+.k-topo-chip[draggable="true"] {
   cursor: grab;
 }
 
@@ -1953,6 +2040,11 @@ tr.k-fail,
   line-height: 1.5;
 }
 
+.k-terminal-log:focus-visible {
+  outline: 2px solid var(--accent-cobalt);
+  outline-offset: -2px;
+}
+
 .k-term-welcome {
   color: #8fa3bf;
   margin: 0 0 8px;
@@ -2061,59 +2153,86 @@ tr.k-fail,
   font-family: var(--font-mono);
 }
 
-.k-svg-pin circle {
+.k-svg-pin:focus-visible {
+  outline: 2px solid var(--accent-cobalt);
+  outline-offset: 2px;
+}
+
+.k-svg-pin > circle {
   stroke-width: 2;
 }
 
-.k-svg-pin text {
+.k-svg-pin > text {
   font-size: 12px;
   font-weight: 700;
   pointer-events: none;
 }
 
-.k-pin-idle circle {
+.k-pin-idle > circle {
   fill: var(--bg-surface);
   stroke: var(--accent-cobalt);
 }
 
-.k-pin-idle text {
+.k-pin-idle > text {
   fill: var(--accent-cobalt);
 }
 
-.k-pin-active circle {
+.k-pin-active > circle {
   fill: var(--accent-cobalt);
   stroke: var(--accent-cobalt);
 }
 
-.k-pin-active text {
+.k-pin-active > text {
   fill: #ffffff;
 }
 
-.k-pin-set circle {
+.k-pin-set > circle {
   fill: var(--accent-cobalt-soft);
   stroke: var(--accent-cobalt);
 }
 
-.k-pin-set text {
+.k-pin-set > text {
   fill: var(--ink-primary);
 }
 
-.k-pin-pass circle {
-  fill: var(--sem-emerald-fill);
-  stroke: var(--sem-emerald-fill);
+.k-pin-pass > circle {
+  fill: var(--sem-emerald);
+  stroke: var(--sem-emerald);
 }
 
-.k-pin-pass text {
+.k-pin-pass > text {
   fill: #ffffff;
 }
 
-.k-pin-fail circle {
-  fill: var(--sem-rose-fill);
-  stroke: var(--sem-rose-fill);
+.k-pin-fail > circle {
+  fill: var(--sem-rose-soft);
+  stroke: var(--sem-rose);
+  stroke-width: 2.2;
+  stroke-dasharray: 4 2.5;
 }
 
-.k-pin-fail text {
+.k-pin-fail > text {
+  fill: var(--sem-rose);
+}
+
+.k-pin-badge circle {
+  stroke: var(--bg-surface);
+  stroke-width: 1.5;
+}
+
+.k-pin-badge.is-pass circle {
+  fill: var(--sem-emerald);
+}
+
+.k-pin-badge.is-fail circle {
+  fill: var(--sem-rose);
+}
+
+.k-pin-badge text {
   fill: #ffffff;
+  font-size: 8px;
+  font-weight: 700;
+  pointer-events: none;
 }
 
 /* Flashcard & Short Answer */
@@ -2143,6 +2262,10 @@ tr.k-fail,
 .k-card-back {
   background: var(--bg-surface);
   border-color: var(--accent-cobalt-border);
+}
+
+.k-card-back:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .k-card-answer {
@@ -2592,7 +2715,7 @@ tr.k-fail,
     border-color var(--dur-fast) var(--ease-studio);
 }
 
-.k-topo-chip:hover {
+.k-topo-chip[draggable="true"]:hover {
   transform: translateY(-1px);
   border-color: var(--accent-cobalt);
   box-shadow: var(--shadow-raised);

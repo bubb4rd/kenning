@@ -29,7 +29,7 @@ describe("ItemEditorView", () => {
     );
 
     // Switch item type to Flashcard.
-    await user.click(screen.getByRole("combobox", { name: "Item type" }));
+    await user.click(screen.getByRole("combobox", { name: /^Item type/ }));
     await user.click(screen.getByRole("option", { name: /Flashcard/ }));
 
     await user.type(screen.getByPlaceholderText("Write an original scenario or statement…"), "What does TLS stand for?");
@@ -52,7 +52,7 @@ describe("ItemEditorView", () => {
     }
 
     // Switch item type to Short answer and save another item.
-    await user.click(screen.getByRole("combobox", { name: "Item type" }));
+    await user.click(screen.getByRole("combobox", { name: /^Item type/ }));
     await user.click(screen.getByRole("option", { name: /Short answer/ }));
 
     await user.type(screen.getByPlaceholderText("Write an original scenario or statement…"), "Which TCP port does HTTPS use?");
@@ -92,7 +92,7 @@ describe("ItemEditorView", () => {
     );
 
     // Select existing item q-1 from "Edit existing or create new".
-    await user.click(screen.getByRole("combobox", { name: "Edit existing or create new" }));
+    await user.click(screen.getByRole("combobox", { name: /^Edit existing or create new/ }));
     await user.click(screen.getByRole("option", { name: /Which protocol assigns IPv4 addresses/ }));
 
     const stemBox = screen.getByPlaceholderText("Write an original scenario or statement…") as HTMLTextAreaElement;

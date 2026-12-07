@@ -24,7 +24,7 @@ describe("Select", () => {
     const user = userEvent.setup();
     render(<Select aria-label="Empty picker" value="" options={[]} onChange={() => {}} />);
 
-    await user.click(screen.getByRole("combobox", { name: "Empty picker" }));
+    await user.click(screen.getByRole("combobox", { name: /^Empty picker/ }));
     expect(screen.getByText("No options available.")).toBeTruthy();
   });
 
@@ -45,8 +45,8 @@ describe("Select", () => {
       />,
     );
 
-    await user.click(screen.getByRole("combobox", { name: "Protocol" }));
-    const search = screen.getByRole("combobox", { name: "Filter options" });
+    await user.click(screen.getByRole("combobox", { name: /^Protocol/ }));
+    const search = screen.getByRole("combobox", { name: "Filter Protocol" });
 
     await user.type(search, "zzz");
     expect(screen.getByText("No matches for “zzz”.")).toBeTruthy();
@@ -295,8 +295,8 @@ describe("ItemView bodies", () => {
     });
 
     render(<ItemView item={hotspotItem} />);
-    const pinA = screen.getByRole("button", { name: "Select pin A" });
-    const pinB = screen.getByRole("button", { name: "Select pin B" });
+    const pinA = screen.getByRole("button", { name: /^Pin A\b/ });
+    const pinB = screen.getByRole("button", { name: /^Pin B\b/ });
 
     expect(pinA.getAttribute("tabindex")).toBe("0");
     expect(pinB.getAttribute("tabindex")).toBe("0");

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   computeReadiness,
   summarizeDomainMastery,
@@ -33,6 +33,19 @@ export function MasteryView({
   );
   const masteryByObj = useMemo(() => new Map(masteries.map((m) => [m.objectiveId, m])), [masteries]);
   const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);
+  const [filterAnnouncement, setFilterAnnouncement] = useState("");
+  const filterInteractedRef = useRef(false);
+
+  const idPrefix = useId();
+  const readinessHeadingId = `${idPrefix}-readiness`;
+  const domainMapHeadingId = `${idPrefix}-domains`;
+  const multiExamHeadingId = `${idPrefix}-multi-exam`;
+
+  useEffect(() => {
+    setSelectedDomainId((prev) =>
+      prev && exam.blueprint.domains.some((d) => d.id === prev) ? prev : null,
+    );
+  }, [exam.code, exam.blueprint.domains]);
 
   useEffect(() => {
     setSelectedDomainId(null);
@@ -65,9 +78,25 @@ export function MasteryView({
     [pack.exams, masteriesByExam],
   );
 
-  const visibleDomains = selectedDomainId
-    ? exam.blueprint.domains.filter((d) => d.id === selectedDomainId)
-    : exam.blueprint.domains;
+  const selectedDomain = selectedDomainId
+    ? (exam.blueprint.domains.find((d) => d.id === selectedDomainId) ?? null)
+    : null;
+
+  const visibleDomains = selectedDomain ? [selectedDomain] : exam.blueprint.domains;
+
+  const handleSelectDomain = (nextId: string | null) => {
+    filterInteractedRef.current = true;
+    setSelectedDomainId(nextId);
+  };
+
+  useEffect(() => {
+    if (!filterInteractedRef.current) return;
+    if (selectedDomain) {
+      setFilterAnnouncement(`Showing ${selectedDomain.id}.0 ${selectedDomain.title} objectives only.`);
+    } else {
+      setFilterAnnouncement(`Showing all ${exam.blueprint.domains.length} domains.`);
+    }
+  }, [selectedDomain, exam.blueprint.domains.length]);
 
   const fixFirst = useMemo(
     () => findFixFirst(exam, masteries, itemCountsByObj, domainSummaries),
@@ -79,6 +108,10 @@ export function MasteryView({
 
   return (
     <div className="stack-page">
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {filterAnnouncement}
+      </div>
+
       <header className="screen-head">
         <div>
           <h1 className="screen-title">Mastery</h1>
@@ -93,8 +126,10 @@ export function MasteryView({
       </header>
 
       <div className="mastery-hero-grid">
-        <section className="sheet readiness-sheet">
-          <h2 className="sheet-title readiness-title">Readiness</h2>
+        <section className="sheet readiness-sheet" aria-labelledby={readinessHeadingId}>
+          <h2 id={readinessHeadingId} className="sheet-title readiness-title">
+            Readiness
+          </h2>
 
           {calibrated ? (
             <>
@@ -114,25 +149,38 @@ export function MasteryView({
             </>
           ) : (
             <div className="uncalibrated-box">
-              <span className="uncalibrated-score tabular">– / {exam.blueprint.scale.max}</span>
-              <div style={{ width: "100%", display: "flex", alignItems: "center", gap: 8 }}>
+              <span className="uncalibrated-score tabular">
+                <span aria-hidden="true">–</span>
+                <span className="sr-only">No score estimate yet</span> / {exam.blueprint.scale.max}
+              </span>
+              <div
+                style={{ width: "100%", display: "flex", alignItems: "center", gap: 8 }}
+                role="progressbar"
+                aria-label="Objectives started"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(coverageRatio * 100)}
+              >
                 <BarStrip value={coverageRatio} segments={16} tone="cobalt" />
-                <span className="k-muted-text tabular">{Math.round(coverageRatio * 100)}%</span>
+                <span className="k-muted-text tabular" aria-hidden="true">
+                  {Math.round(coverageRatio * 100)}%
+                </span>
               </div>
               <p className="readiness-foot">{readiness.reason}</p>
             </div>
           )}
         </section>
 
-        <section className="sheet domain-map-sheet">
+        <section className="sheet domain-map-sheet" aria-labelledby={domainMapHeadingId}>
           <div className="k-section-head" style={{ marginBottom: 0 }}>
-            <h2 className="sheet-title" style={{ margin: 0 }}>
+            <h2 id={domainMapHeadingId} className="sheet-title" style={{ margin: 0 }}>
               By domain
             </h2>
             <span className="domain-legend k-muted-text">
               <span className="domain-legend-tick" aria-hidden="true" /> {Math.round(TARGET * 100)}% target
             </span>
           </div>
+          <p className="k-muted-text domain-filter-hint">Select a domain to filter objectives below</p>
 
           <ul className="domain-rows">
             {domainSummaries.map((d) => {
@@ -146,26 +194,23 @@ export function MasteryView({
                     type="button"
                     className={`domain-row ${isSelected ? "is-selected" : ""}`}
                     aria-pressed={isSelected}
-                    onClick={() => setSelectedDomainId(isSelected ? null : d.domainId)}
+                    onClick={() => handleSelectDomain(isSelected ? null : d.domainId)}
                   >
                     <span className="domain-row-name">
                       <span className="tabular domain-row-id">{d.domainId}.0</span> {d.title}
                       {isFix && <span className="domain-row-fix">Fix first</span>}
                     </span>
                     <span className="domain-row-weight tabular">{Math.round(d.weight * 100)}% of exam</span>
-                    <span
-                      className="domain-row-bar"
-                      role="meter"
-                      aria-label={`${d.title} mastery`}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={pct ?? 0}
-                      aria-valuetext={pct === null ? "Not started" : `${pct}%, target ${Math.round(TARGET * 100)}%`}
-                    >
+                    <span className="domain-row-bar" aria-hidden="true">
                       <span className={`domain-row-fill ${tone}`} style={{ width: `${pct ?? 0}%` }} />
                       <span className="domain-row-target" style={{ left: `${TARGET * 100}%` }} />
                     </span>
-                    <span className={`domain-row-pct tabular ${tone}`}>{pct === null ? "–" : `${pct}%`}</span>
+                    <span className={`domain-row-pct tabular ${tone}`} aria-hidden="true">
+                      {pct === null ? "–" : `${pct}%`}
+                    </span>
+                    <span className="sr-only">
+                      {pct === null ? ", not started" : `, ${pct}% mastery, target ${Math.round(TARGET * 100)}%`}
+                    </span>
                   </button>
                 </li>
               );
@@ -205,9 +250,9 @@ export function MasteryView({
       </div>
 
       {pack.exams.length > 1 && (
-        <section className="sheet">
+        <section className="sheet" aria-labelledby={multiExamHeadingId}>
           <div className="k-section-head">
-            <h2 className="sheet-title" style={{ margin: 0 }}>
+            <h2 id={multiExamHeadingId} className="sheet-title" style={{ margin: 0 }}>
               {pack.certification.name} multi-exam readiness
             </h2>
             <StatusBadge
@@ -220,12 +265,21 @@ export function MasteryView({
               <button
                 key={ce.code}
                 type="button"
+                aria-pressed={ce.code === exam.code}
                 className={`cert-exam-card ${ce.code === exam.code ? "cert-exam-active" : ""}`}
                 onClick={() => onSelectExam(ce.code)}
               >
                 <strong className="tabular">{ce.code}</strong>
                 <span className="k-muted-text tabular">
-                  {ce.attemptedCount}/{ce.totalObjectives} objectives, avg {ce.avgPct === null ? "–" : `${ce.avgPct}%`}
+                  {ce.attemptedCount}/{ce.totalObjectives} objectives, avg{" "}
+                  {ce.avgPct === null ? (
+                    <>
+                      <span aria-hidden="true">–</span>
+                      <span className="sr-only">not started</span>
+                    </>
+                  ) : (
+                    `${ce.avgPct}%`
+                  )}
                 </span>
                 <StatusBadge
                   status={ce.ready ? "correct" : "due"}
@@ -237,17 +291,29 @@ export function MasteryView({
         </section>
       )}
 
+      {selectedDomain && (
+        <div className="mastery-filter-bar">
+          <span className="tabular">
+            Showing {selectedDomain.id}.0 {selectedDomain.title} only
+          </span>
+          <Button variant="quiet" size="sm" onClick={() => handleSelectDomain(null)}>
+            Show all domains
+          </Button>
+        </div>
+      )}
+
       {visibleDomains.map((domain) => {
         const objs = exam.objectives.filter((o) => o.domainId === domain.id);
+        const domainHeadingId = `${idPrefix}-domain-${domain.id}`;
         return (
-          <section key={domain.id} className="sheet">
+          <section key={domain.id} className="sheet" aria-labelledby={domainHeadingId}>
             <div className="k-section-head">
-              <h2 className="sheet-title" style={{ margin: 0 }}>
+              <h2 id={domainHeadingId} className="sheet-title" style={{ margin: 0 }}>
                 <span className="tabular">{domain.id}.0</span> {domain.title}
               </h2>
               <span className="k-muted-text tabular">{Math.round(domain.weight * 100)}% of exam</span>
             </div>
-            <table className="k-table">
+            <table className="k-table" aria-labelledby={domainHeadingId}>
               <thead>
                 <tr>
                   <th scope="col">Objective</th>
@@ -264,9 +330,9 @@ export function MasteryView({
                   const count = itemCountsByObj.get(o.id) ?? 0;
                   return (
                     <tr key={o.id}>
-                      <td>
+                      <th scope="row" className="mastery-obj-cell">
                         <strong className="tabular">{o.id}</strong> {o.title}
-                      </td>
+                      </th>
                       <td className="tabular">{count}</td>
                       <td className="tabular">{m ? `${m.correctCount}/${m.attempts}` : "0"}</td>
                       <td>
@@ -289,6 +355,7 @@ export function MasteryView({
                           size="sm"
                           icon={<PlayIcon size={12} />}
                           disabled={count === 0}
+                          aria-label={`Practice ${o.id} ${o.title}`}
                           onClick={() => onPracticeObjective(o.id)}
                         >
                           Practice
