@@ -739,6 +739,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setSource("all");
     setObjectiveFilter("all");
     setAdaptiveReason(null);
+    setRecentPractice([]);
     setPracticeStreak(0);
     setPracticeBurstKey(0);
     setRetestQueue([]);
@@ -758,6 +759,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   useEffect(() => {
     setObjectiveFilter("all");
     setAdaptiveReason(null);
+    setRecentPractice([]);
     setPracticeStreak(0);
     setPracticeBurstKey(0);
     setRetestQueue([]);
@@ -914,13 +916,14 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   }, [examItems, exam, source]);
   const sourceCount = source === "all" ? examItems.length : examItems.filter((i) => i.provenance.origin === source).length;
 
-  // Once this exam's history has loaded, start Practice on the first question still unsolved
-  // instead of question 1 every launch. Runs once per pack/exam; later picks are the learner's.
+  // Once this exam's history has loaded, start Practice on the first unseen question
+  // (falling back to the first unsolved question) instead of question 1 every launch.
+  // Runs once per pack/exam; later picks are the learner's.
   useEffect(() => {
     const key = `${pack.id}:${exam.code}`;
     if (loadedKey !== key || practiceStartRef.current === key) return;
     practiceStartRef.current = key;
-    const firstOpen = items.find((i) => !results[i.id]?.correct);
+    const firstOpen = items.find((i) => !results[i.id]) ?? items.find((i) => !results[i.id]?.correct);
     const untouched = selectedId === items[0]?.id || !items.some((i) => i.id === selectedId);
     if (firstOpen && untouched) setSelectedId(firstOpen.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately keyed on the load, not on every answer
@@ -1004,7 +1007,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     );
     setResults((r) => ({ ...r, [selected.id]: g }));
     setLastPracticeAttempt({ itemId: (renderedItem ?? selected).id, grade: g, response });
-    setRecentPractice((prev) => [...prev.slice(-8), { id: selected.id, type: selected.type }]);
+    setRecentPractice((prev) => [...prev.slice(-49), { id: selected.id, type: selected.type }]);
     if (!storage) return;
     const elapsedMs = Math.max(0, Date.now() - itemOpenedAt.current);
     await storage.repo.recordResponse({
@@ -1025,14 +1028,27 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       return;
     }
     const masteries = masteriesByExam[exam.code] ?? [];
-    const pick = selectNextAdaptiveItem(exam, items, masteries, recentPractice);
+    const pick = selectNextAdaptiveItem(exam, items, masteries, recentPractice, undefined, {
+      latestGrades: results,
+      reviewCards: reviewSchedule,
+      currentItemId: selected?.id,
+    });
     if (!pick) return;
+    if (results[pick.item.id] && canProduceVariant(pick.item)) {
+      const seed = Date.now() + 31;
+      if (pick.item.id === selected?.id) {
+        setVariantSeed(seed);
+      } else {
+        pendingVariantSeedRef.current = seed;
+      }
+    }
+    resetRephrase();
     setPracticeAutoFocus(true);
     setSelectedId(pick.item.id);
     setAdaptiveReason(pick.reason);
   };
 
-  // Next walks the filtered queue to the first question still unsolved, wrapping at the end.
+  // Next walks the filtered queue to the first unseen question, then unsolved, wrapping at the end.
   const goNextQuestion = () => {
     if (dueRetests.length > 0) {
       openRetestItem(dueRetests[0]!);
@@ -1041,8 +1057,11 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     if (!selected || items.length < 2) return;
     const idx = items.findIndex((i) => i.id === selected.id);
     const order = [...items.slice(idx + 1), ...items.slice(0, Math.max(0, idx))];
-    const next = order.find((i) => !results[i.id]?.correct) ?? order[0];
+    const next = order.find((i) => !results[i.id]) ?? order.find((i) => !results[i.id]?.correct) ?? order[0];
     if (!next) return;
+    if (results[next.id] && canProduceVariant(next)) {
+      pendingVariantSeedRef.current = Date.now() + 37;
+    }
     resetRephrase();
     setPracticeAutoFocus(true);
     setSelectedId(next.id);
@@ -1880,6 +1899,8 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     pack={pack}
                     examCode={exam.code}
                     masteries={masteriesByExam[exam.code] ?? []}
+                    latestGrades={results}
+                    historyReady={loadedKey === `${pack.id}:${exam.code}`}
                     aiConfig={aiConfig}
                     repo={storage.repo}
                     singleKeyShortcuts={singleKeyShortcuts}
