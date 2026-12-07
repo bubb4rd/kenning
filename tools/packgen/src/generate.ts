@@ -219,10 +219,10 @@ export function createProvider(name: string, model?: string): TextModelProvider 
       return {
         id: `google:${targetModel}`,
         async generateJson(req) {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`;
           const res = await fetch(url, {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: req.system }] },
               contents: [
@@ -389,6 +389,7 @@ export async function independentSolveCheck(
 }
 
 export interface GenerateItemOptions {
+  examCode?: string;
   objectiveId: string;
   type: ItemType;
   count?: number;
@@ -407,11 +408,21 @@ export async function generateItems(
   provider: TextModelProvider,
   options: GenerateItemOptions,
 ): Promise<GeneratedOutcome> {
-  const exam = pack.exams[0]!;
+  const inferredCode = options.objectiveId.includes(":") ? options.objectiveId.split(":")[0] : undefined;
+  const targetCode = options.examCode ?? inferredCode;
+  const exam = targetCode
+    ? pack.exams.find((e) => e.code === targetCode)
+    : pack.exams[0];
+  if (!exam) {
+    throw new Error(
+      `Unknown exam "${targetCode ?? "(none)"}". Available: ${pack.exams.map((e) => e.code).join(", ")}`,
+    );
+  }
   const objId = normalizeObjectiveId(exam, options.objectiveId);
   if (!objId) {
     throw new Error(`Unknown objective "${options.objectiveId}" in exam ${exam.code}`);
   }
+  const stampedObjective = pack.exams.length > 1 ? `${exam.code}:${objId}` : objId;
   const objective = exam.objectives.find((o) => o.id === objId)!;
   const domain = exam.blueprint.domains.find((d) => d.id === objective.domainId)!;
   const count = options.count ?? 1;
@@ -461,7 +472,7 @@ export async function generateItems(
         typeof raw === "object" && raw !== null
           ? {
               ...(raw as Record<string, unknown>),
-              objectives: [objId],
+              objectives: [stampedObjective],
               provenance: {
                 origin: "kenning_curated",
                 method: "ai_generated",

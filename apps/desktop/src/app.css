@@ -3018,23 +3018,8 @@ body {
     background-color var(--dur-medium) var(--ease-studio);
 }
 
-.review-progress-track span::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 45%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
-  animation: k-progress-sheen 2.6s ease-in-out infinite;
-  pointer-events: none;
-}
-
 .review-progress-track span.is-complete {
   background: var(--sem-emerald-fill);
-}
-
-.review-progress-track span.is-complete::after {
-  animation: none;
-  opacity: 0;
 }
 
 .learn-step-n {
@@ -3119,7 +3104,7 @@ body {
 }
 
 .exam-timer-warn {
-  animation: k-warn-pulse 1.8s var(--ease-studio) infinite;
+  animation: k-partial-pulse 460ms var(--ease-snappy);
 }
 
 .exam-warning {

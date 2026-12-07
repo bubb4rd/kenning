@@ -197,6 +197,7 @@ async function main() {
     case "generate": {
       const file = positional[0];
       if (!file) throw new Error("Missing <pack.json> path");
+      const examCode = typeof flags.exam === "string" ? flags.exam : undefined;
       const objectiveId = typeof flags.objective === "string" ? flags.objective : "";
       const type = (typeof flags.type === "string" ? flags.type : "mcq.single") as ItemType;
       const providerName = typeof flags.provider === "string" ? flags.provider : "claude-cli";
@@ -207,7 +208,7 @@ async function main() {
 
       const pack = Pack.parse(await readJsonFile(file));
       const provider = createProvider(providerName, model);
-      const outcome = await generateItems(pack, provider, { objectiveId, type, count, verify });
+      const outcome = await generateItems(pack, provider, { examCode, objectiveId, type, count, verify });
 
       for (const item of outcome.items) {
         console.log(formatItemForReview(item));

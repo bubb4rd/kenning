@@ -9,6 +9,7 @@
     "packgen": "pnpm --filter @kenning/packgen packgen",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
+    "lint:design": "tells check apps/desktop/src packages/ui/src apps/desktop/index.html",
     "release:check": "node scripts/release-version.mjs check",
     "release:bump": "node scripts/release-version.mjs bump"
   }

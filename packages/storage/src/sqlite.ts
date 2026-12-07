@@ -2,6 +2,7 @@ import {
   EXAM_ELIGIBLE,
   gradeToRating,
   IS_PBQ,
+  isReviewDue,
   normalizeObjectiveId,
   Pack,
   scheduleReview,
@@ -30,9 +31,20 @@ function makeId(prefix: string): string {
 
 export class SqliteRepository implements Repository {
   private readonly db: SqlExecutor;
+  private writeChain: Promise<unknown> = Promise.resolve();
 
   constructor(db: SqlExecutor) {
     this.db = db;
+  }
+
+  /** Serialize multi-statement mutations in-process to prevent interleaved read-modify-write races. */
+  private serialize<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.writeChain.then(fn, fn);
+    this.writeChain = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
   }
 
   async init(): Promise<void> {
@@ -61,88 +73,106 @@ export class SqliteRepository implements Repository {
   }
 
   async upsertPack(pack: Pack): Promise<void> {
-    const now = new Date().toISOString();
-    await this.db.execute(
-      `INSERT INTO course_pack (id, version, title, license, cert_name, cert_vendor, raw_json, installed_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       ON CONFLICT(id) DO UPDATE SET
-         version = excluded.version,
-         title = excluded.title,
-         license = excluded.license,
-         cert_name = excluded.cert_name,
-         cert_vendor = excluded.cert_vendor,
-         raw_json = excluded.raw_json,
-         installed_at = excluded.installed_at`,
-      [
-        pack.id,
-        pack.version,
-        pack.title,
-        pack.license,
-        pack.certification.name,
-        pack.certification.vendor,
-        JSON.stringify(pack),
-        now,
-      ],
-    );
-
-    await this.db.execute(`DELETE FROM blueprint WHERE pack_id = $1`, [pack.id]);
-    await this.db.execute(`DELETE FROM domain WHERE pack_id = $1`, [pack.id]);
-    await this.db.execute(`DELETE FROM objective WHERE pack_id = $1`, [pack.id]);
-    await this.db.execute(`DELETE FROM item WHERE pack_id = $1`, [pack.id]);
-    await this.db.execute(`DELETE FROM item_objective WHERE pack_id = $1`, [pack.id]);
-
-    for (const exam of pack.exams) {
+    return this.serialize(async () => {
+      const now = new Date().toISOString();
       await this.db.execute(
-        `INSERT INTO blueprint (pack_id, exam_code, title, max_questions, minutes, scale_min, scale_max, passing_score, pbq_first)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        `INSERT INTO course_pack (id, version, title, license, cert_name, cert_vendor, raw_json, installed_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT(id) DO UPDATE SET
+           version = excluded.version,
+           title = excluded.title,
+           license = excluded.license,
+           cert_name = excluded.cert_name,
+           cert_vendor = excluded.cert_vendor,
+           raw_json = excluded.raw_json,
+           installed_at = excluded.installed_at`,
         [
           pack.id,
-          exam.code,
-          exam.title,
-          exam.blueprint.maxQuestions,
-          exam.blueprint.minutes,
-          exam.blueprint.scale.min,
-          exam.blueprint.scale.max,
-          exam.blueprint.passingScore,
-          exam.blueprint.pbqFirst ? 1 : 0,
+          pack.version,
+          pack.title,
+          pack.license,
+          pack.certification.name,
+          pack.certification.vendor,
+          JSON.stringify(pack),
+          now,
         ],
       );
-      for (const domain of exam.blueprint.domains) {
-        await this.db.execute(
-          `INSERT INTO domain (pack_id, exam_code, domain_id, title, weight) VALUES ($1, $2, $3, $4, $5)`,
-          [pack.id, exam.code, domain.id, domain.title, domain.weight],
-        );
-      }
-      for (const obj of exam.objectives) {
-        await this.db.execute(
-          `INSERT INTO objective (pack_id, exam_code, objective_id, domain_id, title) VALUES ($1, $2, $3, $4, $5)`,
-          [pack.id, exam.code, obj.id, obj.domainId, obj.title],
-        );
-      }
-    }
 
-    for (const item of pack.items) {
-      await this.db.execute(
-        `INSERT INTO item (pack_id, id, type, difficulty, exam_eligible, is_pbq, provenance_json, payload_json)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [
-          pack.id,
-          item.id,
-          item.type,
-          item.difficulty,
-          EXAM_ELIGIBLE[item.type] ? 1 : 0,
-          IS_PBQ[item.type] ? 1 : 0,
-          JSON.stringify(item.provenance),
-          JSON.stringify(item),
-        ],
-      );
-      for (const objId of item.objectives) {
+      await this.db.execute(`DELETE FROM blueprint WHERE pack_id = $1`, [pack.id]);
+      await this.db.execute(`DELETE FROM domain WHERE pack_id = $1`, [pack.id]);
+      await this.db.execute(`DELETE FROM objective WHERE pack_id = $1`, [pack.id]);
+      await this.db.execute(`DELETE FROM item WHERE pack_id = $1`, [pack.id]);
+      await this.db.execute(`DELETE FROM item_objective WHERE pack_id = $1`, [pack.id]);
+
+      for (const exam of pack.exams) {
         await this.db.execute(
-          `INSERT OR IGNORE INTO item_objective (pack_id, item_id, objective_id) VALUES ($1, $2, $3)`,
-          [pack.id, item.id, objId],
+          `INSERT INTO blueprint (pack_id, exam_code, title, max_questions, minutes, scale_min, scale_max, passing_score, pbq_first)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [
+            pack.id,
+            exam.code,
+            exam.title,
+            exam.blueprint.maxQuestions,
+            exam.blueprint.minutes,
+            exam.blueprint.scale.min,
+            exam.blueprint.scale.max,
+            exam.blueprint.passingScore,
+            exam.blueprint.pbqFirst ? 1 : 0,
+          ],
         );
+        for (const domain of exam.blueprint.domains) {
+          await this.db.execute(
+            `INSERT INTO domain (pack_id, exam_code, domain_id, title, weight) VALUES ($1, $2, $3, $4, $5)`,
+            [pack.id, exam.code, domain.id, domain.title, domain.weight],
+          );
+        }
+        for (const obj of exam.objectives) {
+          await this.db.execute(
+            `INSERT INTO objective (pack_id, exam_code, objective_id, domain_id, title) VALUES ($1, $2, $3, $4, $5)`,
+            [pack.id, exam.code, obj.id, obj.domainId, obj.title],
+          );
+        }
       }
-    }
+
+      for (const item of pack.items) {
+        await this.db.execute(
+          `INSERT INTO item (pack_id, id, type, difficulty, exam_eligible, is_pbq, provenance_json, payload_json)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            pack.id,
+            item.id,
+            item.type,
+            item.difficulty,
+            EXAM_ELIGIBLE[item.type] ? 1 : 0,
+            IS_PBQ[item.type] ? 1 : 0,
+            JSON.stringify(item.provenance),
+            JSON.stringify(item),
+          ],
+        );
+        for (const objId of item.objectives) {
+          await this.db.execute(
+            `INSERT OR IGNORE INTO item_objective (pack_id, item_id, objective_id) VALUES ($1, $2, $3)`,
+            [pack.id, item.id, objId],
+          );
+        }
+      }
+    });
+  }
+
+  async deletePack(packId: string): Promise<void> {
+    return this.serialize(async () => {
+      await this.db.execute(`DELETE FROM item_objective WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM item WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM objective WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM domain WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM blueprint WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM response WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM mastery WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM review_schedule WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM exam_session WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM item_report WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM course_pack WHERE id = $1`, [packId]);
+    });
   }
 
   async getPack(packId: string): Promise<Pack | null> {
@@ -184,96 +214,102 @@ export class SqliteRepository implements Repository {
   }
 
   async recordResponse(input: RecordResponseInput): Promise<StoredResponse> {
-    const id = input.id ?? makeId("resp");
-    const createdAt = input.createdAt ?? new Date().toISOString();
-    const elapsedMs = input.elapsedMs ?? 0;
+    return this.serialize(async () => {
+      const id = input.id ?? makeId("resp");
+      const createdAt = input.createdAt ?? new Date().toISOString();
+      const elapsedMs = input.elapsedMs ?? 0;
 
-    await this.db.execute(
-      `INSERT INTO response (id, pack_id, exam_code, exam_session_id, item_id, mode, response_json, grade_json, score, correct, elapsed_ms, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-      [
+      await this.db.execute(
+        `INSERT INTO response (id, pack_id, exam_code, exam_session_id, item_id, mode, response_json, grade_json, score, correct, elapsed_ms, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [
+          id,
+          input.pack.id,
+          input.examCode,
+          input.examSessionId ?? null,
+          input.item.id,
+          input.mode,
+          JSON.stringify(input.response),
+          JSON.stringify(input.grade),
+          input.grade.score,
+          input.grade.correct ? 1 : 0,
+          elapsedMs,
+          createdAt,
+        ],
+      );
+
+      const exam = input.pack.exams.find((e) => e.code === input.examCode) ?? input.pack.exams[0];
+      if (exam) {
+        for (const ref of input.item.objectives) {
+          const objId = normalizeObjectiveId(exam, ref);
+          if (!objId) continue;
+          const existingRows = await this.db.select<{
+            score: number;
+            attempts: number;
+            correct_count: number;
+          }>(
+            `SELECT score, attempts, correct_count FROM mastery
+             WHERE pack_id = $1 AND exam_code = $2 AND objective_id = $3`,
+            [input.pack.id, exam.code, objId],
+          );
+          const existing = existingRows[0]
+            ? {
+                score: Number(existingRows[0].score),
+                attempts: Number(existingRows[0].attempts),
+                correctCount: Number(existingRows[0].correct_count),
+              }
+            : null;
+          const next = updateMastery(existing, input.item.difficulty, input.grade.score, input.grade.correct);
+          await this.db.execute(
+            `INSERT INTO mastery (pack_id, exam_code, objective_id, score, attempts, correct_count, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
+             ON CONFLICT(pack_id, exam_code, objective_id) DO UPDATE SET
+               score = excluded.score,
+               attempts = excluded.attempts,
+               correct_count = excluded.correct_count,
+               updated_at = excluded.updated_at`,
+            [input.pack.id, exam.code, objId, next.score, next.attempts, next.correctCount, createdAt],
+          );
+        }
+      }
+
+      // Update FSRS spaced-repetition schedule for this item.
+      const existingCards = await this.db.select<ReviewRow>(
+        `SELECT * FROM review_schedule WHERE pack_id = $1 AND item_id = $2`,
+        [input.pack.id, input.item.id],
+      );
+      const prevCard = existingCards[0] ? rowToReviewCard(existingCards[0]) : null;
+      const rating = gradeToRating(input.grade, elapsedMs, input.response);
+      const nextCard = scheduleReview(prevCard, input.pack.id, input.item.id, rating, createdAt);
+      await this.upsertReviewCard(nextCard);
+
+      return {
         id,
-        input.pack.id,
-        input.examCode,
-        input.examSessionId ?? null,
-        input.item.id,
-        input.mode,
-        JSON.stringify(input.response),
-        JSON.stringify(input.grade),
-        input.grade.score,
-        input.grade.correct ? 1 : 0,
+        packId: input.pack.id,
+        examCode: input.examCode,
+        examSessionId: input.examSessionId ?? null,
+        itemId: input.item.id,
+        mode: input.mode,
+        response: input.response,
+        grade: input.grade,
+        score: input.grade.score,
+        correct: input.grade.correct,
         elapsedMs,
         createdAt,
-      ],
-    );
-
-    const exam = input.pack.exams.find((e) => e.code === input.examCode) ?? input.pack.exams[0];
-    if (exam) {
-      for (const ref of input.item.objectives) {
-        const objId = normalizeObjectiveId(exam, ref);
-        if (!objId) continue;
-        const existingRows = await this.db.select<{
-          score: number;
-          attempts: number;
-          correct_count: number;
-        }>(
-          `SELECT score, attempts, correct_count FROM mastery
-           WHERE pack_id = $1 AND exam_code = $2 AND objective_id = $3`,
-          [input.pack.id, exam.code, objId],
-        );
-        const existing = existingRows[0]
-          ? {
-              score: Number(existingRows[0].score),
-              attempts: Number(existingRows[0].attempts),
-              correctCount: Number(existingRows[0].correct_count),
-            }
-          : null;
-        const next = updateMastery(existing, input.item.difficulty, input.grade.score, input.grade.correct);
-        await this.db.execute(
-          `INSERT INTO mastery (pack_id, exam_code, objective_id, score, attempts, correct_count, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
-           ON CONFLICT(pack_id, exam_code, objective_id) DO UPDATE SET
-             score = excluded.score,
-             attempts = excluded.attempts,
-             correct_count = excluded.correct_count,
-             updated_at = excluded.updated_at`,
-          [input.pack.id, exam.code, objId, next.score, next.attempts, next.correctCount, createdAt],
-        );
-      }
-    }
-
-    // Update FSRS spaced-repetition schedule for this item.
-    const existingCards = await this.db.select<ReviewRow>(
-      `SELECT * FROM review_schedule WHERE pack_id = $1 AND item_id = $2`,
-      [input.pack.id, input.item.id],
-    );
-    const prevCard = existingCards[0] ? rowToReviewCard(existingCards[0]) : null;
-    const rating = gradeToRating(input.grade, elapsedMs);
-    const nextCard = scheduleReview(prevCard, input.pack.id, input.item.id, rating, createdAt);
-    await this.upsertReviewCard(nextCard);
-
-    return {
-      id,
-      packId: input.pack.id,
-      examCode: input.examCode,
-      examSessionId: input.examSessionId ?? null,
-      itemId: input.item.id,
-      mode: input.mode,
-      response: input.response,
-      grade: input.grade,
-      score: input.grade.score,
-      correct: input.grade.correct,
-      elapsedMs,
-      createdAt,
-    };
+      };
+    });
   }
 
   async listResponses(
     packId: string,
-    opts: { itemId?: string; mode?: string; limit?: number } = {},
+    opts: { examCode?: string; itemId?: string; mode?: string; limit?: number } = {},
   ): Promise<StoredResponse[]> {
     const clauses = ["pack_id = $1"];
     const params: unknown[] = [packId];
+    if (opts.examCode) {
+      params.push(opts.examCode);
+      clauses.push(`exam_code = $${params.length}`);
+    }
     if (opts.itemId) {
       params.push(opts.itemId);
       clauses.push(`item_id = $${params.length}`);
@@ -316,11 +352,16 @@ export class SqliteRepository implements Repository {
     }));
   }
 
-  async getLatestGradesByItem(packId: string): Promise<Record<string, Grade>> {
-    const rows = await this.db.select<{ item_id: string; grade_json: string }>(
-      `SELECT item_id, grade_json FROM response WHERE pack_id = $1 ORDER BY created_at ASC, rowid ASC`,
-      [packId],
-    );
+  async getLatestGradesByItem(packId: string, examCode?: string): Promise<Record<string, Grade>> {
+    const rows = examCode
+      ? await this.db.select<{ item_id: string; grade_json: string }>(
+          `SELECT item_id, grade_json FROM response WHERE pack_id = $1 AND exam_code = $2 ORDER BY created_at ASC, rowid ASC`,
+          [packId, examCode],
+        )
+      : await this.db.select<{ item_id: string; grade_json: string }>(
+          `SELECT item_id, grade_json FROM response WHERE pack_id = $1 ORDER BY created_at ASC, rowid ASC`,
+          [packId],
+        );
     const out: Record<string, Grade> = {};
     for (const r of rows) {
       out[r.item_id] = JSON.parse(r.grade_json) as Grade;
@@ -352,6 +393,27 @@ export class SqliteRepository implements Repository {
     }));
   }
 
+  async upsertMastery(mastery: ObjectiveMastery): Promise<void> {
+    await this.db.execute(
+      `INSERT INTO mastery (pack_id, exam_code, objective_id, score, attempts, correct_count, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT(pack_id, exam_code, objective_id) DO UPDATE SET
+         score = excluded.score,
+         attempts = excluded.attempts,
+         correct_count = excluded.correct_count,
+         updated_at = excluded.updated_at`,
+      [
+        mastery.packId,
+        mastery.examCode,
+        mastery.objectiveId,
+        mastery.score,
+        mastery.attempts,
+        mastery.correctCount,
+        mastery.updatedAt,
+      ],
+    );
+  }
+
   async listReviewSchedule(packId: string): Promise<ReviewCard[]> {
     const rows = await this.db.select<ReviewRow>(
       `SELECT * FROM review_schedule WHERE pack_id = $1 ORDER BY due_at ASC`,
@@ -362,10 +424,13 @@ export class SqliteRepository implements Repository {
 
   async getDueReviews(packId: string, nowIso = new Date().toISOString()): Promise<ReviewCard[]> {
     const rows = await this.db.select<ReviewRow>(
-      `SELECT * FROM review_schedule WHERE pack_id = $1 AND due_at <= $2 ORDER BY due_at ASC`,
-      [packId, nowIso],
+      `SELECT * FROM review_schedule WHERE pack_id = $1 ORDER BY due_at ASC`,
+      [packId],
     );
-    return rows.map(rowToReviewCard);
+    return rows
+      .map(rowToReviewCard)
+      .filter((c) => isReviewDue(c, nowIso))
+      .sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt));
   }
 
   async upsertReviewCard(card: ReviewCard): Promise<void> {
@@ -424,6 +489,10 @@ export class SqliteRepository implements Repository {
     );
   }
 
+  async deleteExamSession(sessionId: string): Promise<void> {
+    await this.db.execute(`DELETE FROM exam_session WHERE id = $1`, [sessionId]);
+  }
+
   async getExamSession(sessionId: string): Promise<ExamSession | null> {
     const rows = await this.db.select<ExamSessionRow>(
       `SELECT * FROM exam_session WHERE id = $1`,
@@ -460,6 +529,10 @@ export class SqliteRepository implements Repository {
       [report.id, report.packId, report.itemId, report.reason, report.note, report.createdAt],
     );
     return report;
+  }
+
+  async deleteItemReport(reportId: string): Promise<void> {
+    await this.db.execute(`DELETE FROM item_report WHERE id = $1`, [reportId]);
   }
 
   async listItemReports(packId: string): Promise<ItemReport[]> {

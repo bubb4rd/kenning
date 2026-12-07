@@ -25,15 +25,62 @@ export interface SecretResolver {
   getKey(providerId: ProviderId): Promise<string | null>;
 }
 
+class JsonExtractionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "JsonExtractionError";
+  }
+}
+
 function extractJsonObject(text: string): unknown {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenced ? fenced[1]!.trim() : text.trim();
   const start = candidate.indexOf("{");
   const end = candidate.lastIndexOf("}");
-  if (start === -1 || end === -1) {
-    throw new Error("Model output did not contain a JSON object");
+  if (start === -1 || end === -1 || end < start) {
+    throw new JsonExtractionError("Model output did not contain a JSON object");
   }
-  return JSON.parse(candidate.slice(start, end + 1));
+  try {
+    return JSON.parse(candidate.slice(start, end + 1));
+  } catch (err) {
+    throw new JsonExtractionError(
+      `Model output contained invalid JSON: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
+const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
+
+async function fetchWithTimeout(
+  fetchFn: typeof fetch,
+  url: string,
+  init: RequestInit | undefined,
+  timeoutMs: number,
+  retries = 0,
+): Promise<Response> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetchFn(url, { ...init, signal: init?.signal ?? controller.signal });
+      clearTimeout(timer);
+      if (attempt < retries && TRANSIENT_STATUSES.has(res.status)) {
+        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      clearTimeout(timer);
+      lastErr = err;
+      if (err instanceof Error && err.name === "AbortError") {
+        throw new Error(`AI request timed out after ${Math.round(timeoutMs / 1000)}s`);
+      }
+      if (attempt >= retries) throw err;
+      await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+    }
+  }
+  throw lastErr;
 }
 
 async function generateWithRetry<T>(
@@ -48,7 +95,16 @@ async function generateWithRetry<T>(
     const prompt = feedback
       ? `${req.prompt}\n\nYour previous JSON failed validation. Fix these errors and return valid JSON only:\n${feedback}`
       : req.prompt;
-    const raw = await callModel(prompt, jsonSchema);
+    let raw: unknown;
+    try {
+      raw = await callModel(prompt, jsonSchema);
+    } catch (err) {
+      if (err instanceof JsonExtractionError && attempt < maxRetries) {
+        feedback = err.message;
+        continue;
+      }
+      throw err;
+    }
     const parsed = req.schema.safeParse(raw);
     if (parsed.success) return parsed.data;
     feedback = parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
@@ -65,11 +121,14 @@ export function createProviderAdapter(
     cliBridge?: CliBridgeRunner;
     acp?: AcpClientRunner;
     fetchImpl?: typeof fetch;
+    timeoutMs?: number;
   },
 ): AIProvider {
   const entry = PROVIDER_CATALOG.find((p) => p.id === providerId);
   if (!entry) throw new Error(`Unknown provider: ${providerId}`);
   const fetchFn = deps.fetchImpl ?? fetch;
+  const requestTimeoutMs = deps.timeoutMs ?? 90_000;
+  const detectTimeoutMs = Math.min(deps.timeoutMs ?? 5_000, 10_000);
   const model = config.models[providerId] || entry.defaultModel;
   const baseUrl = config.baseUrls[providerId] || entry.defaultBaseUrl;
 
@@ -88,7 +147,7 @@ export function createProviderAdapter(
         try {
           if (providerId === "ollama") {
             const url = `${(baseUrl ?? "http://localhost:11434").replace(/\/$/, "")}/api/tags`;
-            const res = await fetchFn(url);
+            const res = await fetchWithTimeout(fetchFn, url, undefined, detectTimeoutMs);
             if (!res.ok) return { available: false, detail: `HTTP ${res.status}` };
             const data = (await res.json()) as { models?: Array<{ name: string }> };
             const models = (data.models ?? []).map((m) => m.name);
@@ -99,7 +158,7 @@ export function createProviderAdapter(
             };
           } else {
             const url = `${(baseUrl ?? "http://localhost:1234/v1").replace(/\/$/, "")}/models`;
-            const res = await fetchFn(url);
+            const res = await fetchWithTimeout(fetchFn, url, undefined, detectTimeoutMs);
             if (!res.ok) return { available: false, detail: `HTTP ${res.status}` };
             const data = (await res.json()) as { data?: Array<{ id: string }> };
             const models = (data.data ?? []).map((m) => m.id);
@@ -114,41 +173,51 @@ export function createProviderAdapter(
         return generateWithRetry(req, async (prompt, jsonSchema) => {
           if (providerId === "ollama") {
             const url = `${(baseUrl ?? "http://localhost:11434").replace(/\/$/, "")}/api/chat`;
-            const res = await fetchFn(url, {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({
-                model,
-                stream: false,
-                format: "json",
-                messages: [
-                  { role: "system", content: req.system },
-                  {
-                    role: "user",
-                    content: `${prompt}\n\nRespond ONLY with JSON matching this schema:\n${JSON.stringify(jsonSchema)}`,
-                  },
-                ],
-              }),
-            });
+            const res = await fetchWithTimeout(
+              fetchFn,
+              url,
+              {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  model,
+                  stream: false,
+                  format: "json",
+                  messages: [
+                    { role: "system", content: req.system },
+                    {
+                      role: "user",
+                      content: `${prompt}\n\nRespond ONLY with JSON matching this schema:\n${JSON.stringify(jsonSchema)}`,
+                    },
+                  ],
+                }),
+              },
+              requestTimeoutMs,
+            );
             if (!res.ok) throw new Error(`Ollama error ${res.status}: ${await res.text()}`);
             const data = (await res.json()) as { message?: { content?: string } };
             return extractJsonObject(data.message?.content ?? "");
           } else {
             const url = `${(baseUrl ?? "http://localhost:1234/v1").replace(/\/$/, "")}/chat/completions`;
-            const res = await fetchFn(url, {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({
-                model,
-                messages: [
-                  { role: "system", content: req.system },
-                  {
-                    role: "user",
-                    content: `${prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(jsonSchema)}`,
-                  },
-                ],
-              }),
-            });
+            const res = await fetchWithTimeout(
+              fetchFn,
+              url,
+              {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  model,
+                  messages: [
+                    { role: "system", content: req.system },
+                    {
+                      role: "user",
+                      content: `${prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(jsonSchema)}`,
+                    },
+                  ],
+                }),
+              },
+              requestTimeoutMs,
+            );
             if (!res.ok) throw new Error(`LM Studio error ${res.status}: ${await res.text()}`);
             const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
             return extractJsonObject(data.choices?.[0]?.message?.content ?? "");
@@ -252,49 +321,64 @@ export function createProviderAdapter(
 
       return generateWithRetry(req, async (prompt, jsonSchema) => {
         if (providerId === "anthropic-api") {
-          const res = await fetchFn("https://api.anthropic.com/v1/messages", {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              "x-api-key": apiKey,
-              "anthropic-version": "2023-06-01",
+          const res = await fetchWithTimeout(
+            fetchFn,
+            "https://api.anthropic.com/v1/messages",
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-api-key": apiKey,
+                "anthropic-version": "2023-06-01",
+              },
+              body: JSON.stringify({
+                model,
+                max_tokens: 4096,
+                system: req.system,
+                messages: [
+                  {
+                    role: "user",
+                    content: `${prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(jsonSchema)}`,
+                  },
+                ],
+              }),
             },
-            body: JSON.stringify({
-              model,
-              max_tokens: 2048,
-              system: req.system,
-              messages: [
-                {
-                  role: "user",
-                  content: `${prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(jsonSchema)}`,
-                },
-              ],
-            }),
-          });
+            requestTimeoutMs,
+            2,
+          );
           if (!res.ok) throw new Error(`Anthropic API error ${res.status}: ${await res.text()}`);
           const data = (await res.json()) as { content: Array<{ text?: string }> };
           return extractJsonObject(data.content.map((c) => c.text ?? "").join("\n"));
         }
 
         if (providerId === "google-api") {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-          const res = await fetchFn(url, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: req.system }] },
-              contents: [
-                {
-                  parts: [
-                    {
-                      text: `${prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(jsonSchema)}`,
-                    },
-                  ],
-                },
-              ],
-              generationConfig: { responseMimeType: "application/json" },
-            }),
-          });
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+          const res = await fetchWithTimeout(
+            fetchFn,
+            url,
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-goog-api-key": apiKey,
+              },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: req.system }] },
+                contents: [
+                  {
+                    parts: [
+                      {
+                        text: `${prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(jsonSchema)}`,
+                      },
+                    ],
+                  },
+                ],
+                generationConfig: { responseMimeType: "application/json" },
+              }),
+            },
+            requestTimeoutMs,
+            2,
+          );
           if (!res.ok) throw new Error(`Gemini API error ${res.status}: ${await res.text()}`);
           const data = (await res.json()) as {
             candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
@@ -305,24 +389,30 @@ export function createProviderAdapter(
 
         // OpenAI-compatible APIs (OpenAI, Meta Muse, OpenRouter)
         const endpoint = `${(baseUrl ?? "https://api.openai.com/v1").replace(/\/$/, "")}/chat/completions`;
-        const res = await fetchFn(endpoint, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            authorization: `Bearer ${apiKey}`,
+        const res = await fetchWithTimeout(
+          fetchFn,
+          endpoint,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model,
+              response_format: { type: "json_object" },
+              messages: [
+                { role: "system", content: req.system },
+                {
+                  role: "user",
+                  content: `${prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(jsonSchema)}`,
+                },
+              ],
+            }),
           },
-          body: JSON.stringify({
-            model,
-            response_format: { type: "json_object" },
-            messages: [
-              { role: "system", content: req.system },
-              {
-                role: "user",
-                content: `${prompt}\n\nRespond ONLY with a single JSON object matching:\n${JSON.stringify(jsonSchema)}`,
-              },
-            ],
-          }),
-        });
+          requestTimeoutMs,
+          2,
+        );
         if (!res.ok) throw new Error(`${entry.name} error ${res.status}: ${await res.text()}`);
         const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
         return extractJsonObject(data.choices?.[0]?.message?.content ?? "");

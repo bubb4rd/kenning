@@ -882,6 +882,7 @@ function TrueFalseBody({ item, mode, value, onChange, grade, submit }: BodyProps
 }
 
 function FlashcardBody({ item, mode, value, grade, submit }: BodyProps<"flashcard">) {
+  const keysLive = useContext(HotkeysContext);
   const [revealed, setRevealed] = useState(mode === "review" || !!grade);
   const locked = mode === "review" || !!grade;
   const picked = value?.confidence;
@@ -912,7 +913,8 @@ function FlashcardBody({ item, mode, value, grade, submit }: BodyProps<"flashcar
                   className={`k-grade-key k-grade-${r.tone} ${picked === r.id ? "is-picked" : ""}`}
                   onClick={() => submit({ confidence: r.id })}
                 >
-                  <kbd className="k-keycap k-keycap-sm">{r.kbd}</kbd>
+                  {/* tells-ok: fake-shortcut 1-4 rate the flashcard via ItemView's keydown listener when hotkeys are on */}
+                  {keysLive && <kbd className="k-keycap k-keycap-sm">{r.kbd}</kbd>}
                   <span>{r.label}</span>
                 </button>
               ))}
@@ -1055,8 +1057,10 @@ function OrderingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                 if (dragOverIdx !== i) setDragOverIdx(i);
               }
             }}
-            onDragLeave={() => {
-              if (dragOverIdx === i) setDragOverIdx(null);
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dragOverIdx === i) {
+                setDragOverIdx(null);
+              }
             }}
             onDrop={(e) => {
               e.preventDefault();
@@ -1074,13 +1078,13 @@ function OrderingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                 <GripIcon size={14} />
               </span>
             )}
-            <span className="k-order-text">{text(id)}</span>
+            <span className="k-order-text">{inlineCode(text(id) ?? "")}</span>
             {!locked && (
               <span className="k-row-actions">
                 <button
                   type="button"
                   className="k-icon-btn-sm"
-                  aria-label={`Move ${text(id)} up`}
+                  aria-label={`Move ${plainText(text(id) ?? "")} up`}
                   disabled={i === 0}
                   onClick={() => move(i, -1)}
                 >
@@ -1089,7 +1093,7 @@ function OrderingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                 <button
                   type="button"
                   className="k-icon-btn-sm"
-                  aria-label={`Move ${text(id)} down`}
+                  aria-label={`Move ${plainText(text(id) ?? "")} down`}
                   disabled={i === order.length - 1}
                   onClick={() => move(i, 1)}
                 >
@@ -1098,7 +1102,7 @@ function OrderingBody({ item, mode, value, onChange, grade, submit }: BodyProps<
               </span>
             )}
             {grade && !grade.positionCorrect[i] && (
-              <small className="k-row-verdict">Should be: {text(item.correctOrder[i]!)}</small>
+              <small className="k-row-verdict">Should be: {inlineCode(text(item.correctOrder[i]!) ?? "")}</small>
             )}
           </li>
         ))}
@@ -1308,8 +1312,10 @@ function TopologyBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                         if (dragOverSlot !== slot.id) setDragOverSlot(slot.id);
                       }
                     }}
-                    onDragLeave={() => {
-                      if (dragOverSlot === slot.id) setDragOverSlot(null);
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dragOverSlot === slot.id) {
+                        setDragOverSlot(null);
+                      }
                     }}
                     onDrop={(e) => {
                       if (locked) return;
@@ -1359,12 +1365,19 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
   const uid = useId();
   const locked = mode === "review" || !!grade;
   const [cmdInput, setCmdInput] = useState("");
+  const [histCursor, setHistCursor] = useState<number | null>(null);
+  const logRef = useRef<HTMLDivElement>(null);
   const [transcript, setTranscript] = useState<Array<{ cmd: string; output: string }>>(() =>
     history.map((c) => {
       const r = runTerminalCommand(item, c);
       return { cmd: c, output: r.output };
     }),
   );
+
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [transcript]);
 
   const exec = (raw: string) => {
     const res = runTerminalCommand(item, raw);
@@ -1377,6 +1390,7 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
     const nextHistory = [...history, res.command];
     onChange({ history: nextHistory, answers });
     setCmdInput("");
+    setHistCursor(null);
   };
 
   const complete = item.questions.every((q) => (answers[q.id] ?? "").trim() !== "");
@@ -1397,7 +1411,7 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
             </button>
           )}
         </header>
-        <div className="k-terminal-log">
+        <div className="k-terminal-log" ref={logRef}>
           {item.welcome && <pre className="k-term-out k-term-welcome">{item.welcome}</pre>}
           {transcript.map((entry, i) => (
             <div key={i} className="k-term-entry">
@@ -1421,7 +1435,30 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
               aria-label="Terminal command"
               placeholder='Type a command (or "help") and press Enter…'
               value={cmdInput}
-              onChange={(e) => setCmdInput(e.target.value)}
+              onChange={(e) => {
+                setCmdInput(e.target.value);
+                setHistCursor(null);
+              }}
+              onKeyDown={(e) => {
+                if (history.length === 0) return;
+                if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  const next = histCursor === null ? history.length - 1 : Math.max(0, histCursor - 1);
+                  setHistCursor(next);
+                  setCmdInput(history[next] ?? "");
+                } else if (e.key === "ArrowDown") {
+                  if (histCursor === null) return;
+                  e.preventDefault();
+                  if (histCursor >= history.length - 1) {
+                    setHistCursor(null);
+                    setCmdInput("");
+                  } else {
+                    const next = histCursor + 1;
+                    setHistCursor(next);
+                    setCmdInput(history[next] ?? "");
+                  }
+                }
+              }}
             />
             <button type="submit">Run</button>
           </form>
@@ -1546,8 +1583,18 @@ function HotspotBody({ item, mode, value, onChange, grade, submit }: BodyProps<"
             return (
               <g
                 key={h.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Select pin ${h.marker}${assigned ? `, assigned to ${labelText(assignments[h.id]!)}` : ""}`}
                 className={`k-svg-pin ${pinClass}`}
                 onClick={() => setFocusedPin(h.id)}
+                onFocus={() => setFocusedPin(h.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setFocusedPin(h.id);
+                  }
+                }}
                 style={{ cursor: "pointer" }}
               >
                 <circle cx={h.x} cy={h.y} r={14} />

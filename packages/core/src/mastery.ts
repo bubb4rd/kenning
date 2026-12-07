@@ -1,4 +1,4 @@
-import type { ExamSession } from "./exam.ts";
+import { isSubstantialExamReport, type ExamSession } from "./exam.ts";
 import type { Exam } from "./pack.ts";
 
 export interface ObjectiveMastery {
@@ -115,16 +115,29 @@ export function computeReadiness(
   exam: Exam,
   masteries: ObjectiveMastery[],
   examSessions: ExamSession[],
+  packId?: string,
 ): ReadinessEstimate {
-  const summaries = summarizeDomainMastery(exam, masteries);
-  const completedSims = examSessions.filter((s) => s.examCode === exam.code && s.status === "completed" && s.report);
-  const totalAttempts = masteries.reduce((sum, m) => sum + m.attempts, 0);
-  const coveredObjectives = masteries.filter((m) => m.attempts > 0).length;
+  const effectivePackId = packId ?? masteries[0]?.packId;
+  const scopedMasteries = masteries.filter(
+    (m) => m.examCode === exam.code && (!effectivePackId || m.packId === effectivePackId),
+  );
+  const summaries = summarizeDomainMastery(exam, scopedMasteries);
+  const completedSims = examSessions
+    .filter(
+      (s) =>
+        s.examCode === exam.code &&
+        (!effectivePackId || s.packId === effectivePackId) &&
+        s.status === "completed" &&
+        isSubstantialExamReport(s.report),
+    )
+    .sort((a, b) => Date.parse(b.completedAt ?? b.startedAt) - Date.parse(a.completedAt ?? a.startedAt));
+  const totalAttempts = scopedMasteries.reduce((sum, m) => sum + m.attempts, 0);
+  const coveredObjectives = scopedMasteries.filter((m) => m.attempts > 0).length;
   const totalObjectives = exam.objectives.length;
   const { min, max } = exam.blueprint.scale;
   const passingScore = exam.blueprint.passingScore;
 
-  // Require at least 1 completed exam sim OR >= 10 attempts across >= 3 objectives before showing a band.
+  // Require at least 1 substantial completed exam sim OR >= 10 attempts across >= 3 objectives before showing a band.
   const hasEnoughSignal = completedSims.length >= 1 || (totalAttempts >= 10 && coveredObjectives >= 3);
   if (!hasEnoughSignal) {
     return {

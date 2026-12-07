@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Pack } from "@kenning/core";
 import raw from "../../../packs/secplus-701/pack.json";
+import rawAplus from "../../../packs/aplus/pack.json";
 import { createKpackBundle, verifyKpackBundle } from "../src/bundle.ts";
 import { generateItems, type TextModelProvider } from "../src/generate.ts";
 import { approveItems, listUnreviewed } from "../src/review.ts";
@@ -151,5 +152,42 @@ describe("packgen generate", () => {
     });
     expect(outcome.items).toHaveLength(0);
     expect(outcome.rejected[0]?.reason).toMatch(/verify:/);
+  });
+
+  it("stamps qualified objective IDs on multi-exam packs (A+ Core 2)", async () => {
+    const aplus = Pack.parse(rawAplus);
+    const core2 = aplus.exams.find((e) => e.code === "220-1202")!;
+    const objId = core2.objectives[0]!.id;
+
+    const mockProvider: TextModelProvider = {
+      id: "mock-aplus",
+      async generateJson() {
+        return {
+          id: "mcq-aplus-core2-test",
+          type: "mcq.single",
+          objectives: [objId], // unqualified on purpose; generateItems must qualify it
+          concepts: ["os-fundamentals"],
+          difficulty: 0.4,
+          stem: "Which Windows utility is used to view system error logs and application crash events?",
+          choices: [
+            { id: "a", text: "Event Viewer", why: "Correct. Event Viewer inspects Windows System, Security, and Application logs." },
+            { id: "b", text: "Disk Defragmenter", why: "Disk Defragmenter optimizes storage blocks rather than displaying logs." },
+          ],
+          answer: "a",
+          explanation: "Event Viewer (`eventvwr.msc`) displays structured system and application event logs.",
+        };
+      },
+    };
+
+    const outcome = await generateItems(aplus, mockProvider, {
+      examCode: "220-1202",
+      objectiveId: objId,
+      type: "mcq.single",
+      count: 1,
+      verify: false,
+    });
+    expect(outcome.items).toHaveLength(1);
+    expect(outcome.items[0]!.objectives).toEqual([`220-1202:${objId}`]);
+    expect(() => Pack.parse({ ...aplus, items: [...aplus.items, ...outcome.items] })).not.toThrow();
   });
 });

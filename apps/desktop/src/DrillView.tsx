@@ -36,6 +36,7 @@ import {
 } from "@kenning/ui";
 import { objectiveGroups } from "./pickerOptions.tsx";
 import { MASTERY_TARGET } from "./studyPlan.ts";
+import { TutorDrawer } from "./TutorDrawer.tsx";
 import { useRephrase } from "./useRephrase.ts";
 
 interface DrillOverride {
@@ -68,6 +69,7 @@ export function DrillView({
   aiConfig,
   repo,
   onGraded,
+  onOpenSettings,
 }: {
   pack: Pack;
   examCode: string;
@@ -75,6 +77,7 @@ export function DrillView({
   aiConfig: AIConfig;
   repo: Repository;
   onGraded: () => Promise<void>;
+  onOpenSettings?: () => void;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const examItems = useMemo(
@@ -116,6 +119,7 @@ export function DrillView({
 
   const [rep, setRep] = useState(0);
   const [graded, setGraded] = useState(false);
+  const [lastAttempt, setLastAttempt] = useState<{ itemId: string; grade: Grade; response: AnyResponse } | null>(null);
   const [stats, setStats] = useState({ total: 0, correct: 0, streak: 0 });
   const [trail, setTrail] = useState<Array<{ id: number; ok: boolean }>>([]);
   const [attempts, setAttempts] = useState<DrillAttempt[]>([]);
@@ -254,6 +258,7 @@ export function DrillView({
     setAttempts([]);
     setStats({ total: 0, correct: 0, streak: 0 });
     setGraded(false);
+    setLastAttempt(null);
     setGraspPromptOpen(false);
     setGraspDismissed(false);
     setOverrideCard(null);
@@ -296,6 +301,7 @@ export function DrillView({
     });
 
     setGraded(true);
+    setLastAttempt({ itemId: currentItem.id, grade: g, response });
     setTrail((t) => [...t, { id: stats.total + 1, ok: g.correct }].slice(-20));
     setAttempts(nextAttempts);
     setStats((s) => ({
@@ -332,6 +338,7 @@ export function DrillView({
     const nextR = rep + 1;
     setRep(nextR);
     setGraded(false);
+    setLastAttempt(null);
     setGraspPromptOpen(false);
     rephrase.reset();
     openedAt.current = Date.now();
@@ -382,6 +389,7 @@ export function DrillView({
       key: `sib-${siblingMatch.item.id}-${seed}`,
     });
     setGraded(false);
+    setLastAttempt(null);
     setGraspPromptOpen(false);
     rephrase.reset();
     openedAt.current = Date.now();
@@ -406,6 +414,7 @@ export function DrillView({
         key: `rephrase-${rewritten.id}`,
       });
       setGraded(false);
+      setLastAttempt(null);
       setGraspPromptOpen(false);
       openedAt.current = Date.now();
     });
@@ -637,6 +646,16 @@ export function DrillView({
                 </div>
               </div>
             </section>
+          )}
+
+          {onOpenSettings && (
+            <TutorDrawer
+              item={currentItem}
+              aiConfig={aiConfig}
+              lastGrade={lastAttempt?.itemId === currentItem.id ? lastAttempt.grade : null}
+              lastResponse={lastAttempt?.itemId === currentItem.id ? lastAttempt.response : null}
+              onOpenSettings={onOpenSettings}
+            />
           )}
         </section>
       ) : (

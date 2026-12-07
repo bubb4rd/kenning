@@ -181,6 +181,72 @@ function runRepositoryContract(name: string, factory: () => Promise<Repository>)
       expect(due).toHaveLength(1);
       expect(due[0]?.itemId).toBe(mcq.id);
     });
+
+    it("deletes packs, exam sessions, and item reports, and preserves local edits via syncBundledPack", async () => {
+      const { syncBundledPack } = await import("../src/sync.ts");
+      const repo = await factory();
+      await repo.init();
+
+      // First sync installs bundled pack
+      await syncBundledPack(repo, pack);
+
+      // User adds a human-authored item and retires one item
+      const authored = {
+        ...pack.items.find((i) => i.type === "mcq.single")!,
+        id: "custom-user-q1",
+        provenance: { origin: "personal_upload" as const, method: "human" as const },
+      };
+      const edited: typeof pack = {
+        ...pack,
+        items: [...pack.items.slice(1), authored],
+      };
+      await repo.upsertPack(edited);
+
+      // Re-syncing same bundled version preserves authored item and retirement
+      const afterSameVersion = await syncBundledPack(repo, pack);
+      expect(afterSameVersion.items.some((i) => i.id === "custom-user-q1")).toBe(true);
+      expect(afterSameVersion.items.some((i) => i.id === pack.items[0]!.id)).toBe(false);
+
+      // Upgrading bundled version restores curated items while preserving user-authored item
+      const upgraded = { ...pack, version: "9.9.9" };
+      const afterUpgrade = await syncBundledPack(repo, upgraded);
+      expect(afterUpgrade.version).toBe("9.9.9");
+      expect(afterUpgrade.items.some((i) => i.id === "custom-user-q1")).toBe(true);
+      expect(afterUpgrade.items.some((i) => i.id === pack.items[0]!.id)).toBe(true);
+
+      // Delete report and exam session
+      const rpt = await repo.reportItem({
+        packId: pack.id,
+        itemId: pack.items[0]!.id,
+        reason: "typo",
+        note: "Fix spelling",
+      });
+      await repo.deleteItemReport(rpt.id);
+      expect(await repo.listItemReports(pack.id)).toHaveLength(0);
+
+      const session = buildExamSimulation(pack, "SY0-701", { seed: 3, maxQuestions: 5 });
+      await repo.saveExamSession(session);
+      await repo.deleteExamSession(session.id);
+      expect(await repo.getExamSession(session.id)).toBeNull();
+
+      // Upsert mastery directly
+      await repo.upsertMastery({
+        packId: pack.id,
+        examCode: "SY0-701",
+        objectiveId: "1.1",
+        score: 0.77,
+        attempts: 4,
+        correctCount: 3,
+        updatedAt: "2026-12-06T00:00:00.000Z",
+      });
+      const masteries = await repo.getMastery(pack.id, "SY0-701");
+      expect(masteries.find((m) => m.objectiveId === "1.1")?.score).toBe(0.77);
+
+      // Delete pack removes pack and associated data
+      await repo.deletePack(pack.id);
+      expect(await repo.getPack(pack.id)).toBeNull();
+      expect(await repo.listPacks()).toHaveLength(0);
+    });
   });
 }
 

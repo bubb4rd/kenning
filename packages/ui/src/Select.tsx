@@ -457,7 +457,11 @@ export function Select<T extends string>({
               aria-labelledby={ariaLabel ? undefined : ariaLabelledBy}
               className="k-select-list"
             >
-              {visibleSections.length === 0 && <p className="k-select-empty">No matches for “{query}”.</p>}
+              {visibleSections.length === 0 && (
+                <p className="k-select-empty">
+                  {query.trim() ? `No matches for “${query}”.` : "No options available."}
+                </p>
+              )}
               {visibleSections.map((s) => {
                 const rows = s.rows.map(({ opt, idx }) => {
                   const isSel = idx === selectedIdx;

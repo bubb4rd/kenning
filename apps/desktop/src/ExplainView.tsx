@@ -1,19 +1,35 @@
 import { useMemo, useState } from "react";
 import { gradeExplainItBack, type AIConfig, type ExplainItBackFeedback } from "@kenning/ai";
-import { normalizeObjectiveId, type Pack } from "@kenning/core";
+import { normalizeObjectiveId, updateMastery, type ObjectiveMastery, type Pack } from "@kenning/core";
+import type { Repository } from "@kenning/storage";
 import { Button, CheckCircleIcon, CpuIcon, GearIcon, Select, StatusBadge } from "@kenning/ui";
 import { buildProvider } from "./aiRuntime.ts";
 import { objectiveGroups } from "./pickerOptions.tsx";
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function draftContainsWord(draft: string, word: string): boolean {
+  if (!word) return false;
+  return new RegExp(`\\b${escapeRegExp(word)}\\b`, "i").test(draft);
+}
 
 export function ExplainView({
   pack,
   examCode,
   aiConfig,
+  repo,
+  masteries,
+  onMasteryChanged,
   onOpenSettings,
 }: {
   pack: Pack;
   examCode: string;
   aiConfig: AIConfig;
+  repo?: Repository;
+  masteries?: ObjectiveMastery[];
+  onMasteryChanged?: () => Promise<void>;
   onOpenSettings: () => void;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
@@ -22,6 +38,7 @@ export function ExplainView({
 
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [checkedFacts, setCheckedFacts] = useState<Record<number, boolean>>({});
+  const [selfSaved, setSelfSaved] = useState(false);
 
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -57,8 +74,26 @@ export function ExplainView({
     setDraft("");
     setChecklistOpen(false);
     setCheckedFacts({});
+    setSelfSaved(false);
     setAiFeedback(null);
     setAiError(null);
+  };
+
+  const recordExplainMastery = async (score01: number) => {
+    if (!repo) return;
+    const clamped = Math.max(0, Math.min(1, score01));
+    const existing = masteries?.find((m) => m.objectiveId === objective.id) ?? null;
+    const next = updateMastery(existing, 0.55, clamped, clamped >= 0.75);
+    await repo.upsertMastery({
+      packId: pack.id,
+      examCode: exam.code,
+      objectiveId: objective.id,
+      score: next.score,
+      attempts: next.attempts,
+      correctCount: next.correctCount,
+      updatedAt: new Date().toISOString(),
+    });
+    if (onMasteryChanged) await onMasteryChanged();
   };
 
   const canUseAi = !aiConfig.noAiMode && aiConfig.activeProviderId !== null;
@@ -76,6 +111,7 @@ export function ExplainView({
         userExplanation: draft.trim(),
       });
       setAiFeedback(fb);
+      await recordExplainMastery(fb.score);
     } catch (err) {
       setAiError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -86,12 +122,23 @@ export function ExplainView({
   const coveredCount = referenceFacts.filter((_, i) => checkedFacts[i]).length;
   const selfScorePct = Math.round((coveredCount / Math.max(1, referenceFacts.length)) * 100);
 
-  const draftLower = draft.toLowerCase();
+  const handleSaveSelfCheck = async () => {
+    await recordExplainMastery(coveredCount / Math.max(1, referenceFacts.length));
+    setSelfSaved(true);
+  };
+
   const wordCount = draft.trim() ? draft.trim().split(/\s+/).length : 0;
-  const termUse = concepts.map((c) => {
-    const words = c.toLowerCase().split(/[-_\s]+/).filter(Boolean);
-    return { term: c.replace(/[-_]+/g, " "), used: words.length > 0 && words.every((w) => draftLower.includes(w)) };
-  });
+  const termUse = useMemo(
+    () =>
+      concepts.map((c) => {
+        const words = c.toLowerCase().split(/[-_\s]+/).filter(Boolean);
+        return {
+          term: c.replace(/[-_]+/g, " "),
+          used: words.length > 0 && words.every((w) => draftContainsWord(draft, w)),
+        };
+      }),
+    [concepts, draft],
+  );
   const usedTerms = termUse.filter((t) => t.used).length;
 
   return (
@@ -203,13 +250,29 @@ export function ExplainView({
                   <input
                     type="checkbox"
                     checked={Boolean(checkedFacts[idx])}
-                    onChange={(e) => setCheckedFacts((prev) => ({ ...prev, [idx]: e.target.checked }))}
+                    onChange={(e) => {
+                      setCheckedFacts((prev) => ({ ...prev, [idx]: e.target.checked }));
+                      setSelfSaved(false);
+                    }}
                   />
                   <span>{fact}</span>
                 </label>
               </li>
             ))}
           </ul>
+          {repo && (
+            <div className="form-actions" style={{ marginTop: 14 }}>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<CheckCircleIcon size={13} />}
+                disabled={selfSaved}
+                onClick={() => void handleSaveSelfCheck()}
+              >
+                {selfSaved ? "Saved to mastery" : "Save self-check to mastery"}
+              </Button>
+            </div>
+          )}
         </section>
       )}
 

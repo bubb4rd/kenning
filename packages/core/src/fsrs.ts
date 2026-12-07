@@ -1,5 +1,5 @@
-import { normalizeObjectiveId, primaryDomainForItem } from "./exam.ts";
-import type { Grade } from "./grading.ts";
+import { normalizeObjectiveId, primaryDomainForItem, type AnyResponse } from "./exam.ts";
+import type { Grade, ResponseFor } from "./grading.ts";
 import type { Item, ItemType } from "./items.ts";
 import { objectivePriority, type ObjectiveMastery } from "./mastery.ts";
 import type { Exam } from "./pack.ts";
@@ -30,7 +30,14 @@ export interface AdaptivePick {
 
 const MS_PER_DAY = 86_400_000;
 
-export function gradeToRating(grade: Grade, elapsedMs?: number): ReviewRating {
+export function gradeToRating(grade: Grade, elapsedMs?: number, response?: AnyResponse): ReviewRating {
+  if (grade.type === "flashcard" && response && "confidence" in response) {
+    const conf = (response as ResponseFor<"flashcard">).confidence;
+    if (conf === "again") return 1;
+    if (conf === "hard") return 2;
+    if (conf === "good") return 3;
+    if (conf === "easy") return 4;
+  }
   if (!grade.correct) {
     return grade.score >= 0.5 ? 2 : 1;
   }
@@ -116,7 +123,7 @@ export function selectNextAdaptiveItem(
   if (items.length === 0) return null;
 
   const nowMs = Date.parse(nowIso);
-  const masteryByObj = new Map(masteries.map((m) => [m.objectiveId, m]));
+  const masteryByObj = new Map(masteries.filter((m) => m.examCode === exam.code).map((m) => [m.objectiveId, m]));
   const weightByDomain = new Map(exam.blueprint.domains.map((d) => [d.id, d.weight]));
   const domainTitleById = new Map(exam.blueprint.domains.map((d) => [d.id, d.title]));
   const recentIds = new Set(recentItems.slice(-4).map((r) => r.id));

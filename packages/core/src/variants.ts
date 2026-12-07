@@ -65,7 +65,7 @@ export function canProduceVariant(item: Item): boolean {
     case "ordering":
       return item.steps.length > 1;
     case "pbq.firewall":
-      return true;
+      return hasRerollablePrivateIp(item);
     case "pbq.config":
       return item.fields.some((f) => f.options.length > 1);
     case "pbq.log":
@@ -270,48 +270,106 @@ export function findSiblingItem(
   return findRelatedItems(target, pool, options)[0] ?? null;
 }
 
-/**
- * Consistently shift the second octet of private 10.x.y.z addresses (e.g. 10.0.2.10 -> 10.74.2.10)
- * across scenario, topology zones, tests, referenceSolution, and explanation so every packet test remains equivalent.
- */
-function rerollFirewallSubnets(item: ItemOf<"pbq.firewall">, rng: () => number): ItemOf<"pbq.firewall"> {
-  const regex = /\b10\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(\/\d{1,2})?\b/g;
-  const secondOctets = new Set<number>();
-  const scan = (s: string) => {
-    for (const m of s.matchAll(regex)) {
-      secondOctets.add(Number(m[1]));
-    }
-  };
-  scan(item.scenario);
-  for (const z of item.topology.zones) if (z.cidr) scan(z.cidr);
+const RFC1918_PATTERN =
+  "\\b(?:(10)\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})|(192\\.168)\\.(\\d{1,3})\\.(\\d{1,3})|(172\\.(?:1[6-9]|2\\d|3[01]))\\.(\\d{1,3})\\.(\\d{1,3}))(\\/\\d{1,2})?\\b";
+
+function makeRfc1918Re(): RegExp {
+  return new RegExp(RFC1918_PATTERN, "g");
+}
+
+function firewallStrings(item: ItemOf<"pbq.firewall">): string[] {
+  const out = [item.scenario];
+  for (const z of item.topology.zones) if (z.cidr) out.push(z.cidr);
   for (const t of item.tests) {
-    scan(t.src);
-    scan(t.dst);
+    out.push(t.src, t.dst);
   }
   for (const r of item.referenceSolution) {
-    scan(r.src);
-    scan(r.dst);
+    out.push(r.src, r.dst);
   }
+  return out;
+}
 
-  if (secondOctets.size === 0) return structuredClone(item);
+function hasRerollablePrivateIp(item: ItemOf<"pbq.firewall">): boolean {
+  const re = new RegExp(RFC1918_PATTERN);
+  return firewallStrings(item).some((s) => re.test(s));
+}
 
-  const mapping = new Map<number, number>();
-  const used = new Set<number>();
-  for (const oldOctet of secondOctets) {
+/**
+ * Consistently shift a distinguishing subnet octet across RFC 1918 private ranges:
+ * - 10.X.y.z       -> shifts X
+ * - 192.168.Y.z    -> shifts Y
+ * - 172.16-31.Y.z  -> shifts Y
+ * Rewritten consistently across scenario, topology zones, tests, referenceSolution,
+ * and explanation so every packet test remains semantically equivalent.
+ */
+function rerollFirewallSubnets(item: ItemOf<"pbq.firewall">, rng: () => number): ItemOf<"pbq.firewall"> {
+  // Keyed by `<prefix>:<octet>` so 10.x, 192.168.y, and 172.16-31.y each remap cleanly without collisions.
+  const keys = new Set<string>();
+  const scan = (s: string) => {
+    for (const m of s.matchAll(makeRfc1918Re())) {
+      if (m[1]) keys.add(`10:${Number(m[2])}`);
+      else if (m[5]) keys.add(`192.168:${Number(m[6])}`);
+      else if (m[8]) keys.add(`${m[8]}:${Number(m[9])}`);
+    }
+  };
+  for (const s of firewallStrings(item)) scan(s);
+
+  if (keys.size === 0) return structuredClone(item);
+
+  const mapping = new Map<string, number>();
+  const usedByPrefix = new Map<string, Set<number>>();
+  for (const key of keys) {
+    const [prefix, oldStr] = key.split(":") as [string, string];
+    const oldOctet = Number(oldStr);
+    let used = usedByPrefix.get(prefix);
+    if (!used) {
+      used = new Set<number>();
+      usedByPrefix.set(prefix, used);
+    }
+    // Also reserve all existing octets under this prefix so two distinct subnets never collide.
+    for (const other of keys) {
+      if (other.startsWith(`${prefix}:`)) used.add(Number(other.split(":")[1]));
+    }
     let candidate = 10 + Math.floor(rng() * 180);
     while (candidate === oldOctet || used.has(candidate)) {
       candidate = 10 + ((candidate + 7) % 200);
     }
-    mapping.set(oldOctet, candidate);
+    mapping.set(key, candidate);
     used.add(candidate);
   }
 
   const rewrite = (s: string): string =>
-    s.replace(regex, (full, b: string, c: string, d: string, mask?: string) => {
-      const nextB = mapping.get(Number(b));
-      if (nextB === undefined) return full;
-      return `10.${nextB}.${c}.${d}${mask ?? ""}`;
-    });
+    s.replace(
+      makeRfc1918Re(),
+      (
+        full,
+        p10?: string,
+        b10?: string,
+        c10?: string,
+        d10?: string,
+        p192?: string,
+        c192?: string,
+        d192?: string,
+        p172?: string,
+        c172?: string,
+        d172?: string,
+        mask?: string,
+      ) => {
+        if (p10 && b10 !== undefined && c10 !== undefined && d10 !== undefined) {
+          const next = mapping.get(`10:${Number(b10)}`);
+          return next === undefined ? full : `10.${next}.${c10}.${d10}${mask ?? ""}`;
+        }
+        if (p192 && c192 !== undefined && d192 !== undefined) {
+          const next = mapping.get(`192.168:${Number(c192)}`);
+          return next === undefined ? full : `192.168.${next}.${d192}${mask ?? ""}`;
+        }
+        if (p172 && c172 !== undefined && d172 !== undefined) {
+          const next = mapping.get(`${p172}:${Number(c172)}`);
+          return next === undefined ? full : `${p172}.${next}.${d172}${mask ?? ""}`;
+        }
+        return full;
+      },
+    );
 
   return {
     ...item,

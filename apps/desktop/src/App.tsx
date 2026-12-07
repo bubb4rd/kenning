@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   checkPack,
   createItemVariant,
@@ -23,7 +23,7 @@ import {
   type ReviewCard,
 } from "@kenning/core";
 import type { AIConfig } from "@kenning/ai";
-import type { ItemReportInput, Repository } from "@kenning/storage";
+import { syncBundledPack, type ItemReportInput, type Repository } from "@kenning/storage";
 import {
   AlertCircleIcon,
   BookOpenIcon,
@@ -63,29 +63,26 @@ import {
   WifiOffIcon,
   type RetryActions,
 } from "@kenning/ui";
-import rawAplus from "../../../packs/aplus/pack.json";
-import rawNetPlus from "../../../packs/netplus-009/pack.json";
-import rawSecPlus from "../../../packs/secplus-701/pack.json";
 import { loadAIConfig, saveAIConfig } from "./aiRuntime.ts";
-import { DrillView } from "./DrillView.tsx";
-import { ExamMode } from "./ExamMode.tsx";
-import { ExplainView } from "./ExplainView.tsx";
-import { ItemEditorView } from "./ItemEditorView.tsx";
-import { LearnView } from "./LearnView.tsx";
-import { LibraryView } from "./LibraryView.tsx";
-import { MasteryView } from "./MasteryView.tsx";
+import { loadBundledPacks } from "./bundledPacks.ts";
 import { objectiveGroups, ORIGIN_SHORT } from "./pickerOptions.tsx";
-import { ReviewView } from "./ReviewView.tsx";
-import { SettingsView } from "./SettingsView.tsx";
 import { TodayView } from "./TodayView.tsx";
 import { openRepository, type StorageHandle } from "./storage.ts";
 import { TutorDrawer } from "./TutorDrawer.tsx";
 import { useRephrase } from "./useRephrase.ts";
 
-const BUNDLED_PACKS: Pack[] = [rawSecPlus, rawAplus, rawNetPlus]
-  .map((r) => Pack.safeParse(r))
-  .filter((r): r is { success: true; data: Pack } => r.success)
-  .map((r) => r.data);
+const DrillView = lazy(() => import("./DrillView.tsx").then((m) => ({ default: m.DrillView })));
+const ExamMode = lazy(() => import("./ExamMode.tsx").then((m) => ({ default: m.ExamMode })));
+const ExplainView = lazy(() => import("./ExplainView.tsx").then((m) => ({ default: m.ExplainView })));
+const ItemEditorView = lazy(() => import("./ItemEditorView.tsx").then((m) => ({ default: m.ItemEditorView })));
+const LearnView = lazy(() => import("./LearnView.tsx").then((m) => ({ default: m.LearnView })));
+const LibraryView = lazy(() => import("./LibraryView.tsx").then((m) => ({ default: m.LibraryView })));
+const MasteryView = lazy(() => import("./MasteryView.tsx").then((m) => ({ default: m.MasteryView })));
+const ReviewView = lazy(() => import("./ReviewView.tsx").then((m) => ({ default: m.ReviewView })));
+const SettingsView = lazy(() => import("./SettingsView.tsx").then((m) => ({ default: m.SettingsView })));
+
+const IS_MAC = typeof navigator !== "undefined" && /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
+const MOD = IS_MAC ? "⌘" : "Ctrl+";
 
 export type AppTab =
   | "today"
@@ -198,14 +195,46 @@ function saveUiPrefs(prefs: UiPrefs): void {
 }
 
 export function App() {
-  if (BUNDLED_PACKS.length === 0) {
+  const [bundledPacks, setBundledPacks] = useState<Pack[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadBundledPacks()
+      .then((packs) => {
+        if (!cancelled) setBundledPacks(packs);
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (loadError) {
+    return (
+      <main className="app-error" role="alert">
+        <h1>Could not load bundled packs</h1>
+        <p className="k-muted-text">{loadError}</p>
+      </main>
+    );
+  }
+  if (bundledPacks === null) {
+    return (
+      <main className="app-error" role="status">
+        <p className="k-muted-text">Loading study packs…</p>
+      </main>
+    );
+  }
+  if (bundledPacks.length === 0) {
     return (
       <main className="app-error">
         <h1>No valid packs bundled</h1>
       </main>
     );
   }
-  return <Shell initialPacks={BUNDLED_PACKS} />;
+  return <Shell initialPacks={bundledPacks} />;
 }
 
 interface PaletteCommand {
@@ -331,6 +360,7 @@ function CommandPalette({
 function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const savedPrefs = useRef<UiPrefs>(loadUiPrefs()).current;
   const [storage, setStorage] = useState<StorageHandle | null>(null);
+  const [storageError, setStorageError] = useState<string | null>(null);
   const [packs, setPacks] = useState<Pack[]>(initialPacks);
   const [activePackId, setActivePackId] = useState<string>(savedPrefs.packId ?? initialPacks[0]!.id);
   const pack = packs.find((p) => p.id === activePackId) ?? packs[0]!;
@@ -425,6 +455,11 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const [source, setSource] = useState<SourceFilter>("all");
   const [objectiveFilter, setObjectiveFilter] = useState<string>("all");
   const [results, setResults] = useState<Record<string, Grade>>({});
+  const [lastPracticeAttempt, setLastPracticeAttempt] = useState<{
+    itemId: string;
+    grade: Grade;
+    response: AnyResponse;
+  } | null>(null);
   const [masteriesByExam, setMasteriesByExam] = useState<Record<string, ObjectiveMastery[]>>({});
   const [sessions, setSessions] = useState<ExamSession[]>([]);
   const [reviewSchedule, setReviewSchedule] = useState<ReviewCard[]>([]);
@@ -474,6 +509,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setPracticeBurstKey(0);
     setRetestQueue([]);
     setVisitedSiblings([]);
+    setLastPracticeAttempt(null);
     resetRephrase();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pack.exams is derived from pack.id
   }, [pack.id, resetRephrase]);
@@ -492,6 +528,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setPracticeBurstKey(0);
     setRetestQueue([]);
     setVisitedSiblings([]);
+    setLastPracticeAttempt(null);
     resetRephrase();
   }, [exam.code, resetRephrase]);
 
@@ -504,7 +541,11 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       if (e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((open) => !open);
-      } else if (e.key === "\\") {
+        return;
+      }
+      // Don't switch tabs or history behind an open modal dialog.
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (e.key === "\\") {
         e.preventDefault();
         setSidebarCollapsed((c) => !c);
       } else if (e.key === "[") {
@@ -527,7 +568,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
   const refreshPackData = useCallback(async (repo: Repository, targetPack: Pack, targetExamCode: string) => {
     const [latestGrades, latestSessions, schedule, ...examMasteries] = await Promise.all([
-      repo.getLatestGradesByItem(targetPack.id),
+      repo.getLatestGradesByItem(targetPack.id, targetExamCode),
       repo.listExamSessions(targetPack.id, targetExamCode),
       repo.listReviewSchedule(targetPack.id),
       ...targetPack.exams.map((ex) => repo.getMastery(targetPack.id, ex.code).then((m) => [ex.code, m] as const)),
@@ -539,35 +580,45 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setLoadedKey(`${targetPack.id}:${targetExamCode}`);
   }, []);
 
-  // Initialize repository and seed bundled packs + load any user-installed packs.
+  // Initialize repository and sync bundled packs (preserving user edits/retirements) + load user-installed packs.
   useEffect(() => {
     let cancelled = false;
-    void openRepository().then(async (handle) => {
-      for (const bundled of initialPacks) {
-        await handle.repo.upsertPack(bundled);
-      }
-      if (import.meta.env.DEV && handle.backend === "localStorage" && new URLSearchParams(window.location.search).has("demo")) {
-        const existing = await handle.repo.listResponses(initialPacks[0]!.id, { limit: 1 });
-        if (existing.length === 0) {
-          const { seedDemoHistory } = await import("./devSeed.ts");
-          await seedDemoHistory(handle.repo, initialPacks[0]!);
+    void openRepository()
+      .then(async (handle) => {
+        for (const bundled of initialPacks) {
+          await syncBundledPack(handle.repo, bundled);
         }
-      }
-      const summaries = await handle.repo.listPacks();
-      const loaded: Pack[] = [];
-      for (const s of summaries) {
-        const p = await handle.repo.getPack(s.id);
-        if (p) loaded.push(p);
-      }
-      if (cancelled) return;
-      const bundledIds = new Set(initialPacks.map((p) => p.id));
-      const ordered = [
-        ...initialPacks.map((b) => loaded.find((l) => l.id === b.id) ?? b),
-        ...loaded.filter((l) => !bundledIds.has(l.id)),
-      ];
-      setPacks(ordered);
-      setStorage(handle);
-    });
+        if (
+          import.meta.env.DEV &&
+          handle.backend === "localStorage" &&
+          new URLSearchParams(window.location.search).has("demo")
+        ) {
+          const existing = await handle.repo.listResponses(initialPacks[0]!.id, { limit: 1 });
+          if (existing.length === 0) {
+            const { seedDemoHistory } = await import("./devSeed.ts");
+            await seedDemoHistory(handle.repo, initialPacks[0]!);
+          }
+        }
+        const summaries = await handle.repo.listPacks();
+        const loaded: Pack[] = [];
+        for (const s of summaries) {
+          const p = await handle.repo.getPack(s.id);
+          if (p) loaded.push(p);
+        }
+        if (cancelled) return;
+        const bundledIds = new Set(initialPacks.map((p) => p.id));
+        const ordered = [
+          ...initialPacks.map((b) => loaded.find((l) => l.id === b.id) ?? b),
+          ...loaded.filter((l) => !bundledIds.has(l.id)),
+        ];
+        setPacks(ordered);
+        setStorage(handle);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setStorageError(err instanceof Error ? err.message : String(err));
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -669,6 +720,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     itemOpenedAt.current = Date.now();
     setVariantSeed(pendingVariantSeedRef.current);
     pendingVariantSeedRef.current = null;
+    setLastPracticeAttempt(null);
     resetRephrase();
     setReportOpen(false);
     setReportNote("");
@@ -707,6 +759,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         .map((entry) => (entry.itemId === selected.id ? entry : { ...entry, dueAfter: Math.max(0, entry.dueAfter - 1) })),
     );
     setResults((r) => ({ ...r, [selected.id]: g }));
+    setLastPracticeAttempt({ itemId: (renderedItem ?? selected).id, grade: g, response });
     setRecentPractice((prev) => [...prev.slice(-8), { id: selected.id, type: selected.type }]);
     if (!storage) return;
     const elapsedMs = Math.max(0, Date.now() - itemOpenedAt.current);
@@ -827,13 +880,23 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
   const handlePackInstalled = async (installed: Pack) => {
     setPacks((prev) => {
-      const without = prev.filter((p) => p.id !== installed.id);
-      return [...without, installed];
+      const exists = prev.some((p) => p.id === installed.id);
+      return exists ? prev.map((p) => (p.id === installed.id ? installed : p)) : [...prev, installed];
     });
-    setActivePackId(installed.id);
-    setActiveExamCode(installed.exams[0]!.code);
-    setTab("today");
   };
+
+  const handlePackDeleted = async (packId: string) => {
+    setPacks((prev) => {
+      const remaining = prev.filter((p) => p.id !== packId);
+      if (activePackId === packId && remaining[0]) {
+        setActivePackId(remaining[0].id);
+        setActiveExamCode(remaining[0].exams[0]!.code);
+      }
+      return remaining.length > 0 ? remaining : prev;
+    });
+  };
+
+  const bundledPackIds = useMemo(() => initialPacks.map((p) => p.id), [initialPacks]);
 
   const paletteCommands = useMemo<PaletteCommand[]>(() => {
     const list: PaletteCommand[] = [
@@ -842,7 +905,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         group: "Screens" as const,
         label: n.label,
         Icon: n.Icon,
-        hint: `⌘${n.key}`,
+        hint: `${MOD}${n.key}`,
         run: () => setTab(n.id),
       })),
       ...packs.map((p) => ({
@@ -858,7 +921,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         group: "Actions",
         label: sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar",
         Icon: SidebarIcon,
-        hint: "⌘\\",
+        hint: `${MOD}\\`,
         run: () => setSidebarCollapsed((c) => !c),
       },
       {
@@ -873,7 +936,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             activeProviderId: !aiConfig.noAiMode ? null : aiConfig.activeProviderId,
           }),
       },
-      ...exam.objectives.slice(0, 20).map((o) => ({
+      ...exam.objectives.map((o) => ({
         id: `obj-${o.id}`,
         group: "Objectives" as const,
         label: `${o.id} ${o.title}`,
@@ -895,6 +958,14 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const aiStatusShort = aiConfig.noAiMode ? "No-AI" : aiConfig.activeProviderId ? "AI on" : "Offline";
   const currentNav = NAV_ITEMS.find((n) => n.id === tab) ?? NAV_ITEMS[0]!;
   const solvedCount = examItems.filter((i) => results[i.id]?.correct).length;
+  const tabNeedsStorage =
+    tab === "today" ||
+    tab === "learn" ||
+    tab === "drill" ||
+    tab === "review" ||
+    tab === "exam" ||
+    tab === "library" ||
+    tab === "author";
 
   return (
     <div className={`app ${sidebarCollapsed ? "is-collapsed" : ""}`}>
@@ -987,14 +1058,17 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     type="button"
                     className={`nav-item ${active ? "is-active" : ""}`}
                     aria-current={active ? "page" : undefined}
-                    title={sidebarCollapsed ? `${label} (Cmd+${key})` : undefined}
+                    title={sidebarCollapsed ? `${label} (${MOD}${key})` : undefined}
                     onClick={() => setTab(id)}
                   >
                     <Icon size={16} />
                     <span className="nav-label">{label}</span>
                     {count !== undefined && <span className="nav-count tabular">{count}</span>}
                     {/* tells-ok: fake-shortcut Cmd+1..0 switches tabs via global keydown listener */}
-                    <kbd className="nav-kbd">⌘{key}</kbd>
+                    <kbd className="nav-kbd">
+                      {MOD}
+                      {key}
+                    </kbd>
                   </button>
                 );
               })}
@@ -1009,7 +1083,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             aria-current={tab === "settings" ? "page" : undefined}
             onClick={() => setTab("settings")}
             /* tells-ok: fake-shortcut Cmd+, opens this screen via global keydown listener */
-            title={`${SETTINGS_ENTRY.label}: ${aiStatusLabel} (⌘,)`}
+            title={`${SETTINGS_ENTRY.label}: ${aiStatusLabel} (${MOD},)`}
           >
             <GearIcon size={15} />
             <span className="foot-text">{SETTINGS_ENTRY.label}</span>
@@ -1019,14 +1093,17 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             </span>
           </button>
 
-          <p className="license">{pack.license} (Not affiliated with CompTIA)</p>
+          <p className="license">
+            {pack.license}
+            {pack.certification.vendor === "CompTIA" ? " (Not affiliated with CompTIA)" : ""}
+          </p>
         </div>
       </aside>
 
       <div className="main">
         <header className="toolbar">
           {/* tells-ok: fake-shortcut Cmd+\ toggles sidebar via global keydown listener */}
-          <Tooltip content={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"} kbd="⌘\">
+          <Tooltip content={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"} kbd={`${MOD}\\`}>
             <button
               type="button"
               className="k-icon-btn"
@@ -1040,7 +1117,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
           <div className="toolbar-history">
             {/* tells-ok: fake-shortcut Cmd+[ goes back via global keydown listener */}
-            <Tooltip content="Back" kbd="⌘[">
+            <Tooltip content="Back" kbd={`${MOD}[`}>
               <button
                 type="button"
                 className="k-icon-btn"
@@ -1053,7 +1130,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               </button>
             </Tooltip>
             {/* tells-ok: fake-shortcut Cmd+] goes forward via global keydown listener */}
-            <Tooltip content="Forward" kbd="⌘]">
+            <Tooltip content="Forward" kbd={`${MOD}]`}>
               <button
                 type="button"
                 className="k-icon-btn"
@@ -1093,7 +1170,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             <SearchIcon size={14} />
             <span>Search or jump</span>
             {/* tells-ok: fake-shortcut Cmd+K opens CommandPalette via global keydown listener */}
-            <Kbd small>⌘K</Kbd>
+            <Kbd small>{MOD}K</Kbd>
           </button>
         </header>
 
@@ -1124,6 +1201,19 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             )}
 
             <div key={tab} className="screen-stage">
+            {!storage && tabNeedsStorage && (
+              <section className="sheet" role={storageError ? "alert" : "status"}>
+                {storageError ? (
+                  <>
+                    <h2 className="sheet-title">Could not open local study database</h2>
+                    <p className="k-muted-text">{storageError}</p>
+                  </>
+                ) : (
+                  <p className="k-muted-text">Opening local study library…</p>
+                )}
+              </section>
+            )}
+
             {tab === "today" && storage && (
               <TodayView
                 key={`today-${pack.id}-${exam.code}`}
@@ -1232,6 +1322,10 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                           key={`tutor-${renderedItem.id}`}
                           item={renderedItem}
                           aiConfig={aiConfig}
+                          lastGrade={lastPracticeAttempt?.itemId === renderedItem.id ? lastPracticeAttempt.grade : null}
+                          lastResponse={
+                            lastPracticeAttempt?.itemId === renderedItem.id ? lastPracticeAttempt.response : null
+                          }
                           onOpenSettings={() => setTab("settings")}
                         />
                         <div className="report-bar">
@@ -1400,112 +1494,132 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               </div>
             )}
 
-            {tab === "learn" && storage && (
-              <LearnView
-                key={`learn-${pack.id}-${exam.code}`}
-                pack={pack}
-                examCode={exam.code}
-                masteries={masteriesByExam[exam.code] ?? []}
-                aiConfig={aiConfig}
-                repo={storage.repo}
-                onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
-              />
-            )}
+            <Suspense
+              fallback={
+                <section className="sheet" role="status">
+                  <p className="k-muted-text">Loading view…</p>
+                </section>
+              }
+            >
+              {tab === "learn" && storage && (
+                <LearnView
+                  key={`learn-${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  masteries={masteriesByExam[exam.code] ?? []}
+                  aiConfig={aiConfig}
+                  repo={storage.repo}
+                  onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
+                  onOpenSettings={() => setTab("settings")}
+                />
+              )}
 
-            {tab === "drill" && storage && (
-              <DrillView
-                key={`drill-${pack.id}-${exam.code}`}
-                pack={pack}
-                examCode={exam.code}
-                masteries={masteriesByExam[exam.code] ?? []}
-                aiConfig={aiConfig}
-                repo={storage.repo}
-                onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
-              />
-            )}
+              {tab === "drill" && storage && (
+                <DrillView
+                  key={`drill-${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  masteries={masteriesByExam[exam.code] ?? []}
+                  aiConfig={aiConfig}
+                  repo={storage.repo}
+                  onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
+                  onOpenSettings={() => setTab("settings")}
+                />
+              )}
 
-            {tab === "review" && storage && (
-              <ReviewView
-                pack={pack}
-                examCode={exam.code}
-                repo={storage.repo}
-                schedule={reviewSchedule}
-                onReviewed={() => refreshPackData(storage.repo, pack, exam.code)}
-                onStartPractice={() => setTab("practice")}
-              />
-            )}
+              {tab === "review" && storage && (
+                <ReviewView
+                  key={`review-${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  repo={storage.repo}
+                  schedule={reviewSchedule}
+                  aiConfig={aiConfig}
+                  onOpenSettings={() => setTab("settings")}
+                  onReviewed={() => refreshPackData(storage.repo, pack, exam.code)}
+                  onStartPractice={() => setTab("practice")}
+                />
+              )}
 
-            {tab === "exam" && storage && (
-              <ExamMode
-                key={`${pack.id}-${exam.code}`}
-                pack={pack}
-                examCode={exam.code}
-                repo={storage.repo}
-                sessions={sessions}
-                onSessionsChanged={() => refreshPackData(storage.repo, pack, exam.code)}
-              />
-            )}
+              {tab === "exam" && storage && (
+                <ExamMode
+                  key={`${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  repo={storage.repo}
+                  sessions={sessions}
+                  onSessionsChanged={() => refreshPackData(storage.repo, pack, exam.code)}
+                />
+              )}
 
-            {tab === "explain" && (
-              <ExplainView
-                key={`${pack.id}-${exam.code}`}
-                pack={pack}
-                examCode={exam.code}
-                aiConfig={aiConfig}
-                onOpenSettings={() => setTab("settings")}
-              />
-            )}
+              {tab === "explain" && (
+                <ExplainView
+                  key={`${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  aiConfig={aiConfig}
+                  repo={storage?.repo}
+                  masteries={masteriesByExam[exam.code] ?? []}
+                  onMasteryChanged={storage ? () => refreshPackData(storage.repo, pack, exam.code) : undefined}
+                  onOpenSettings={() => setTab("settings")}
+                />
+              )}
 
-            {tab === "mastery" && (
-              <MasteryView
-                pack={pack}
-                examCode={exam.code}
-                masteriesByExam={masteriesByExam}
-                sessions={sessions}
-                onSelectExam={(code) => setActiveExamCode(code)}
-                onPracticeObjective={practiceObjective}
-              />
-            )}
+              {tab === "mastery" && (
+                <MasteryView
+                  key={`mastery-${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  masteriesByExam={masteriesByExam}
+                  sessions={sessions}
+                  onSelectExam={(code) => setActiveExamCode(code)}
+                  onPracticeObjective={practiceObjective}
+                />
+              )}
 
-            {tab === "library" && storage && (
-              <LibraryView
-                packs={packs}
-                activePackId={pack.id}
-                activeExamCode={exam.code}
-                aiConfig={aiConfig}
-                repo={storage.repo}
-                onSelectPack={(id) => {
-                  setActivePackId(id);
-                  setTab("today");
-                }}
-                onPackInstalled={handlePackInstalled}
-                onPackUpdated={(updated) => {
-                  setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-                }}
-                onOpenItem={(itemId) => {
-                  setObjectiveFilter("all");
-                  setSource("all");
-                  setSelectedId(itemId);
-                  setTab("practice");
-                }}
-                onOpenSettings={() => setTab("settings")}
-              />
-            )}
+              {tab === "library" && storage && (
+                <LibraryView
+                  key={`library-${pack.id}-${exam.code}`}
+                  packs={packs}
+                  activePackId={pack.id}
+                  activeExamCode={exam.code}
+                  bundledPackIds={bundledPackIds}
+                  aiConfig={aiConfig}
+                  repo={storage.repo}
+                  onSelectPack={(id) => {
+                    setActivePackId(id);
+                    setTab("today");
+                  }}
+                  onPackInstalled={handlePackInstalled}
+                  onPackUpdated={(updated) => {
+                    setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+                  }}
+                  onPackDeleted={handlePackDeleted}
+                  onOpenItem={(itemId) => {
+                    setObjectiveFilter("all");
+                    setSource("all");
+                    setSelectedId(itemId);
+                    setTab("practice");
+                  }}
+                  onOpenSettings={() => setTab("settings")}
+                />
+              )}
 
-            {tab === "author" && storage && (
-              <ItemEditorView
-                key={`${pack.id}-${exam.code}`}
-                pack={pack}
-                examCode={exam.code}
-                repo={storage.repo}
-                onPackUpdated={async (updated, createdId) => {
-                  setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-                  setSelectedId(createdId);
-                }}
-              />
-            )}
+              {tab === "author" && storage && (
+                <ItemEditorView
+                  key={`${pack.id}-${exam.code}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  repo={storage.repo}
+                  onPackUpdated={async (updated, createdId) => {
+                    setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+                    setSelectedId(createdId);
+                  }}
+                />
+              )}
 
-            {tab === "settings" && <SettingsView config={aiConfig} onChange={updateAiConfig} />}
+              {tab === "settings" && <SettingsView config={aiConfig} onChange={updateAiConfig} />}
+            </Suspense>
             </div>
           </div>
         </main>

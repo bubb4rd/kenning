@@ -2844,7 +2844,7 @@ tr.k-fail,
 }
 
 .k-streak-pill.is-hot .k-streak-flame {
-  animation: k-flame-flicker 900ms var(--ease-snappy) infinite;
+  animation: k-badge-pop 320ms var(--ease-snappy) both;
 }
 
 /* Geometric studio confetti burst */

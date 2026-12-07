@@ -148,6 +148,145 @@ describe("AI provider adapters", () => {
     expect(out).toEqual({ answer: "from-acp", score: 1 });
     expect(calls).toBe(2);
   });
+
+  it("retries malformed or non-JSON responses with feedback before succeeding", async () => {
+    let calls = 0;
+    let lastPrompt = "";
+    const cfg = {
+      ...DEFAULT_AI_CONFIG,
+      acpCommand: "opencode acp",
+      bridgeOptIn: { "acp-agent": true },
+    };
+    const adapter = createProviderAdapter("acp-agent", cfg, {
+      secrets: { getKey: async () => null },
+      acp: {
+        detect: async () => ({ available: true, detail: "ok" }),
+        prompt: async (_cmd, prompt) => {
+          calls++;
+          lastPrompt = prompt;
+          if (calls === 1) return "Sorry, here is plain text with no JSON at all.";
+          if (calls === 2) return "{not valid json}";
+          return "{\"answer\": \"recovered\", \"score\": 0.95}";
+        },
+      },
+    });
+
+    const out = await adapter.generate({ system: "sys", prompt: "hi", schema: SampleSchema });
+    expect(out).toEqual({ answer: "recovered", score: 0.95 });
+    expect(calls).toBe(3);
+    expect(lastPrompt).toContain("previous JSON failed validation");
+  });
+
+  it("sends Gemini API key in x-goog-api-key header instead of URL query string", async () => {
+    const seenUrls: string[] = [];
+    const seenHeaders: Record<string, string>[] = [];
+    const mockFetch: typeof fetch = (async (url, init) => {
+      seenUrls.push(String(url));
+      const headers = new Headers(init?.headers);
+      seenHeaders.push(Object.fromEntries(headers.entries()));
+      if (String(url).includes("/models?")) {
+        return new Response(JSON.stringify({ models: [{ name: "models/gemini-2.5-flash" }] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ answer: "gemini-ok", score: 1 }) }] } }],
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    const adapter = createProviderAdapter("google-api", DEFAULT_AI_CONFIG, {
+      secrets: { getKey: async () => "secret-gem-key" },
+      fetchImpl: mockFetch,
+    });
+
+    expect((await adapter.detect()).available).toBe(true);
+    const out = await adapter.generate({ system: "sys", prompt: "hi", schema: SampleSchema });
+    expect(out).toEqual({ answer: "gemini-ok", score: 1 });
+    for (const u of seenUrls) {
+      expect(u).not.toContain("secret-gem-key");
+      expect(u).not.toContain("key=");
+    }
+    expect(seenHeaders.every((h) => h["x-goog-api-key"] === "secret-gem-key")).toBe(true);
+  });
+
+  it("retries transient HTTP 429 errors on OpenAI-compatible and Anthropic adapters", async () => {
+    let openaiCalls = 0;
+    const openaiFetch: typeof fetch = (async () => {
+      openaiCalls++;
+      if (openaiCalls === 1) {
+        return new Response("rate limited", { status: 429, headers: { "retry-after": "0" } });
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: JSON.stringify({ answer: "after-429", score: 0.8 }) } }] }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    const openai = createProviderAdapter("openai-api", DEFAULT_AI_CONFIG, {
+      secrets: { getKey: async () => "sk-test" },
+      fetchImpl: openaiFetch,
+    });
+    expect(await openai.generate({ system: "sys", prompt: "hi", schema: SampleSchema })).toEqual({
+      answer: "after-429",
+      score: 0.8,
+    });
+    expect(openaiCalls).toBe(2);
+
+    let anthropicBody = "";
+    const anthropicFetch: typeof fetch = (async (_url, init) => {
+      anthropicBody = String(init?.body ?? "");
+      return new Response(
+        JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ answer: "claude-ok", score: 1 }) }] }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+    const anthropic = createProviderAdapter("anthropic-api", DEFAULT_AI_CONFIG, {
+      secrets: { getKey: async () => "sk-ant" },
+      fetchImpl: anthropicFetch,
+    });
+    expect(await anthropic.generate({ system: "sys", prompt: "hi", schema: SampleSchema })).toEqual({
+      answer: "claude-ok",
+      score: 1,
+    });
+    expect(JSON.parse(anthropicBody).max_tokens).toBeGreaterThanOrEqual(4096);
+  });
+
+  it("supports codex-cli bridge and openrouter/lmstudio adapters", async () => {
+    const codexCfg = { ...DEFAULT_AI_CONFIG, bridgeOptIn: { "codex-cli": true } };
+    const codex = createProviderAdapter("codex-cli", codexCfg, {
+      secrets: { getKey: async () => null },
+      cliBridge: {
+        detect: async () => ({ available: true, detail: "codex 0.1" }),
+        run: async () => JSON.stringify({ answer: "from-codex", score: 0.7 }),
+      },
+    });
+    expect(await codex.generate({ system: "sys", prompt: "hi", schema: SampleSchema })).toEqual({
+      answer: "from-codex",
+      score: 0.7,
+    });
+
+    const lmFetch: typeof fetch = (async (url) => {
+      if (String(url).endsWith("/v1/models")) {
+        return new Response(JSON.stringify({ data: [{ id: "qwen2.5-7b" }] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: JSON.stringify({ answer: "lm-ok", score: 1 }) } }] }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+    const lm = createProviderAdapter("lmstudio", DEFAULT_AI_CONFIG, {
+      secrets: { getKey: async () => null },
+      fetchImpl: lmFetch,
+    });
+    const status = await lm.detect();
+    expect(status.available).toBe(true);
+    expect(status.models).toEqual(["qwen2.5-7b"]);
+    expect(await lm.generate({ system: "sys", prompt: "hi", schema: SampleSchema })).toEqual({
+      answer: "lm-ok",
+      score: 1,
+    });
+  });
 });
 
 describe("runtime AI item generation and Explain-it-Back", () => {

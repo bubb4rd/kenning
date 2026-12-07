@@ -67,7 +67,7 @@ export function ExamReportView({
         <div className="k-report-ring">
           <ScoreRing
             score={report.estimatedScaledScore}
-            min={100}
+            min={report.scaleMin}
             max={report.scaleMax}
             pass={report.passingScore}
             size={200}

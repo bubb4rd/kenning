@@ -28,6 +28,7 @@ import {
   StreakPill,
   type RetryActions,
 } from "@kenning/ui";
+import { TutorDrawer } from "./TutorDrawer.tsx";
 import { useRephrase } from "./useRephrase.ts";
 
 type LearnStage = "walkthrough" | "recall" | "applied" | "mistakes" | "done";
@@ -52,6 +53,7 @@ export function LearnView({
   aiConfig,
   repo,
   onGraded,
+  onOpenSettings,
 }: {
   pack: Pack;
   examCode: string;
@@ -59,6 +61,7 @@ export function LearnView({
   aiConfig: AIConfig;
   repo: Repository;
   onGraded: () => Promise<void>;
+  onOpenSettings?: () => void;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const masteryByObj = useMemo(() => new Map(masteries.map((m) => [m.objectiveId, m])), [masteries]);
@@ -76,6 +79,7 @@ export function LearnView({
   const [recallIndex, setRecallIndex] = useState(0);
   const [gradedCurrent, setGradedCurrent] = useState(false);
   const [lastGradeCorrect, setLastGradeCorrect] = useState(false);
+  const [lastAttempt, setLastAttempt] = useState<{ itemId: string; grade: Grade; response: AnyResponse } | null>(null);
   const [sessionScores, setSessionScores] = useState<number[]>([]);
   const [lessonStreak, setLessonStreak] = useState(0);
   const [completionRun, setCompletionRun] = useState(0);
@@ -144,6 +148,7 @@ export function LearnView({
     setRecallIndex(0);
     setGradedCurrent(false);
     setLastGradeCorrect(false);
+    setLastAttempt(null);
     setSessionScores([]);
     setLessonStreak(0);
     setLessonMistakes([]);
@@ -172,6 +177,7 @@ export function LearnView({
     setLessonStreak((st) => (g.correct ? st + 1 : 0));
     setGradedCurrent(true);
     setLastGradeCorrect(g.correct);
+    setLastAttempt({ itemId: (rephrasedOverride ?? stepItem ?? item).id, grade: g, response });
     if (stage === "recall" || stage === "applied") {
       setLessonMistakes((prev) => {
         if (g.correct) return prev.filter((m) => m.id !== item.id);
@@ -183,6 +189,7 @@ export function LearnView({
 
   const finishLesson = () => {
     clearRephraseState();
+    setLastAttempt(null);
     setCompletionRun((n) => n + 1);
     setStage("done");
   };
@@ -191,6 +198,7 @@ export function LearnView({
     clearRephraseState();
     setGradedCurrent(false);
     setLastGradeCorrect(false);
+    setLastAttempt(null);
     openedAt.current = Date.now();
     if (lessonMistakes.length === 0) {
       finishLesson();
@@ -234,6 +242,7 @@ export function LearnView({
     clearRephraseState();
     setGradedCurrent(false);
     setLastGradeCorrect(false);
+    setLastAttempt(null);
     openedAt.current = Date.now();
     if (recallItems.length > 0) {
       setRecallIndex(0);
@@ -249,6 +258,7 @@ export function LearnView({
     clearRephraseState();
     setGradedCurrent(false);
     setLastGradeCorrect(false);
+    setLastAttempt(null);
     openedAt.current = Date.now();
     if (recallIndex + 1 < recallItems.length) {
       setRecallIndex(recallIndex + 1);
@@ -262,6 +272,7 @@ export function LearnView({
   const advanceFromMistake = () => {
     clearRephraseState();
     setGradedCurrent(false);
+    setLastAttempt(null);
     openedAt.current = Date.now();
     const current = mistakeQueue[0];
     if (!current) {
@@ -296,6 +307,7 @@ export function LearnView({
   const handleRephrase = (target: Item) => {
     void rephrase.request(target, () => {
       setGradedCurrent(false);
+      setLastAttempt(null);
       openedAt.current = Date.now();
     });
   };
@@ -604,6 +616,16 @@ export function LearnView({
                 }
               />
             </section>
+          )}
+
+          {stepItem && onOpenSettings && (
+            <TutorDrawer
+              item={rephrasedOverride ?? stepItem}
+              aiConfig={aiConfig}
+              lastGrade={lastAttempt?.itemId === (rephrasedOverride ?? stepItem).id ? lastAttempt.grade : null}
+              lastResponse={lastAttempt?.itemId === (rephrasedOverride ?? stepItem).id ? lastAttempt.response : null}
+              onOpenSettings={onOpenSettings}
+            />
           )}
 
           {stage === "done" && (

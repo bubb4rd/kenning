@@ -18,9 +18,11 @@ export const FirewallRule = z.object({
 });
 export type FirewallRule = z.infer<typeof FirewallRule>;
 
+const IPv4String = z.string().refine((s) => parseIPv4(s) !== null, "invalid IPv4 address");
+
 export const PacketTest = z.object({
-  src: z.string(),
-  dst: z.string(),
+  src: IPv4String,
+  dst: IPv4String,
   port: z.number().int().min(0).max(65535),
   proto: Proto.exclude(["any"]),
   expect: Action,

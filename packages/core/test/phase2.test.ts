@@ -201,17 +201,48 @@ describe("readiness estimate and No-AI variants", () => {
   const secPack = Pack.parse(rawSecPlus);
   const exam = secPack.exams[0]!;
 
-  it("stays uncalibrated with insufficient data and calibrates once a sim completes", () => {
+  it("stays uncalibrated with insufficient data and calibrates once a substantial sim completes", () => {
     const empty = computeReadiness(exam, [], []);
     expect(empty.calibrated).toBe(false);
     expect(empty.estimatedScore).toBeNull();
 
     const sim = buildExamSimulation(secPack, exam.code, { seed: 2, maxQuestions: 10 });
+    // Abandoned or 1-answer sims must not calibrate or drag down readiness.
     sim.status = "completed";
     sim.report = scoreExamSession(secPack, sim);
     const masteries: ObjectiveMastery[] = [
       { packId: secPack.id, examCode: exam.code, objectiveId: "4.5", score: 0.85, attempts: 6, correctCount: 5, updatedAt: "2026-11-26T00:00:00Z" },
     ];
+    expect(computeReadiness(exam, masteries, [sim]).calibrated).toBe(false);
+
+    // Answer at least half of the items to make it a substantial simulation.
+    const itemsById = new Map(secPack.items.map((i) => [i.id, i]));
+    for (const id of sim.itemIds.slice(0, 6)) {
+      const it = itemsById.get(id)!;
+      if (it.type === "mcq.single") sim.answers[id] = { choice: it.answer };
+      else if (it.type === "mcq.multi") sim.answers[id] = { choices: [...it.answers] };
+      else if (it.type === "matching") sim.answers[id] = { pairs: { ...it.pairs } };
+      else if (it.type === "ordering") sim.answers[id] = { order: [...it.correctOrder] };
+      else if (it.type === "pbq.firewall") sim.answers[id] = { rules: [...it.referenceSolution] };
+      else if (it.type === "pbq.config") {
+        sim.answers[id] = { selections: Object.fromEntries(it.fields.map((f) => [f.id, f.accepted[0]!])) };
+      } else if (it.type === "pbq.log") {
+        sim.answers[id] = { answers: Object.fromEntries(it.questions.map((q) => [q.id, q.accepted[0]!])) };
+      } else if (it.type === "pbq.topology") {
+        sim.answers[id] = {
+          placements: Object.fromEntries(it.zones.flatMap((z) => z.slots).map((s) => [s.id, s.accepted[0]!])),
+        };
+      } else if (it.type === "pbq.terminal") {
+        sim.answers[id] = {
+          history: [...it.requiredCommands],
+          answers: Object.fromEntries(it.questions.map((q) => [q.id, q.accepted[0]!])),
+        };
+      } else if (it.type === "pbq.hotspot") {
+        sim.answers[id] = { assignments: Object.fromEntries(it.hotspots.map((h) => [h.id, h.accepted[0]!])) };
+      }
+    }
+    sim.report = scoreExamSession(secPack, sim);
+
     const ready = computeReadiness(exam, masteries, [sim]);
     expect(ready.calibrated).toBe(true);
     expect(ready.isEstimate).toBe(true);
@@ -219,13 +250,83 @@ describe("readiness estimate and No-AI variants", () => {
     expect(ready.highScore!).toBeGreaterThanOrEqual(ready.estimatedScore!);
   });
 
-  it("re-rolls firewall IPs consistently so the variant still passes checkItem", () => {
+  it("re-rolls firewall IPs across 10.x, 192.168.x, and 172.16-31.x so variants still pass checkItem", () => {
     const fw = secPack.items.find((i) => i.type === "pbq.firewall")!;
     if (fw.type !== "pbq.firewall") throw new Error("missing firewall");
     const variant = createItemVariant(fw, 12345);
     expect(variant.scenario).not.toBe(fw.scenario);
     expect(checkItem(variant)).toEqual([]);
     expect(grade(variant, { rules: variant.referenceSolution }).correct).toBe(true);
+
+    // 192.168.x.y subnet (as in A+ SOHO firewall PBQ)
+    const soho: ItemOf<"pbq.firewall"> = {
+      ...fw,
+      id: "fw-soho-test",
+      scenario: "Allow HTTPS to 192.168.10.20 from 172.16.4.0/24; block everything else.",
+      topology: {
+        zones: [
+          { name: "lan", cidr: "192.168.10.0/24" },
+          { name: "mgmt", cidr: "172.16.4.0/24" },
+        ],
+      },
+      tests: [
+        { src: "172.16.4.5", dst: "192.168.10.20", port: 443, proto: "tcp", expect: "allow" },
+        { src: "203.0.113.5", dst: "192.168.10.20", port: 443, proto: "tcp", expect: "deny" },
+      ],
+      referenceSolution: [{ action: "allow", src: "172.16.4.0/24", dst: "192.168.10.20", port: "443", proto: "tcp" }],
+      explanation: "Permit 172.16.4.0/24 to reach 192.168.10.20:443.",
+    };
+    expect(canProduceVariant(soho)).toBe(true);
+    const sohoVar = createItemVariant(soho, 999);
+    expect(sohoVar.scenario).not.toBe(soho.scenario);
+    expect(sohoVar.scenario).not.toContain("192.168.10.");
+    expect(sohoVar.scenario).not.toContain("172.16.4.");
+    expect(checkItem(sohoVar)).toEqual([]);
+    expect(grade(sohoVar, { rules: sohoVar.referenceSolution }).correct).toBe(true);
+  });
+
+  it("does not label ai_generated_reviewed packs as No-AI Verified", () => {
+    const reviewed = {
+      ...secPack,
+      items: secPack.items.slice(0, 2).map((item) => ({
+        ...item,
+        provenance: { ...item.provenance, method: "ai_generated_reviewed" as const },
+      })),
+    };
+    expect(isNoAiPack(reviewed)).toBe(false);
+  });
+
+  it("preserves explicit flashcard confidence ratings in gradeToRating", () => {
+    const goodGrade = grade(
+      {
+        id: "fc-1",
+        type: "flashcard",
+        objectives: ["1.1"],
+        concepts: ["c"],
+        difficulty: 0.3,
+        provenance: { origin: "kenning_curated", method: "human" },
+        front: "Port 443",
+        back: "HTTPS",
+        explanation: "TLS over HTTP",
+      },
+      { confidence: "good" },
+    );
+    expect(gradeToRating(goodGrade, 2000, { confidence: "good" })).toBe(3);
+    expect(gradeToRating(goodGrade, 40000, { confidence: "easy" })).toBe(4);
+    expect(gradeToRating({ type: "flashcard", score: 0.6, correct: false }, 2000, { confidence: "hard" })).toBe(2);
+    expect(gradeToRating({ type: "flashcard", score: 0, correct: false }, 2000, { confidence: "again" })).toBe(1);
+  });
+
+  it("extracts multiple clozes on one line and parses quoted CSV commas", () => {
+    const notes = "# Crypto\n==AES== uses symmetric keys while ==RSA== uses asymmetric keys.";
+    const { stats } = buildPackFromNotes(notes, { sourceTitle: "crypto.md" });
+    expect(stats.cloze).toBe(2);
+
+    const csv = ['Term,Definition', '"TCP, UDP","Transport protocols, layer 4"', '"HTTP, HTTPS","Web protocols"'].join("\n");
+    const csvRes = buildPackFromCsv(csv, { sourceTitle: "net.csv" });
+    expect(csvRes.pack.items.length).toBeGreaterThan(0);
+    const matching = csvRes.pack.items.find((i) => i.type === "matching");
+    expect(matching?.type === "matching" && matching.left.some((l) => l.text === "TCP, UDP")).toBe(true);
   });
 
   it("shuffles ordering steps without landing on the already-solved order", () => {
