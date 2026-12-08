@@ -3150,7 +3150,7 @@ body {
 }
 
 /* Under each column */
-/* A subgrid keeps every "Weakest" block on one line however the titles wrap. */
+/* A subgrid keeps every "Weakest" block and its Practice action aligned however titles wrap. */
 .mx-below {
   display: grid;
   grid-template-rows: auto auto;
@@ -3184,8 +3184,9 @@ body {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  justify-content: flex-start;
   gap: 3px;
-  align-self: start;
+  align-self: stretch;
   margin: 10px -8px 0;
   padding: 10px 8px;
   border: 0;
@@ -3240,7 +3241,8 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-top: 4px;
+  margin-top: auto;
+  padding-top: 4px;
   font-weight: 600;
   color: var(--accent-violet-text);
 }

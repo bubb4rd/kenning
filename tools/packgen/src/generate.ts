@@ -444,6 +444,7 @@ export async function generateItems(
         "You are authoring original practice items for the Kenning study engine.",
         "HARD RULE: Never reproduce real exam questions or brain dumps. Write original, realistic scenarios.",
         "Every MCQ choice MUST include a clear `why` explaining why it is right or wrong.",
+        "Never put an accepted answer in any input `placeholder`; use a neutral format hint (e.g. `e.g. 127.0.0.1`, `e.g. 127.0.0.1:8080`, or `Enter port number`).",
         `Always set provenance.origin to "kenning_curated" and provenance.method to "ai_generated".`,
       ].join("\n");
 

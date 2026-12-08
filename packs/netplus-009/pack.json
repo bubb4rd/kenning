@@ -308,7 +308,7 @@
             "Gi0/24",
             "gi0/24"
           ],
-          "placeholder": "e.g. Gi0/24",
+          "placeholder": "e.g. Gi0/0",
           "why": "`show interfaces trunk` identifies Gi0/24 as the 802.1Q trunk port."
         },
         {

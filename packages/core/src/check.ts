@@ -24,6 +24,69 @@ const KNOWN_WRONG: [string, FirewallRule[]][] = [
 ];
 
 const EMPTY_SCORE_CEILING = 0.2;
+const PLACEHOLDER_PREFIX_RE = /^(?:e\.?\s*g\.?|ex\.?|example|hint)\s*[:,-]?\s*/i;
+const IPV4_HOST_PORT_RE = /\b(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}\b/;
+const IPV4_HOST_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
+
+function normalizeAnswerText(s: string): string {
+  return s.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * True when a free-text input placeholder reveals one of the question's accepted answers
+ * (e.g. `placeholder: "e.g. 203.0.113.44:8443"` when `"203.0.113.44:8443"` is accepted).
+ */
+export function placeholderLeaksAnswer(
+  placeholder: string | undefined,
+  accepted: readonly string[],
+): boolean {
+  if (!placeholder) return false;
+  const normPh = normalizeAnswerText(placeholder);
+  if (!normPh) return false;
+  const stripped = normPh.replace(PLACEHOLDER_PREFIX_RE, "").trim();
+
+  for (const rawAcc of accepted) {
+    const acc = normalizeAnswerText(rawAcc);
+    if (!acc) continue;
+    if (normPh === acc || stripped === acc) return true;
+    if (acc.length >= 2) {
+      const tokenRe = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(acc)}(?:$|[^a-z0-9])`);
+      if (tokenRe.test(normPh)) return true;
+    }
+    const phIp = normPh.match(IPV4_HOST_RE)?.[0];
+    if (phIp && acc.includes(phIp)) return true;
+  }
+  return false;
+}
+
+/**
+ * Return a learner-safe placeholder string. If the authored placeholder reveals an accepted
+ * answer, replace it with a neutral localhost format example (for IP / IP:port) or fallback.
+ */
+export function safePlaceholder(
+  placeholder: string | undefined,
+  accepted: readonly string[],
+  fallback: string,
+): string {
+  const trimmed = placeholder?.trim();
+  if (!trimmed) return fallback;
+  if (!placeholderLeaksAnswer(trimmed, accepted)) return trimmed;
+  if (IPV4_HOST_PORT_RE.test(trimmed)) {
+    const candidate = "e.g. 127.0.0.1:8080";
+    if (!placeholderLeaksAnswer(candidate, accepted)) return candidate;
+  }
+  if (IPV4_HOST_RE.test(trimmed)) {
+    const candidate = "e.g. 127.0.0.1";
+    if (!placeholderLeaksAnswer(candidate, accepted)) return candidate;
+    const alt = "e.g. 192.0.2.1";
+    if (!placeholderLeaksAnswer(alt, accepted)) return alt;
+  }
+  return fallback;
+}
 
 /**
  * Pure, deterministic semantic checks a schema can't express:
@@ -123,6 +186,12 @@ export function checkItem(item: Item): Issue[] {
         add("pbq/empty-passes", `empty submission scored ${Math.round(emptyGrade.score * 100)}% (>20%)`);
       }
       for (const q of item.questions) {
+        if (!q.options && placeholderLeaksAnswer(q.placeholder, q.accepted)) {
+          add(
+            "placeholder/leaks-answer",
+            `log question "${q.id}" placeholder "${q.placeholder}" reveals an accepted answer; use a neutral format hint (e.g. 127.0.0.1)`,
+          );
+        }
         const wrong =
           q.options?.find((opt) => !q.accepted.some((a) => a.trim().toLowerCase() === opt.trim().toLowerCase())) ??
           "__kenning_wrong__";
@@ -193,6 +262,12 @@ export function checkItem(item: Item): Issue[] {
         }
       }
       for (const q of item.questions) {
+        if (!q.options && placeholderLeaksAnswer(q.placeholder, q.accepted)) {
+          add(
+            "placeholder/leaks-answer",
+            `terminal question "${q.id}" placeholder "${q.placeholder}" reveals an accepted answer; use a neutral format hint (e.g. 127.0.0.1 or 127.0.0.1:8080)`,
+          );
+        }
         const wrong =
           q.options?.find((opt) => !q.accepted.some((a) => a.trim().toLowerCase() === opt.trim().toLowerCase())) ??
           "__kenning_wrong__";
@@ -276,6 +351,12 @@ export function checkItem(item: Item): Issue[] {
     }
 
     case "short_answer": {
+      if (placeholderLeaksAnswer(item.placeholder, item.accepted)) {
+        add(
+          "placeholder/leaks-answer",
+          `placeholder "${item.placeholder}" reveals an accepted answer; use a neutral format hint (e.g. 127.0.0.1 or "Enter value")`,
+        );
+      }
       const refGrade = grade(item, { text: item.accepted[0]! });
       if (!refGrade.correct || refGrade.score < 1) {
         add("pbq/ref-fails-grader", `reference short_answer scored ${Math.round(refGrade.score * 100)}%`);

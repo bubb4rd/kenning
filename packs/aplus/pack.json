@@ -6131,7 +6131,7 @@
           "accepted": [
             "192.168.10.99"
           ],
-          "placeholder": "e.g. 192.168.10.99",
+          "placeholder": "e.g. 127.0.0.1",
           "why": "ipconfig /all and nslookup both show the adapter pointing at 192.168.10.99, which times out."
         },
         {
@@ -15298,7 +15298,7 @@
           "accepted": [
             "10.30.10.254"
           ],
-          "placeholder": "e.g. 10.30.10.254",
+          "placeholder": "e.g. 127.0.0.1",
           "why": "ipconfig /all reveals a static Default Gateway of 10.30.10.254, which is unreachable on this subnet."
         },
         {

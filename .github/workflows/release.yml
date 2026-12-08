@@ -26,6 +26,7 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
       is_tag_release: ${{ steps.meta.outputs.is_tag_release }}
+      release_id: ${{ steps.draft-release.outputs.release_id }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -78,6 +79,46 @@ jobs:
           name: kpack-bundles
           path: dist/packs/*
           if-no-files-found: error
+
+      - name: Ensure single draft GitHub Release exists before matrix builds
+        id: draft-release
+        if: ${{ steps.meta.outputs.is_tag_release == 'true' || inputs.publish_draft_release == true }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          EXISTING_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" \
+            --jq "[.[] | select(.tag_name == \"${TAG}\")][0].id // empty")"
+          if [[ -n "${EXISTING_ID}" ]]; then
+            echo "Reusing existing release ${EXISTING_ID} for ${TAG}"
+            echo "release_id=${EXISTING_ID}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BODY="$(printf '%s\n' \
+            "## Kenning v${VERSION}" \
+            "" \
+            "Offline-first IT certification study engine with realistic PBQs and FSRS spaced repetition." \
+            "" \
+            "### Downloads" \
+            "- **macOS (Apple Silicon & Intel)**: \`Kenning_${VERSION}_universal.dmg\`" \
+            "- **Windows (x64)**: \`Kenning_${VERSION}_x64-setup.exe\` or \`.msi\`" \
+            "- **Content packs**: \`.kpack\` bundles + \`SHA256SUMS.txt\`" \
+            "" \
+            "### Verification" \
+            "All curated content packs passed strict \`kenning-eval\` static checks prior to release." \
+            "See \`docs/releasing.md\` for signature and SHA-256 verification instructions.")"
+          CREATED_ID="$(gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" \
+            -f tag_name="${TAG}" \
+            -f name="Kenning v${VERSION}" \
+            -f body="${BODY}" \
+            -F draft=true \
+            -F prerelease=false \
+            --jq '.id')"
+          echo "Created single draft release ${CREATED_ID} for ${TAG}"
+          echo "release_id=${CREATED_ID}" >> "$GITHUB_OUTPUT"
 
   build-desktop:
     name: Build desktop (${{ matrix.label }})
@@ -240,6 +281,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: apps/desktop
+          releaseId: ${{ needs.verify-and-packs.outputs.release_id }}
           includeUpdaterJson: ${{ steps.release-cfg.outputs.has_updater_key == 'true' }}
           tagName: ${{ (needs.verify-and-packs.outputs.is_tag_release == 'true' || inputs.publish_draft_release == true) && needs.verify-and-packs.outputs.tag || '' }}
           releaseName: "Kenning v__VERSION__"
