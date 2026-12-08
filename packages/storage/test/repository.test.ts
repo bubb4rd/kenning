@@ -1,10 +1,11 @@
 import initSqlJs, { type Database } from "sql.js";
 import { describe, expect, it } from "vitest";
-import { buildExamSimulation, checkPack, grade, Pack, scoreExamSession } from "@kenning/core";
+import { buildExamSimulation, checkPack, grade, Pack, ratingFromScore, scoreExamSession } from "@kenning/core";
 import raw from "../../../packs/secplus-701/pack.json";
 import {
   DEFAULT_MEMORY_STORAGE_KEY,
   LOCAL_STORAGE_MIGRATION_META_KEY,
+  MIGRATIONS,
   MemoryRepository,
   migrateLocalStorageToSqlite,
   SqliteRepository,
@@ -389,6 +390,155 @@ function runRepositoryContract(name: string, factory: () => Promise<Repository>)
       await repo.deletePack(customPack.id);
       expect(await repo.getConceptMastery(customPack.id, "ADA-101")).toEqual([]);
     });
+
+    it("excludes flashcards, blank submissions, and assisted misses from probable slips, and ages out concept misses past 14 days", async () => {
+      const repo = await factory();
+      await repo.init();
+
+      const slipPack = Pack.parse({
+        ...pack,
+        id: "slip-storage-test",
+        exams: [
+          {
+            ...pack.exams[0]!,
+            code: "SLP-101",
+            objectives: [
+              { id: "1.1", domainId: pack.exams[0]!.blueprint.domains[0]!.id, title: "Obj A", summary: "A" },
+            ],
+          },
+        ],
+        items: [
+          {
+            id: "slp-mcq-1",
+            type: "mcq.single",
+            objectives: ["1.1"],
+            concepts: ["dns"],
+            difficulty: 0.4,
+            provenance: { origin: "kenning_curated", method: "human" },
+            stem: "DNS port?",
+            choices: [
+              { id: "a", text: "53", why: "Correct." },
+              { id: "b", text: "80", why: "HTTP." },
+            ],
+            answer: "a",
+            explanation: "DNS uses port 53.",
+          },
+          {
+            id: "slp-mcq-2",
+            type: "mcq.single",
+            objectives: ["1.1"],
+            concepts: ["dns"],
+            difficulty: 0.4,
+            provenance: { origin: "kenning_curated", method: "human" },
+            stem: "DNS record for IPv4?",
+            choices: [
+              { id: "a", text: "A", why: "Correct." },
+              { id: "b", text: "MX", why: "Mail." },
+            ],
+            answer: "a",
+            explanation: "A records map hostnames to IPv4.",
+          },
+          {
+            id: "slp-fc-1",
+            type: "flashcard",
+            objectives: ["1.1"],
+            concepts: ["dns"],
+            difficulty: 0.2,
+            provenance: { origin: "kenning_curated", method: "human" },
+            front: "Port 53?",
+            back: "DNS",
+            explanation: "DNS runs on port 53.",
+          },
+        ],
+      });
+      await repo.upsertPack(slipPack);
+
+      const mcq1 = slipPack.items[0]!;
+      const mcq2 = slipPack.items[1]!;
+      const fc1 = slipPack.items[2]!;
+
+      // Seed high-stability cards for all 3 items
+      for (const itemId of [mcq1.id, mcq2.id, fc1.id]) {
+        await repo.upsertReviewCard({
+          packId: slipPack.id,
+          itemId,
+          dueAt: "2026-11-26T00:00:00.000Z",
+          stability: 14,
+          difficulty: 4.5,
+          reps: 5,
+          lapses: 0,
+          updatedAt: "2026-11-12T00:00:00.000Z",
+        });
+      }
+
+      // 1) Fast flashcard "Again" -> NOT a slip, records lapse
+      await repo.recordResponse({
+        pack: slipPack,
+        examCode: "SLP-101",
+        item: fc1,
+        mode: "review",
+        response: { confidence: "again" },
+        grade: grade(fc1, { confidence: "again" }),
+        elapsedMs: 3_000,
+        createdAt: "2026-11-01T10:00:00.000Z", // >14 days before the later MCQ check
+      });
+      let cards = await repo.listReviewSchedule(slipPack.id);
+      expect(cards.find((c) => c.itemId === fc1.id)?.lapses).toBe(1);
+
+      // 2) Fast blank MCQ submission -> NOT a slip, records lapse
+      await repo.recordResponse({
+        pack: slipPack,
+        examCode: "SLP-101",
+        item: mcq1,
+        mode: "practice",
+        response: { choice: "" },
+        grade: { type: "mcq.single", score: 0, correct: false },
+        elapsedMs: 3_000,
+        createdAt: "2026-11-02T10:00:00.000Z", // >14 days before the later MCQ check
+      });
+      cards = await repo.listReviewSchedule(slipPack.id);
+      expect(cards.find((c) => c.itemId === mcq1.id)?.lapses).toBe(1);
+
+      // 3) Fast assisted miss (hintUsed) -> NOT a slip, records lapse
+      await repo.upsertReviewCard({
+        packId: slipPack.id,
+        itemId: mcq1.id,
+        dueAt: "2026-11-03T00:00:00.000Z",
+        stability: 14,
+        difficulty: 4.5,
+        reps: 5,
+        lapses: 0,
+        updatedAt: "2026-10-20T00:00:00.000Z",
+      });
+      await repo.recordResponse({
+        pack: slipPack,
+        examCode: "SLP-101",
+        item: mcq1,
+        mode: "practice",
+        response: { choice: "b" },
+        grade: grade(mcq1, { choice: "b" }),
+        elapsedMs: 3_000,
+        hintUsed: true,
+        createdAt: "2026-11-03T10:00:00.000Z", // >14 days before the later MCQ check
+      });
+      cards = await repo.listReviewSchedule(slipPack.id);
+      expect(cards.find((c) => c.itemId === mcq1.id)?.lapses).toBe(1);
+
+      // 4) 20+ days later, concept_mastery.lapses is still >= 3 historically, but there are 0 misses in the last 14 days.
+      // A clean fast answered miss on mcq2 MUST still qualify as a probable slip (lapses remains 0).
+      await repo.recordResponse({
+        pack: slipPack,
+        examCode: "SLP-101",
+        item: mcq2,
+        mode: "practice",
+        response: { choice: "b" },
+        grade: grade(mcq2, { choice: "b" }),
+        elapsedMs: 4_000,
+        createdAt: "2026-11-26T10:00:00.000Z",
+      });
+      cards = await repo.listReviewSchedule(slipPack.id);
+      expect(cards.find((c) => c.itemId === mcq2.id)?.lapses).toBe(0);
+    });
   });
 }
 
@@ -593,5 +743,100 @@ describe("migrateLocalStorageToSqlite", () => {
     const sqlite = await createSqliteRepo();
     const res = await migrateLocalStorageToSqlite(sqlite, store);
     expect(res).toEqual({ migrated: false, reason: "corrupt_source" });
+  });
+});
+
+describe("SqliteRepository migrations", () => {
+  async function createV1Executor(): Promise<SqlJsExecutor> {
+    const SQL = await initSqlJs();
+    const db = new SQL.Database();
+    const exec = new SqlJsExecutor(db);
+    await exec.execute(
+      `CREATE TABLE IF NOT EXISTS schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      )`,
+    );
+    const m1 = MIGRATIONS[0]!;
+    for (const stmt of m1.statements) {
+      await exec.execute(stmt);
+    }
+    await exec.execute(`INSERT INTO schema_migrations (version, name, applied_at) VALUES ($1, $2, $3)`, [
+      m1.version,
+      m1.name,
+      "2026-10-01T00:00:00.000Z",
+    ]);
+    return exec;
+  }
+
+  it("upgrades a populated v1 database cleanly, backfilling Glicko-2 rating/rd and omitting redundant concept index", async () => {
+    const exec = await createV1Executor();
+    const now = "2026-11-20T00:00:00.000Z";
+    const mcq = pack.items.find((i) => i.type === "mcq.single")!;
+    if (mcq.type !== "mcq.single") throw new Error("unreachable");
+    const objId = mcq.objectives[0]!;
+
+    // Populate v1 schema directly (before rating/rd/volatility/fluency columns exist)
+    await exec.execute(
+      `INSERT INTO course_pack (id, version, title, license, cert_name, cert_vendor, raw_json, installed_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [pack.id, pack.version, pack.title, pack.license, pack.certification.name, pack.certification.vendor, JSON.stringify(pack), now],
+    );
+    await exec.execute(
+      `INSERT INTO mastery (pack_id, exam_code, objective_id, score, attempts, correct_count, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [pack.id, "SY0-701", objId, 0.92, 10, 9, now],
+    );
+
+    const repo = new SqliteRepository(exec);
+    await repo.init();
+
+    const versions = await exec.select<{ version: number }>(`SELECT version FROM schema_migrations ORDER BY version`);
+    expect(versions.map((v) => v.version)).toEqual([1, 2, 3]);
+
+    // Redundant idx_concept_mastery_exam must not exist
+    const indexes = await exec.select<{ name: string }>(
+      `SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_concept_mastery_exam'`,
+    );
+    expect(indexes).toEqual([]);
+
+    // Backfilled rating & rd must reflect legacy score=0.92 and attempts=10 (NOT default 1500/220)
+    const before = (await repo.getMastery(pack.id, "SY0-701")).find((m) => m.objectiveId === objId)!;
+    expect(before.rating).toBeCloseTo(ratingFromScore(0.92), 1);
+    expect(before.rd).toBeCloseTo(220 / Math.sqrt(1 + 0.45 * 10), 1);
+
+    // Recording a correct answer must keep mastery high and increase it (never drop to ~0.68)
+    await repo.recordResponse({
+      pack,
+      examCode: "SY0-701",
+      item: mcq,
+      mode: "practice",
+      response: { choice: mcq.answer },
+      grade: grade(mcq, { choice: mcq.answer }),
+      elapsedMs: 10_000,
+      createdAt: "2026-11-20T01:00:00.000Z",
+    });
+    const after = (await repo.getMastery(pack.id, "SY0-701")).find((m) => m.objectiveId === objId)!;
+    expect(after.score).toBeGreaterThanOrEqual(0.92);
+    expect(after.rating!).toBeGreaterThanOrEqual(before.rating!);
+  });
+
+  it("recovers cleanly from a half-applied migration 003 and handles concurrent init() calls", async () => {
+    const exec = await createV1Executor();
+    // Simulate a partial crash halfway through 003_adaptive_engine before schema_migrations v3 was written
+    await exec.execute(`ALTER TABLE response ADD COLUMN hint_used INTEGER NOT NULL DEFAULT 0`);
+    await exec.execute(`ALTER TABLE mastery ADD COLUMN rating REAL NOT NULL DEFAULT 1500`);
+
+    const repo = new SqliteRepository(exec);
+    await Promise.all([repo.init(), repo.init()]);
+    await repo.init();
+
+    const versions = await exec.select<{ version: number }>(`SELECT version FROM schema_migrations ORDER BY version`);
+    expect(versions.map((v) => v.version)).toEqual([1, 2, 3]);
+
+    // Verify full v3 schema works end-to-end
+    await repo.upsertPack(pack);
+    expect(await repo.getConceptMastery(pack.id, "SY0-701")).toEqual([]);
   });
 });

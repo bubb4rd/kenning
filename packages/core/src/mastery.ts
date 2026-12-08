@@ -114,6 +114,13 @@ const GLICKO_MIN_VOLATILITY = 0.03;
 const GLICKO_MAX_VOLATILITY = 0.14;
 const GLICKO_SCALE = 173.7178;
 const GLICKO_TAU = 0.5;
+/** Rating bounds mapping to MIN_MASTERY (0.02) and MAX_MASTERY (0.98) so learners don't accrue invisible headroom. */
+export const GLICKO_MIN_RATING = Number(
+  (GLICKO_DEFAULT_RATING + GLICKO_SCALE * Math.log(MIN_MASTERY / (1 - MIN_MASTERY))).toFixed(2),
+);
+export const GLICKO_MAX_RATING = Number(
+  (GLICKO_DEFAULT_RATING + GLICKO_SCALE * Math.log(MAX_MASTERY / (1 - MAX_MASTERY))).toFixed(2),
+);
 /** Opponent RD assigned to authored item difficulty to cushion miscalibrated difficulty tags. */
 const ITEM_OPPONENT_RD = 110;
 /** Daily RD drift constant: ~16 per sqrt(day), so 30 idle days moves RD 70 -> ~112. */
@@ -132,7 +139,11 @@ export function scoreFromRating(rating: number): number {
 
 export function ratingFromScore(score: number): number {
   const s = clamp(MIN_MASTERY, MAX_MASTERY, Number.isFinite(score) ? score : DEFAULT_PRIOR);
-  return GLICKO_DEFAULT_RATING + GLICKO_SCALE * Math.log(s / (1 - s));
+  return clamp(
+    GLICKO_MIN_RATING,
+    GLICKO_MAX_RATING,
+    GLICKO_DEFAULT_RATING + GLICKO_SCALE * Math.log(s / (1 - s)),
+  );
 }
 
 /**
@@ -240,12 +251,13 @@ export function updateMastery(
   const attempts = current ? current.attempts : 0;
   const correctCount = current ? current.correctCount : 0;
 
-  const priorRating =
+  const rawPriorRating =
     current?.rating !== undefined && Number.isFinite(current.rating)
       ? current.rating
       : current && current.attempts > 0
         ? ratingFromScore(current.score)
         : (options.priorRating ?? GLICKO_DEFAULT_RATING);
+  const priorRating = clamp(GLICKO_MIN_RATING, GLICKO_MAX_RATING, rawPriorRating);
 
   const prevUpdatedAt = options.prevUpdatedAt ?? current?.updatedAt;
   const driftedRd =
@@ -289,12 +301,21 @@ export function updateMastery(
   let nextRating = priorRating + clampedDelta;
   let nextRd = clamp(GLICKO_MIN_RD, GLICKO_MAX_RD, nextPhi * GLICKO_SCALE);
 
+  // Assisted correct answers earn reduced (or zero) gain rather than penalizing a strong learner's rating.
+  const hasAssist = Boolean(options.assist?.hintOpened || (options.assist?.eliminatedCount ?? 0) > 0);
+  if (correct && hasAssist && nextRating < priorRating) {
+    nextRating = priorRating;
+    nextSigma = priorSigma;
+  }
+
   // Probable fast slip on a high-stability item: cushion rating drop and keep volatility calm.
   if (options.isSlip && effectiveScore < 0.5 && nextRating < priorRating) {
     nextRating = priorRating + (nextRating - priorRating) * 0.45;
     nextSigma = priorSigma;
     nextRd = driftedRd;
   }
+
+  nextRating = clamp(GLICKO_MIN_RATING, GLICKO_MAX_RATING, nextRating);
 
   let nextFluency = prevFluency;
   if (options.fluency !== undefined && Number.isFinite(options.fluency)) {

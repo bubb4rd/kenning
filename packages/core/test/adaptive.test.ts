@@ -10,6 +10,8 @@ import {
   effectiveRd,
   extractMultiItemConcepts,
   formatTutorDiagnosticContext,
+  GLICKO_MAX_RATING,
+  GLICKO_MIN_RATING,
   gradeToRating,
   normalizeFluency,
   orderDueReviewCards,
@@ -304,6 +306,51 @@ describe("Glicko-2 mastery state", () => {
     expect(readiness.calibrated).toBe(true);
     expect(readiness.estimatedScore).not.toBeNull();
   });
+
+  it("clamps rating within [GLICKO_MIN_RATING, GLICKO_MAX_RATING] and never penalizes an assisted correct answer", () => {
+    // Repeated clean solves must not build invisible headroom above GLICKO_MAX_RATING
+    let high = updateMastery(null, 0.9, 1, true);
+    for (let i = 0; i < 40; i++) {
+      high = updateMastery(high, 0.95, 1, true, { nowIso: "2026-11-10T00:00:00Z" });
+    }
+    expect(high.rating).toBeLessThanOrEqual(GLICKO_MAX_RATING);
+    expect(high.score).toBeLessThanOrEqual(0.98);
+    // A miss immediately reduces score below the ceiling instead of being absorbed by excess rating
+    const afterMiss = updateMastery(high, 0.5, 0, false, { nowIso: "2026-11-10T01:00:00Z" });
+    expect(afterMiss.score).toBeLessThan(high.score);
+
+    // Repeated misses stay above GLICKO_MIN_RATING
+    let low = updateMastery(null, 0.1, 0, false);
+    for (let i = 0; i < 40; i++) {
+      low = updateMastery(low, 0.05, 0, false, { nowIso: "2026-11-10T00:00:00Z" });
+    }
+    expect(low.rating).toBeGreaterThanOrEqual(GLICKO_MIN_RATING);
+    expect(low.score).toBeGreaterThanOrEqual(0.02);
+
+    // A strong learner answering an easy item correctly WITH assist must not lose rating or score
+    const strong = {
+      score: 0.93,
+      attempts: 12,
+      correctCount: 11,
+      rating: 1950,
+      rd: 80,
+      volatility: 0.06,
+      fluency: 0.78,
+      updatedAt: "2026-11-10T00:00:00Z",
+    };
+    const withHint = updateMastery(strong, 0.2, 1, true, {
+      nowIso: "2026-11-10T01:00:00Z",
+      assist: { hintOpened: true },
+    });
+    const withElim = updateMastery(strong, 0.2, 1, true, {
+      nowIso: "2026-11-10T01:00:00Z",
+      assist: { eliminatedCount: 2 },
+    });
+    expect(withHint.rating).toBeGreaterThanOrEqual(strong.rating);
+    expect(withHint.score).toBeGreaterThanOrEqual(strong.score);
+    expect(withElim.rating).toBeGreaterThanOrEqual(strong.rating);
+    expect(withElim.score).toBeGreaterThanOrEqual(strong.score);
+  });
 });
 
 describe("Normalized fluency, probable-slip guard, and FSRS de-clumping", () => {
@@ -406,6 +453,106 @@ describe("Normalized fluency, probable-slip guard, and FSRS de-clumping", () => 
     expect(ordered).toHaveLength(3);
     // route-1 (bgp) should separate the two cidr cards
     expect(ordered[1]?.itemId).toBe("route-1");
+  });
+
+  it("never classifies flashcards, blank submissions, or assisted misses as probable slips", () => {
+    const pack = makeSyntheticPack();
+    const mcq = pack.items.find((i) => i.id === "net-1")!;
+    const card: ReviewCard = {
+      packId: pack.id,
+      itemId: "net-1",
+      dueAt: "2026-11-10T00:00:00Z",
+      stability: 12,
+      difficulty: 4.5,
+      reps: 4,
+      lapses: 0,
+      updatedAt: "2026-11-01T00:00:00Z",
+    };
+    const missGrade = { correct: false, score: 0 };
+
+    // Flashcard fast "Again" is a genuine recall failure, never a slip
+    expect(detectProbableSlip(card, missGrade, 4_000, "flashcard", undefined, 0)).toBe(false);
+    // Blank / unanswered submission is not a slip (explicit flag or inspected response)
+    expect(detectProbableSlip(card, missGrade, 4_000, "mcq.single", undefined, 0, { answered: false })).toBe(false);
+    expect(
+      detectProbableSlip(card, missGrade, 4_000, "mcq.single", undefined, 0, { item: mcq, response: undefined }),
+    ).toBe(false);
+    expect(
+      detectProbableSlip(card, missGrade, 4_000, "mcq.single", undefined, 0, { item: mcq, response: { choice: "" } }),
+    ).toBe(false);
+    // Assisted misses (hint or elimination) are not slips
+    expect(
+      detectProbableSlip(card, missGrade, 4_000, "mcq.single", undefined, 0, {
+        item: mcq,
+        response: { choice: "b" },
+        assist: { hintOpened: true },
+      }),
+    ).toBe(false);
+    expect(
+      detectProbableSlip(card, missGrade, 4_000, "mcq.single", undefined, 0, {
+        item: mcq,
+        response: { choice: "b" },
+        assist: { eliminatedCount: 1 },
+      }),
+    ).toBe(false);
+    // Clean fast answered MCQ miss still qualifies as a slip
+    expect(
+      detectProbableSlip(card, missGrade, 4_000, "mcq.single", undefined, 0, {
+        item: mcq,
+        response: { choice: "b" },
+      }),
+    ).toBe(true);
+  });
+
+  it("handles elapsedMs <= 0 in normalizeFluency and prioritizes relearning cards ahead of older overdue cards", () => {
+    for (const badMs of [0, -500, Number.NaN]) {
+      const f = normalizeFluency("mcq.single", badMs);
+      expect(f.clampedMs).toBe(0);
+      expect(f.band).toBe("steady");
+      expect(f.fluency).toBe(0.55);
+    }
+
+    const pack = makeSyntheticPack();
+    const itemsById = new Map<string, Item>(pack.items.map((i) => [i.id, i]));
+    const overdueCard: ReviewCard = {
+      packId: pack.id,
+      itemId: "route-1", // bgp
+      dueAt: "2026-11-01T00:00:00Z", // 9 days overdue
+      stability: 2,
+      difficulty: 5,
+      reps: 3,
+      lapses: 0,
+      updatedAt: "2026-10-25T00:00:00Z",
+    };
+    const relearningCard: ReviewCard = {
+      packId: pack.id,
+      itemId: "net-1", // cidr, freshly missed 15m ago (10m relearning delay)
+      dueAt: "2026-11-10T11:55:00Z",
+      stability: 0.4,
+      difficulty: 6,
+      reps: 0,
+      lapses: 1,
+      updatedAt: "2026-11-10T11:45:00Z",
+    };
+
+    // Even with only 2 due cards, the freshly missed relearning card must lead
+    const orderedTwo = orderDueReviewCards([overdueCard, relearningCard], itemsById, "2026-11-10T12:00:00Z");
+    expect(orderedTwo.map((c) => c.itemId)).toEqual(["net-1", "route-1"]);
+
+    // With 3 due cards including a second relearning card sharing a concept, relearning stays ahead of overdue
+    const secondRelearning: ReviewCard = {
+      ...relearningCard,
+      itemId: "net-2", // also cidr
+      dueAt: "2026-11-10T11:56:00Z",
+    };
+    const orderedThree = orderDueReviewCards(
+      [overdueCard, relearningCard, secondRelearning],
+      itemsById,
+      "2026-11-10T12:00:00Z",
+    );
+    expect(orderedThree[0]?.itemId).toBe("net-1");
+    expect(orderedThree[1]?.itemId).toBe("net-2");
+    expect(orderedThree[2]?.itemId).toBe("route-1");
   });
 });
 
@@ -517,6 +664,46 @@ describe("Deterministic Learner Pattern Engine", () => {
     expect(ctx).toContain("Objective 1.1 state");
     expect(ctx).toContain("cidr");
     expect(ctx).toContain("wheel-spinning");
+  });
+
+  it("scopes wheel-spinning and concept bottlenecks to recent windows so recovered topics clear", () => {
+    const pack = makeSyntheticPack();
+    const exam = pack.exams[0]!;
+    const nowIso = "2026-11-30T12:00:00Z";
+
+    // Misses from 20 days ago must NOT trigger wheel-spinning (7-day window) or recent bottleneck lapses (14-day window)
+    const staleResponses = [
+      { itemId: "net-1", score: 0, correct: false, elapsedMs: 18_000, createdAt: "2026-11-10T10:05:00Z" },
+      { itemId: "net-2", score: 0, correct: false, elapsedMs: 22_000, createdAt: "2026-11-10T10:04:00Z" },
+      { itemId: "net-3", score: 0, correct: false, elapsedMs: 25_000, createdAt: "2026-11-10T10:03:00Z" },
+      // Recent clean solves show recovery
+      { itemId: "net-1", score: 1, correct: true, elapsedMs: 12_000, createdAt: "2026-11-29T10:00:00Z" },
+      { itemId: "net-2", score: 1, correct: true, elapsedMs: 12_000, createdAt: "2026-11-29T10:05:00Z" },
+    ];
+    const conceptMasteries: ConceptMastery[] = [
+      {
+        packId: pack.id,
+        examCode: exam.code,
+        concept: "cidr",
+        score: 0.85, // recovered above STRONG_MASTERY_THRESHOLD (0.78)
+        attempts: 5,
+        correctCount: 2,
+        lapses: 3, // monotonic historical lapses
+        updatedAt: "2026-11-29T10:05:00Z",
+      },
+    ];
+
+    const profile = buildLearnerProfile({
+      exam,
+      items: pack.items,
+      masteries: [],
+      conceptMasteries,
+      responses: staleResponses,
+      nowIso,
+    });
+
+    expect(profile.wheelSpinning).toEqual([]);
+    expect(profile.bottleneckConcepts).toEqual([]);
   });
 });
 
@@ -715,5 +902,94 @@ describe("Live Dual-Track Policy Engine", () => {
       expect(seenTracks.strong, `${name} strong boost count`).toBeGreaterThanOrEqual(4);
       expect(seenTracks.weak, `${name} weak acceleration count`).toBeGreaterThanOrEqual(10);
     }
+  });
+
+  it("ignores other-exam masteries in computeTrackBudget, enforces topicCooldowns across tracks, and scopes wheelSpinAlert", () => {
+    const pack = makeSyntheticPack();
+    const exam = pack.exams[0]!;
+    const nowIso = "2026-11-20T12:00:00Z";
+
+    // Other-exam masteries sharing the same objective IDs must not affect SYN-101's track budget
+    const otherExamMasteries: ObjectiveMastery[] = exam.objectives.map((o) => ({
+      packId: pack.id,
+      examCode: "OTHER-999",
+      objectiveId: o.id,
+      score: 0.95,
+      attempts: 10,
+      correctCount: 10,
+      rating: 2050,
+      rd: 70,
+      volatility: 0.05,
+      fluency: 0.9,
+      updatedAt: nowIso,
+    }));
+    const emptyProfile = buildLearnerProfile({ exam, items: pack.items, masteries: [], nowIso });
+    const budgetWithOtherExam = computeTrackBudget(exam, otherExamMasteries, createDualTrackSessionState(), emptyProfile);
+    const budgetBaseline = computeTrackBudget(exam, [], createDualTrackSessionState(), emptyProfile);
+    expect(budgetWithOtherExam).toEqual(budgetBaseline);
+
+    // Put 2.1 (strong_boost target) on cooldown and verify strong_boost picks another strong objective (1.2) instead
+    const masteries: ObjectiveMastery[] = [
+      {
+        packId: pack.id,
+        examCode: exam.code,
+        objectiveId: "1.2",
+        score: 0.88,
+        attempts: 6,
+        correctCount: 5,
+        rating: 1840,
+        rd: 85,
+        volatility: 0.05,
+        fluency: 0.78,
+        updatedAt: nowIso,
+      },
+      {
+        packId: pack.id,
+        examCode: exam.code,
+        objectiveId: "2.1",
+        score: 0.9,
+        attempts: 6,
+        correctCount: 6,
+        rating: 1880,
+        rd: 80,
+        volatility: 0.05,
+        fluency: 0.8,
+        updatedAt: nowIso,
+      },
+    ];
+    const profileWithUnrelatedSpin = buildLearnerProfile({
+      exam,
+      items: pack.items,
+      masteries,
+      responses: [
+        // 1.1 is wheel-spinning in profile history, unrelated to 1.2 / 2.1
+        { itemId: "net-1", score: 0, correct: false, elapsedMs: 20_000, createdAt: "2026-11-20T11:55:00Z" },
+        { itemId: "net-2", score: 0, correct: false, elapsedMs: 22_000, createdAt: "2026-11-20T11:54:00Z" },
+        { itemId: "net-3", score: 0, correct: false, elapsedMs: 24_000, createdAt: "2026-11-20T11:53:00Z" },
+      ],
+      nowIso,
+    });
+    expect(profileWithUnrelatedSpin.wheelSpinning.some((w) => w.objectiveId === "1.1")).toBe(true);
+
+    // Cooldown 2.1 and 1.1; restrict candidate pool to 1.2 and 2.1 so strong_boost / fluency picks must avoid 2.1
+    const cooledSession = {
+      ...createDualTrackSessionState(),
+      topicCooldowns: { "2.1": 3, "1.1": 3 },
+      turnIndex: 5,
+      trackCounts: { weak: 4, fluency: 1, strong: 0, curveball: 0 },
+    };
+    const strongCandidates = pack.items.filter((i) => i.objectives.includes("1.2") || i.objectives.includes("2.1"));
+    const decision = selectNextDualTrackItem({
+      exam,
+      candidateItems: strongCandidates,
+      profile: profileWithUnrelatedSpin,
+      masteries,
+      session: cooledSession,
+      nowIso,
+      seed: 7,
+    });
+    expect(decision?.objectiveId).toBe("1.2");
+    // Unrelated 1.1 wheel-spin from profile history must NOT attach to a 1.2 decision
+    expect(decision?.wheelSpinAlert).toBeNull();
   });
 });

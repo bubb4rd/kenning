@@ -1,7 +1,17 @@
+import {
+  GLICKO_DEFAULT_RD,
+  GLICKO_MAX_RD,
+  GLICKO_MIN_RD,
+  ratingFromScore,
+} from "@kenning/core";
+import type { SqlExecutor } from "./repository.ts";
+
 export interface Migration {
   version: number;
   name: string;
   statements: string[];
+  /** Optional post-DDL JS migration step (avoids non-portable SQL functions like ln()). */
+  migrate?: (db: SqlExecutor) => Promise<void>;
 }
 
 /**
@@ -180,7 +190,30 @@ export const MIGRATIONS: Migration[] = [
         updated_at TEXT NOT NULL,
         PRIMARY KEY (pack_id, exam_code, concept)
       )`,
-      `CREATE INDEX IF NOT EXISTS idx_concept_mastery_exam ON concept_mastery (pack_id, exam_code)`,
     ],
+    async migrate(db) {
+      const rows = await db.select<{
+        pack_id: string;
+        exam_code: string;
+        objective_id: string;
+        score: number;
+        attempts: number;
+      }>(`SELECT pack_id, exam_code, objective_id, score, attempts FROM mastery WHERE attempts > 0`);
+
+      for (const row of rows) {
+        const score = Number(row.score);
+        const attempts = Math.max(1, Number(row.attempts));
+        const rating = Number(ratingFromScore(score).toFixed(2));
+        const rd = Number(
+          Math.min(GLICKO_MAX_RD, Math.max(GLICKO_MIN_RD, GLICKO_DEFAULT_RD / Math.sqrt(1 + 0.45 * attempts))).toFixed(
+            2,
+          ),
+        );
+        await db.execute(
+          `UPDATE mastery SET rating = $1, rd = $2 WHERE pack_id = $3 AND exam_code = $4 AND objective_id = $5`,
+          [rating, rd, row.pack_id, row.exam_code, row.objective_id],
+        );
+      }
+    },
   },
 ];

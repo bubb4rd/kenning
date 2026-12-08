@@ -185,19 +185,37 @@ export class MemoryRepository implements Repository {
 
     const reviewKey = `${input.pack.id}:${input.item.id}`;
     const prevCard = this.state.reviews[reviewKey] ?? null;
-    const fluency = normalizeFluency(input.item.type, elapsedMs).fluency;
+    const fluency = elapsedMs > 0 ? normalizeFluency(input.item.type, elapsedMs).fluency : undefined;
 
     const exam = input.pack.exams.find((e) => e.code === input.examCode) ?? input.pack.exams[0];
     const multiConcepts = exam ? extractMultiItemConcepts(exam, input.pack.items, 2) : new Set<string>();
     const itemConceptKeys = [...new Set(input.item.concepts.map(normalizeConceptKey).filter((k) => multiConcepts.has(k)))];
     let recentConceptMisses = 0;
-    if (exam && !input.grade.correct) {
-      for (const cKey of itemConceptKeys) {
-        const cm = this.state.conceptMastery[`${input.pack.id}:${exam.code}:${cKey}`];
-        if (cm && cm.lapses > 0 && cm.score < 0.65) recentConceptMisses += cm.lapses;
+    if (exam && !input.grade.correct && itemConceptKeys.length > 0) {
+      const conceptSet = new Set(itemConceptKeys);
+      const matchingItemIds = new Set(
+        input.pack.items
+          .filter((it) => it.concepts.some((c) => conceptSet.has(normalizeConceptKey(c))))
+          .map((it) => it.id),
+      );
+      const nowMs = Date.parse(createdAt);
+      const cutoffMs = Number.isFinite(nowMs) ? nowMs - 14 * 86_400_000 : -Infinity;
+      for (const r of this.state.responses) {
+        if (r.id === stored.id || r.packId !== input.pack.id || r.examCode !== exam.code || r.correct) continue;
+        if (!matchingItemIds.has(r.itemId)) continue;
+        const ts = Date.parse(r.createdAt);
+        if (Number.isFinite(ts) && ts >= cutoffMs) recentConceptMisses += 1;
       }
     }
-    const isSlip = detectProbableSlip(prevCard, input.grade, elapsedMs, input.item.type, undefined, recentConceptMisses);
+    const isSlip = detectProbableSlip(
+      prevCard,
+      input.grade,
+      elapsedMs,
+      input.item.type,
+      undefined,
+      recentConceptMisses,
+      { item: input.item, response: input.response, assist },
+    );
 
     let parentPriorRating = GLICKO_DEFAULT_RATING;
     if (exam) {

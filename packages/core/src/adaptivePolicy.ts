@@ -217,7 +217,8 @@ export function computeTrackBudget(
   session: Pick<DualTrackSessionState, "recentSessionScores" | "topicMissStreaks" | "topicCooldowns">,
   profile?: LearnerProfile,
 ): TrackBudget {
-  const summaries = summarizeDomainMastery(exam, [...masteries]);
+  const examMasteries = masteries.filter((m) => m.examCode === exam.code);
+  const summaries = summarizeDomainMastery(exam, examMasteries);
   const weightedNeedGap = summaries.reduce((sum, d) => {
     const avg = d.averageScore ?? 0.45;
     return sum + d.weight * Math.max(0, 0.75 - avg);
@@ -315,10 +316,13 @@ function interleaveMultiplier(
 function pickFromTopBand<T extends { score: number }>(scored: T[], rng: () => number, bandPct = 0.04): T {
   let maxScore = -Infinity;
   for (const s of scored) {
-    if (s.score > maxScore) maxScore = s.score;
+    if (Number.isFinite(s.score) && s.score > maxScore) maxScore = s.score;
   }
-  const threshold = maxScore * (1 - bandPct);
-  const band = scored.filter((s) => s.score >= threshold);
+  if (!Number.isFinite(maxScore)) {
+    return scored[0]!;
+  }
+  const threshold = maxScore - Math.abs(maxScore) * bandPct;
+  const band = scored.filter((s) => Number.isFinite(s.score) && s.score >= threshold);
   return band[Math.floor(rng() * band.length)] ?? scored[0]!;
 }
 
@@ -375,7 +379,17 @@ export function selectNextDualTrackItem(input: DualTrackStepInput): DualTrackDec
   const workingPool = unanswered.length > 0 ? unanswered : withoutCurrent;
 
   const budget = computeTrackBudget(exam, masteries, session, profile);
-  const wheelSpinAlert = session.lastWheelSpinAlert ?? profile.wheelSpinning[0] ?? null;
+  const resolveWheelSpinAlert = (chosen: ResolvedCandidate): WheelSpinSignal | null => {
+    if (session.lastWheelSpinAlert) return session.lastWheelSpinAlert;
+    const chosenConcepts = new Set(chosen.item.concepts.map(normalizeConceptKey));
+    return (
+      profile.wheelSpinning.find(
+        (w) =>
+          (w.targetKind === "objective" && w.objectiveId === chosen.objectiveId) ||
+          (w.targetKind === "concept" && chosenConcepts.has(w.targetId)),
+      ) ?? null
+    );
+  };
 
   // Compute median difficulty per objective for strong-topic escalation scoring.
   const objMedianDiff = new Map<string, number>();
@@ -403,7 +417,7 @@ export function selectNextDualTrackItem(input: DualTrackStepInput): DualTrackDec
       if (mainIds.has(item.id) || session.answeredIds.has(item.id) || item.id === input.currentItemId) continue;
       if (!latestGrades[item.id] && !reviewByItem.has(item.id)) continue;
       const r = resolveCandidate(exam, item, undefined, objTitleById, latestGrades, reviewByItem, nowIso);
-      if (r) curveballPool.push(r);
+      if (r && (session.topicCooldowns[r.objectiveId] ?? 0) === 0) curveballPool.push(r);
     }
     if (curveballPool.length > 0) {
       const scoredCb = curveballPool.map((c) => {
@@ -426,19 +440,23 @@ export function selectNextDualTrackItem(input: DualTrackStepInput): DualTrackDec
             : `Memory curveball — long-term recall (${picked.objectiveId})`,
         variantSeed: seed,
         budget,
-        wheelSpinAlert,
+        wheelSpinAlert: resolveWheelSpinAlert(picked),
       };
     }
   }
 
-  // Partition workingPool into eligibility buckets for the 3 tracks.
-  const strongPool = workingPool.filter((c) => {
+  // Enforce objective cooldowns consistently across all tracks (falling back only if every candidate is cooling down).
+  const nonCooldownPool = workingPool.filter((c) => (session.topicCooldowns[c.objectiveId] ?? 0) === 0);
+  const eligiblePool = nonCooldownPool.length > 0 ? nonCooldownPool : workingPool;
+
+  // Partition eligiblePool into eligibility buckets for the 3 tracks.
+  const strongPool = eligiblePool.filter((c) => {
     const m = masteryByObj.get(c.objectiveId);
     const q = profile.objectiveQuadrants[c.objectiveId];
     return Boolean((m && m.attempts >= 2 && m.score >= STRONG_THRESHOLD) || q?.strongReady);
   });
 
-  const fluencyPool = workingPool.filter((c) => {
+  const fluencyPool = eligiblePool.filter((c) => {
     if (c.isDue) return true;
     const m = masteryByObj.get(c.objectiveId);
     if (m && m.attempts > 0 && effectiveRd(m, nowIso) >= 140) return true;
@@ -447,18 +465,11 @@ export function selectNextDualTrackItem(input: DualTrackStepInput): DualTrackDec
     return false;
   });
 
-  const nonCooldownWeak = workingPool.filter((c) => {
-    const onCooldown = (session.topicCooldowns[c.objectiveId] ?? 0) > 0;
-    if (onCooldown) return false;
+  const nonCooldownWeak = eligiblePool.filter((c) => {
     const m = masteryByObj.get(c.objectiveId);
     return !m || m.attempts === 0 || m.score < STRONG_THRESHOLD || c.isMissed;
   });
-  const weakPool =
-    nonCooldownWeak.length > 0
-      ? nonCooldownWeak
-      : workingPool.filter((c) => (session.topicCooldowns[c.objectiveId] ?? 0) === 0).length > 0
-        ? workingPool.filter((c) => (session.topicCooldowns[c.objectiveId] ?? 0) === 0)
-        : workingPool;
+  const weakPool = nonCooldownWeak.length > 0 ? nonCooldownWeak : eligiblePool;
 
   // Check whether any active objective is on a 2-miss streak (step-down scaffold)
   const lastObjId = session.recentItems[session.recentItems.length - 1]?.objectiveId;
@@ -555,7 +566,7 @@ export function selectNextDualTrackItem(input: DualTrackStepInput): DualTrackDec
       reason: `${winner.detail} · ${winner.cand.objectiveId} (${pct}% mastery)`,
       variantSeed: shouldVariant ? Math.floor(rng() * 1_000_000) + 1 : null,
       budget,
-      wheelSpinAlert,
+      wheelSpinAlert: resolveWheelSpinAlert(winner.cand),
     };
   }
 
@@ -600,7 +611,7 @@ export function selectNextDualTrackItem(input: DualTrackStepInput): DualTrackDec
       reason: `${winner.detail} · ${winner.cand.objectiveId}`,
       variantSeed: shouldVariant ? Math.floor(rng() * 1_000_000) + 1 : null,
       budget,
-      wheelSpinAlert,
+      wheelSpinAlert: resolveWheelSpinAlert(winner.cand),
     };
   }
 
@@ -686,6 +697,6 @@ export function selectNextDualTrackItem(input: DualTrackStepInput): DualTrackDec
     reason,
     variantSeed: shouldVariant ? Math.floor(rng() * 1_000_000) + 1 : null,
     budget,
-    wheelSpinAlert,
+    wheelSpinAlert: resolveWheelSpinAlert(winner.cand),
   };
 }

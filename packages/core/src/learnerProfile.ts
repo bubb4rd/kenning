@@ -136,6 +136,13 @@ export interface LearnerProfileInput {
 
 const RECALL_TYPES = new Set<ItemType>(["flashcard", "tf", "short_answer"]);
 const STRONG_MASTERY_THRESHOLD = 0.78;
+const WHEEL_SPIN_WINDOW_MS = 7 * 86_400_000;
+const CONCEPT_LAPSE_WINDOW_MS = 14 * 86_400_000;
+
+function isWithinWindow(iso: string, nowMs: number, windowMs: number): boolean {
+  const ts = Date.parse(iso);
+  return Number.isFinite(ts) && nowMs - ts <= windowMs;
+}
 
 export function formatBucketForType(type: ItemType): FormatBucket {
   if (RECALL_TYPES.has(type)) return "recall";
@@ -192,6 +199,7 @@ export function computeUserTypeMedians(
 export function buildLearnerProfile(input: LearnerProfileInput): LearnerProfile {
   const parsedNow = Date.parse(input.nowIso ?? "");
   const nowIso = Number.isFinite(parsedNow) ? input.nowIso! : new Date().toISOString();
+  const nowMs = Date.parse(nowIso);
   const { exam, items } = input;
 
   const examItems: Item[] = [];
@@ -364,8 +372,10 @@ export function buildLearnerProfile(input: LearnerProfileInput): LearnerProfile 
       strongReady,
     };
 
-    // Wheel-spinning check over last 5 responses on this objective
-    const spinWindow = recent.slice(0, 5);
+    // Wheel-spinning check over last 5 responses within the recency window on this objective
+    const spinWindow = recent
+      .filter((x) => isWithinWindow(x.r.createdAt, nowMs, WHEEL_SPIN_WINDOW_MS))
+      .slice(0, 5);
     if (spinWindow.length >= 3) {
       const missCount = spinWindow.filter((x) => !x.r.correct).length;
       const assistedCount = spinWindow.filter(
@@ -397,8 +407,10 @@ export function buildLearnerProfile(input: LearnerProfileInput): LearnerProfile 
     const primaryObjId = objIds[0] ?? exam.objectives[0]?.id ?? "";
     const itemCount = itemsByConcept.get(concept)?.length ?? 0;
 
-    // Detect wheel-spinning at the concept level too
-    const spinWindow = recent.slice(0, 5);
+    // Detect wheel-spinning at the concept level within the recency window too
+    const spinWindow = recent
+      .filter((x) => isWithinWindow(x.r.createdAt, nowMs, WHEEL_SPIN_WINDOW_MS))
+      .slice(0, 5);
     if (spinWindow.length >= 3) {
       const missCount = spinWindow.filter((x) => !x.r.correct).length;
       const assistedCount = spinWindow.filter(
@@ -418,21 +430,33 @@ export function buildLearnerProfile(input: LearnerProfileInput): LearnerProfile 
       }
     }
 
-    // Build concept bottleneck score from persisted conceptMastery or derived from recent responses
+    // Build concept bottleneck score from persisted conceptMastery or derived from recent responses.
+    // Use recent misses (14-day window) when response history is present so old historical lapses
+    // do not keep a recovered concept marked as a bottleneck forever.
+    const recentConceptMisses = recent
+      .filter((x) => isWithinWindow(x.r.createdAt, nowMs, CONCEPT_LAPSE_WINDOW_MS))
+      .slice(0, 6)
+      .filter((x) => !x.r.correct).length;
+
     let score: number | null = null;
     let attempts = 0;
     let lapses = 0;
     if (cm && cm.attempts >= 2) {
       score = cm.score;
       attempts = cm.attempts;
-      lapses = cm.lapses;
+      lapses =
+        recent.length > 0
+          ? recentConceptMisses
+          : isWithinWindow(cm.updatedAt, nowMs, CONCEPT_LAPSE_WINDOW_MS)
+            ? cm.lapses
+            : 0;
     } else if (recent.length >= 2) {
       attempts = recent.length;
       score = recent.reduce((s, x) => s + x.r.score, 0) / recent.length;
-      lapses = recent.filter((x) => !x.r.correct).length;
+      lapses = recentConceptMisses;
     }
 
-    if (score !== null && attempts >= 2 && (score < 0.62 || lapses >= 2)) {
+    if (score !== null && attempts >= 2 && (score < 0.62 || (lapses >= 2 && score < STRONG_MASTERY_THRESHOLD))) {
       const severity = Number(((1 - score) * Math.log2(itemCount + 1) * (1 + lapses * 0.2)).toFixed(3));
       bottleneckConcepts.push({
         concept,

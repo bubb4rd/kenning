@@ -5,6 +5,8 @@ import {
   GLICKO_DEFAULT_RATING,
   GLICKO_DEFAULT_RD,
   GLICKO_DEFAULT_VOLATILITY,
+  GLICKO_MAX_RD,
+  GLICKO_MIN_RD,
   gradeToRating,
   IS_PBQ,
   isReviewDue,
@@ -12,6 +14,7 @@ import {
   normalizeFluency,
   normalizeObjectiveId,
   Pack,
+  ratingFromScore,
   scheduleReview,
   updateMastery,
   type AnyResponse,
@@ -43,8 +46,21 @@ export interface SnapshotImportCounts {
   reports: number;
 }
 
+const CONCEPT_MISS_WINDOW_MS = 14 * 86_400_000;
+
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function defaultRatingFor(score: number, attempts: number): number {
+  return attempts > 0 ? Number(ratingFromScore(score).toFixed(2)) : GLICKO_DEFAULT_RATING;
+}
+
+function defaultRdFor(attempts: number): number {
+  if (attempts <= 0) return GLICKO_DEFAULT_RD;
+  return Number(
+    Math.min(GLICKO_MAX_RD, Math.max(GLICKO_MIN_RD, GLICKO_DEFAULT_RD / Math.sqrt(1 + 0.45 * attempts))).toFixed(2),
+  );
 }
 
 export class SqliteRepository implements Repository {
@@ -66,28 +82,48 @@ export class SqliteRepository implements Repository {
   }
 
   async init(): Promise<void> {
-    await this.db.execute(
-      `CREATE TABLE IF NOT EXISTS schema_migrations (
-        version INTEGER PRIMARY KEY,
-        name TEXT NOT NULL,
-        applied_at TEXT NOT NULL
-      )`,
-    );
-    const applied = await this.db.select<{ version: number }>(
-      `SELECT version FROM schema_migrations`,
-    );
-    const appliedSet = new Set(applied.map((r) => Number(r.version)));
-
-    for (const migration of MIGRATIONS) {
-      if (appliedSet.has(migration.version)) continue;
-      for (const stmt of migration.statements) {
-        await this.db.execute(stmt);
-      }
+    return this.serialize(async () => {
       await this.db.execute(
-        `INSERT INTO schema_migrations (version, name, applied_at) VALUES ($1, $2, $3)`,
-        [migration.version, migration.name, new Date().toISOString()],
+        `CREATE TABLE IF NOT EXISTS schema_migrations (
+          version INTEGER PRIMARY KEY,
+          name TEXT NOT NULL,
+          applied_at TEXT NOT NULL
+        )`,
       );
-    }
+      const applied = await this.db.select<{ version: number }>(
+        `SELECT version FROM schema_migrations`,
+      );
+      const appliedSet = new Set(applied.map((r) => Number(r.version)));
+
+      for (const migration of MIGRATIONS) {
+        if (appliedSet.has(migration.version)) continue;
+        for (const stmt of migration.statements) {
+          const alterMatch = stmt.match(/^\s*ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)\b/i);
+          if (alterMatch) {
+            const [, table, column] = alterMatch;
+            const cols = await this.db.select<{ name: string }>(`PRAGMA table_info(${table})`);
+            if (cols.some((c) => c.name.toLowerCase() === column!.toLowerCase())) {
+              continue;
+            }
+            try {
+              await this.db.execute(stmt);
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : String(err);
+              if (!/duplicate column name/i.test(msg)) throw err;
+            }
+            continue;
+          }
+          await this.db.execute(stmt);
+        }
+        if (migration.migrate) {
+          await migration.migrate(this.db);
+        }
+        await this.db.execute(
+          `INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES ($1, $2, $3)`,
+          [migration.version, migration.name, new Date().toISOString()],
+        );
+      }
+    });
   }
 
   async upsertPack(pack: Pack): Promise<void> {
@@ -305,7 +341,7 @@ export class SqliteRepository implements Repository {
         [input.pack.id, input.item.id],
       );
       const prevCard = existingCards[0] ? rowToReviewCard(existingCards[0]) : null;
-      const fluency = normalizeFluency(input.item.type, elapsedMs).fluency;
+      const fluency = elapsedMs > 0 ? normalizeFluency(input.item.type, elapsedMs).fluency : undefined;
 
       const exam = input.pack.exams.find((e) => e.code === input.examCode) ?? input.pack.exams[0];
       const multiConcepts = exam ? extractMultiItemConcepts(exam, input.pack.items, 2) : new Set<string>();
@@ -315,16 +351,24 @@ export class SqliteRepository implements Repository {
 
       let recentConceptMisses = 0;
       if (exam && !input.grade.correct && itemConceptKeys.length > 0) {
-        for (const concept of itemConceptKeys) {
-          const rows = await this.db.select<{ score: number; lapses: number }>(
-            `SELECT score, lapses FROM concept_mastery
-             WHERE pack_id = $1 AND exam_code = $2 AND concept = $3`,
-            [input.pack.id, exam.code, concept],
-          );
-          const row = rows[0];
-          if (row && Number(row.lapses) > 0 && Number(row.score) < 0.65) {
-            recentConceptMisses += Number(row.lapses);
-          }
+        const conceptSet = new Set(itemConceptKeys);
+        const matchingItemIds = new Set(
+          input.pack.items
+            .filter((it) => it.concepts.some((c) => conceptSet.has(normalizeConceptKey(c))))
+            .map((it) => it.id),
+        );
+        const nowMs = Date.parse(createdAt);
+        const cutoffIso = Number.isFinite(nowMs)
+          ? new Date(nowMs - CONCEPT_MISS_WINDOW_MS).toISOString()
+          : "";
+        const recentRows = await this.db.select<{ item_id: string }>(
+          `SELECT item_id FROM response
+           WHERE pack_id = $1 AND exam_code = $2 AND id != $3 AND correct = 0 AND created_at >= $4
+           ORDER BY created_at DESC LIMIT 100`,
+          [input.pack.id, exam.code, id, cutoffIso],
+        );
+        for (const row of recentRows) {
+          if (matchingItemIds.has(row.item_id)) recentConceptMisses += 1;
         }
       }
       const isSlip = detectProbableSlip(
@@ -334,6 +378,7 @@ export class SqliteRepository implements Repository {
         input.item.type,
         undefined,
         recentConceptMisses,
+        { item: input.item, response: input.response, assist },
       );
 
       let parentPriorRating = GLICKO_DEFAULT_RATING;
@@ -346,10 +391,10 @@ export class SqliteRepository implements Repository {
             score: number;
             attempts: number;
             correct_count: number;
-            rating: number;
-            rd: number;
-            volatility: number;
-            fluency: number;
+            rating?: number | null;
+            rd?: number | null;
+            volatility?: number | null;
+            fluency?: number | null;
             updated_at: string;
           }>(
             `SELECT score, attempts, correct_count, rating, rd, volatility, fluency, updated_at FROM mastery
@@ -361,10 +406,10 @@ export class SqliteRepository implements Repository {
                 score: Number(existingRows[0].score),
                 attempts: Number(existingRows[0].attempts),
                 correctCount: Number(existingRows[0].correct_count),
-                rating: Number(existingRows[0].rating),
-                rd: Number(existingRows[0].rd),
-                volatility: Number(existingRows[0].volatility),
-                fluency: Number(existingRows[0].fluency),
+                rating: existingRows[0].rating != null ? Number(existingRows[0].rating) : undefined,
+                rd: existingRows[0].rd != null ? Number(existingRows[0].rd) : undefined,
+                volatility: existingRows[0].volatility != null ? Number(existingRows[0].volatility) : undefined,
+                fluency: existingRows[0].fluency != null ? Number(existingRows[0].fluency) : undefined,
                 updatedAt: existingRows[0].updated_at,
               }
             : null;
@@ -414,11 +459,11 @@ export class SqliteRepository implements Repository {
             score: number;
             attempts: number;
             correct_count: number;
-            lapses: number;
-            rating: number;
-            rd: number;
-            volatility: number;
-            fluency: number;
+            lapses?: number | null;
+            rating?: number | null;
+            rd?: number | null;
+            volatility?: number | null;
+            fluency?: number | null;
             updated_at: string;
           }>(
             `SELECT score, attempts, correct_count, lapses, rating, rd, volatility, fluency, updated_at
@@ -431,11 +476,11 @@ export class SqliteRepository implements Repository {
                 score: Number(existingRows[0].score),
                 attempts: Number(existingRows[0].attempts),
                 correctCount: Number(existingRows[0].correct_count),
-                lapses: Number(existingRows[0].lapses),
-                rating: Number(existingRows[0].rating),
-                rd: Number(existingRows[0].rd),
-                volatility: Number(existingRows[0].volatility),
-                fluency: Number(existingRows[0].fluency),
+                lapses: existingRows[0].lapses != null ? Number(existingRows[0].lapses) : 0,
+                rating: existingRows[0].rating != null ? Number(existingRows[0].rating) : undefined,
+                rd: existingRows[0].rd != null ? Number(existingRows[0].rd) : undefined,
+                volatility: existingRows[0].volatility != null ? Number(existingRows[0].volatility) : undefined,
+                fluency: existingRows[0].fluency != null ? Number(existingRows[0].fluency) : undefined,
                 updatedAt: existingRows[0].updated_at,
               }
             : null;
@@ -559,7 +604,7 @@ export class SqliteRepository implements Repository {
       correct: Boolean(r.correct),
       elapsedMs: Number(r.elapsed_ms),
       hintUsed: Boolean(r.hint_used),
-      eliminatedCount: Number(r.eliminated_count ?? 0),
+      eliminatedCount: r.eliminated_count != null ? Number(r.eliminated_count) : 0,
       createdAt: r.created_at,
     }));
   }
@@ -589,28 +634,32 @@ export class SqliteRepository implements Repository {
       score: number;
       attempts: number;
       correct_count: number;
-      rating?: number;
-      rd?: number;
-      volatility?: number;
-      fluency?: number;
+      rating?: number | null;
+      rd?: number | null;
+      volatility?: number | null;
+      fluency?: number | null;
       updated_at: string;
     }>(
       `SELECT * FROM mastery WHERE pack_id = $1 AND exam_code = $2 ORDER BY objective_id ASC`,
       [packId, examCode],
     );
-    return rows.map((r) => ({
-      packId: r.pack_id,
-      examCode: r.exam_code,
-      objectiveId: r.objective_id,
-      score: Number(r.score),
-      attempts: Number(r.attempts),
-      correctCount: Number(r.correct_count),
-      rating: r.rating !== undefined ? Number(r.rating) : GLICKO_DEFAULT_RATING,
-      rd: r.rd !== undefined ? Number(r.rd) : GLICKO_DEFAULT_RD,
-      volatility: r.volatility !== undefined ? Number(r.volatility) : GLICKO_DEFAULT_VOLATILITY,
-      fluency: r.fluency !== undefined ? Number(r.fluency) : 0.5,
-      updatedAt: r.updated_at,
-    }));
+    return rows.map((r) => {
+      const score = Number(r.score);
+      const attempts = Number(r.attempts);
+      return {
+        packId: r.pack_id,
+        examCode: r.exam_code,
+        objectiveId: r.objective_id,
+        score,
+        attempts,
+        correctCount: Number(r.correct_count),
+        rating: r.rating != null ? Number(r.rating) : defaultRatingFor(score, attempts),
+        rd: r.rd != null ? Number(r.rd) : defaultRdFor(attempts),
+        volatility: r.volatility != null ? Number(r.volatility) : GLICKO_DEFAULT_VOLATILITY,
+        fluency: r.fluency != null ? Number(r.fluency) : 0.5,
+        updatedAt: r.updated_at,
+      };
+    });
   }
 
   async upsertMastery(mastery: ObjectiveMastery): Promise<void> {
@@ -633,8 +682,8 @@ export class SqliteRepository implements Repository {
         mastery.score,
         mastery.attempts,
         mastery.correctCount,
-        mastery.rating ?? GLICKO_DEFAULT_RATING,
-        mastery.rd ?? GLICKO_DEFAULT_RD,
+        mastery.rating ?? defaultRatingFor(mastery.score, mastery.attempts),
+        mastery.rd ?? defaultRdFor(mastery.attempts),
         mastery.volatility ?? GLICKO_DEFAULT_VOLATILITY,
         mastery.fluency ?? 0.5,
         mastery.updatedAt,
@@ -650,30 +699,34 @@ export class SqliteRepository implements Repository {
       score: number;
       attempts: number;
       correct_count: number;
-      lapses: number;
-      rating: number;
-      rd: number;
-      volatility: number;
-      fluency: number;
+      lapses?: number | null;
+      rating?: number | null;
+      rd?: number | null;
+      volatility?: number | null;
+      fluency?: number | null;
       updated_at: string;
     }>(
       `SELECT * FROM concept_mastery WHERE pack_id = $1 AND exam_code = $2 ORDER BY concept ASC`,
       [packId, examCode],
     );
-    return rows.map((r) => ({
-      packId: r.pack_id,
-      examCode: r.exam_code,
-      concept: r.concept,
-      score: Number(r.score),
-      attempts: Number(r.attempts),
-      correctCount: Number(r.correct_count),
-      lapses: Number(r.lapses),
-      rating: Number(r.rating),
-      rd: Number(r.rd),
-      volatility: Number(r.volatility),
-      fluency: Number(r.fluency),
-      updatedAt: r.updated_at,
-    }));
+    return rows.map((r) => {
+      const score = Number(r.score);
+      const attempts = Number(r.attempts);
+      return {
+        packId: r.pack_id,
+        examCode: r.exam_code,
+        concept: r.concept,
+        score,
+        attempts,
+        correctCount: Number(r.correct_count),
+        lapses: r.lapses != null ? Number(r.lapses) : 0,
+        rating: r.rating != null ? Number(r.rating) : defaultRatingFor(score, attempts),
+        rd: r.rd != null ? Number(r.rd) : defaultRdFor(attempts),
+        volatility: r.volatility != null ? Number(r.volatility) : GLICKO_DEFAULT_VOLATILITY,
+        fluency: r.fluency != null ? Number(r.fluency) : 0.5,
+        updatedAt: r.updated_at,
+      };
+    });
   }
 
   async upsertConceptMastery(mastery: ConceptMastery): Promise<void> {
@@ -699,8 +752,8 @@ export class SqliteRepository implements Repository {
         mastery.attempts,
         mastery.correctCount,
         mastery.lapses,
-        mastery.rating ?? GLICKO_DEFAULT_RATING,
-        mastery.rd ?? GLICKO_DEFAULT_RD,
+        mastery.rating ?? defaultRatingFor(mastery.score, mastery.attempts),
+        mastery.rd ?? defaultRdFor(mastery.attempts),
         mastery.volatility ?? GLICKO_DEFAULT_VOLATILITY,
         mastery.fluency ?? 0.5,
         mastery.updatedAt,
