@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AIConfig } from "@kenning/ai";
 import { Pack, type Grade, type ObjectiveMastery } from "@kenning/core";
 import { MemoryRepository } from "@kenning/storage";
-import { PracticeView } from "../src/PracticeView.tsx";
+import { PracticeView, type PracticeActiveSession } from "../src/PracticeView.tsx";
 import { TEST_AI_CONFIG } from "./fixtures.ts";
 
 const generateMock = vi.fn();
@@ -795,5 +795,164 @@ describe("PracticeView", () => {
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText(/Stuck on 1\.1/i)).toBeNull();
     expect(liveRegion?.textContent).toBe("");
+  });
+
+  it("restores selected choices, verdicts, and explanations when flipping back to answered questions in the Session queue", async () => {
+    const user = userEvent.setup();
+    const basePack = createPracticePack();
+    const pack = Pack.parse({
+      ...basePack,
+      items: [
+        ...basePack.items,
+        {
+          id: "n-multi",
+          type: "mcq.multi",
+          objectives: ["1.1"],
+          concepts: ["power-resilience"],
+          difficulty: 0.1,
+          provenance: { origin: "kenning_curated", method: "human" },
+          stem: "Q1.1m: Which TWO power-resilience components ride through a 3-day outage?",
+          choices: [
+            { id: "a", text: "Surge-only power strip", why: "No battery or fuel backup." },
+            { id: "b", text: "Automatic-transfer backup generator", why: "Sustains multi-day power." },
+            { id: "c", text: "UPS battery bank", why: "Bridges switchover with zero drop." },
+          ],
+          answers: ["b", "c"],
+          explanation: "UPS bridges the switchover until the generator picks up load.",
+        },
+      ],
+    });
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+    let latestSession: PracticeActiveSession | null = null;
+
+    const { container, unmount } = render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+        onSessionChange={(s) => {
+          latestSession = s;
+        }}
+      />,
+    );
+
+    // Focus objective 1.1 (n-multi, n-1, n-2), In order, Auto-retest OFF, Shuffle OFF.
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByLabelText(/1\.2\s*Routing Basics/i));
+    await user.click(screen.getByRole("radio", { name: "In order" }));
+    await user.click(screen.getByRole("switch", { name: /Auto-retest misses/i }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    // 1. Answer Q1.1m (multiple response) correctly.
+    await user.click(screen.getByRole("checkbox", { name: /Automatic-transfer backup generator/i }));
+    await user.click(screen.getByRole("checkbox", { name: /UPS battery bank/i }));
+    await user.click(screen.getByRole("button", { name: /Check answer/i }));
+    expect(container.querySelector(".k-feedback.k-correct")).toBeTruthy();
+
+    // 2. Move to Q1.1a and answer it incorrectly (DNS instead of DHCP).
+    await user.click(screen.getByRole("button", { name: /Next question/i }));
+    await user.click(screen.getByRole("radio", { name: /DNS/i }));
+    await user.click(screen.getByRole("button", { name: /Check answer/i }));
+    expect(screen.getByText("Not quite · 0%")).toBeTruthy();
+
+    // 3. Move to unanswered Q1.1b.
+    await user.click(screen.getByRole("button", { name: /Next question/i }));
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1b:");
+    expect(screen.getByRole("button", { name: /Check answer/i })).toBeTruthy();
+
+    // 4. Flip back to Q1.1m via the Session queue — choices, verdicts, and explanation must be restored.
+    const queue = screen.getByRole("complementary", { name: "Session queue" });
+    await user.click(within(queue).getByRole("button", { name: /Q1\.1m/i }));
+    expect(screen.getByText("Select 2 answers (2/2 chosen)")).toBeTruthy();
+    expect((screen.getByRole("checkbox", { name: /Automatic-transfer backup generator/i }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: /UPS battery bank/i }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: /Surge-only power strip/i }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByRole("button", { name: /Check answer/i })).toBeNull();
+    expect(container.querySelector(".k-feedback.k-correct")).toBeTruthy();
+    expect(screen.getByText("UPS bridges the switchover until the generator picks up load.")).toBeTruthy();
+
+    // 5. Flip back to Q1.1a (missed) — wrong pick, "Your pick" badge, and "Not quite · 0%" are restored.
+    await user.click(within(queue).getByRole("button", { name: /Q1\.1a/i }));
+    expect((screen.getByRole("radio", { name: /DNS/i }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("radio", { name: /DHCP/i }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText("Your pick")).toBeTruthy();
+    expect(screen.getByText("Not quite · 0%")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Check answer/i })).toBeNull();
+
+    // 6. Clicking New variant on an answered question opens a fresh unanswered attempt, and submitting updates it.
+    await user.click(screen.getByRole("button", { name: /New variant/i }));
+    expect(screen.getByRole("button", { name: /Check answer/i })).toBeTruthy();
+    expect(screen.queryByText("Not quite · 0%")).toBeNull();
+    await user.click(screen.getByRole("radio", { name: /DHCP/i }));
+    await user.click(screen.getByRole("button", { name: /Check answer/i }));
+    expect(container.querySelector(".k-feedback.k-correct")).toBeTruthy();
+
+    // Flip away and back to confirm the updated attempt is what gets restored.
+    await user.click(within(queue).getByRole("button", { name: /Q1\.1b/i }));
+    await user.click(within(queue).getByRole("button", { name: /Q1\.1a/i }));
+    expect((screen.getByRole("radio", { name: /DHCP/i }) as HTMLInputElement).checked).toBe(true);
+    expect(container.querySelector(".k-feedback.k-correct")).toBeTruthy();
+
+    // 7. Switching tabs and returning with initialSession preserves the restored answered state.
+    unmount();
+    expect(latestSession).not.toBeNull();
+    const remount = render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        initialSession={latestSession}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+    expect((screen.getByRole("radio", { name: /DHCP/i }) as HTMLInputElement).checked).toBe(true);
+    expect(remount.container.querySelector(".k-feedback.k-correct")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Check answer/i })).toBeNull();
+  });
+
+  it("keeps items answered only in a prior session unanswered in a new Practice session", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{ "n-1": { type: "mcq.single", correct: true, score: 1 } }}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByLabelText(/1\.2\s*Routing Basics/i));
+    await user.click(screen.getByRole("radio", { name: "In order" }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    // Queue shows a prior-session checkmark, but Q1.1a itself starts fresh and unanswered for this session.
+    const queue = screen.getByRole("complementary", { name: "Session queue" });
+    expect(queue.querySelector(".queue-mark.is-prior")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Check answer/i })).toBeTruthy();
+    expect((screen.getByRole("radio", { name: /DHCP/i }) as HTMLInputElement).checked).toBe(false);
   });
 });

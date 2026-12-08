@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildExamSimulation,
+  grade,
   Item,
   Pack,
   scoreExamSession,
@@ -508,6 +509,57 @@ describe("ItemView bodies", () => {
     expect(onGraded).toHaveBeenCalledTimes(1);
     expect(onGraded.mock.calls[0]?.[0]).toMatchObject({ correct: true, score: 1 });
     expect(onGraded.mock.calls[0]?.[2]).toEqual({ hintOpened: true, eliminatedCount: 1 });
+    expect(onGraded.mock.calls[0]?.[3]).toBe(mcq);
+  });
+
+  it("restores a prior graded response in practice mode with choices, verdicts, and explanation, and still supports Retry", async () => {
+    const user = userEvent.setup();
+    const onGraded = vi.fn();
+    const onRetry = vi.fn();
+    const multi = Item.parse({
+      id: "mcq-multi-restore",
+      type: "mcq.multi",
+      objectives: ["3.4"],
+      concepts: ["power-resilience"],
+      difficulty: 0.4,
+      provenance: PROVENANCE,
+      stem: "Which TWO power-resilience components work together during a 3-day outage?",
+      choices: [
+        { id: "a", text: "Surge-only power strip", why: "Provides no ride-through power." },
+        { id: "b", text: "Automatic-transfer backup generator", why: "Sustains multi-day power." },
+        { id: "c", text: "UPS battery bank", why: "Bridges switchover with zero drop." },
+      ],
+      answers: ["b", "c"],
+      explanation: "A UPS bridges the switchover until the generator picks up the load.",
+    });
+
+    const { container } = render(
+      <ItemView
+        item={multi}
+        response={{ choices: ["b", "c"] }}
+        grade={grade(multi, { choices: ["b", "c"] })}
+        streak={4}
+        onGraded={onGraded}
+        onRetry={onRetry}
+      />,
+    );
+
+    // Choices are pre-checked, locked, and marked with verdicts and per-choice explanations.
+    expect(screen.getByText("Select 2 answers (2/2 chosen)")).toBeTruthy();
+    expect((screen.getByRole("checkbox", { name: /Automatic-transfer backup generator/i }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: /UPS battery bank/i }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: /Surge-only power strip/i }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByRole("button", { name: /Check answer/i })).toBeNull();
+    expect(screen.getByText("A UPS bridges the switchover until the generator picks up the load.")).toBeTruthy();
+    expect(container.querySelector(".k-feedback.k-correct")).toBeTruthy();
+    // Restored historical answer should not replay the ephemeral streak callout.
+    expect(container.querySelector(".k-float-callout")).toBeNull();
+
+    // Clicking Retry shuffled unlocks a fresh attempt and notifies onRetry.
+    await user.click(screen.getByRole("button", { name: /Retry shuffled/i }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(container.querySelector(".k-feedback")).toBeNull();
+    expect(screen.getByRole("button", { name: /Check answer/i })).toBeTruthy();
   });
 
   it("shows generic 'Select all that apply.' copy and does not leak answer count on mcq.multi", async () => {

@@ -72,14 +72,16 @@ export interface RetryActions {
 export interface ItemViewProps {
   item: Item;
   mode?: ItemViewMode;
-  /** Controlled response for exam and review modes. */
+  /** Controlled response for exam/review modes, or initial restored response in practice mode. */
   response?: AnyResponse;
   /** Called whenever the user changes their response in exam mode. */
   onResponseChange?: (response: AnyResponse) => void;
-  /** External grade for review mode. */
+  /** External grade for review mode, or initial restored grade in practice mode. */
   grade?: Grade | null;
   /** Called in practice mode when the user submits an answer. */
-  onGraded?: (g: Grade, response: AnyResponse, assist?: AttemptAssist) => void;
+  onGraded?: (g: Grade, response: AnyResponse, assist?: AttemptAssist, gradedItem?: Item) => void;
+  /** Called in practice mode when the user clicks Retry shuffled / Try again. */
+  onRetry?: () => void;
   /** Optional current study streak for celebratory correct callouts. */
   streak?: number;
   /** Enable progressive hint toggle in practice mode (never shown in exam/review). */
@@ -146,6 +148,7 @@ export function ItemView({
   onResponseChange,
   grade: externalGrade,
   onGraded,
+  onRetry,
   streak = 0,
   showHint = true,
   allowRetry = true,
@@ -160,8 +163,13 @@ export function ItemView({
   const pendingElimFocusRef = useRef(false);
   const [prevPropItem, setPrevPropItem] = useState(item);
   const [retryItem, setRetryItem] = useState<Item | null>(null);
-  const [practiceGrade, setPracticeGrade] = useState<Grade | null>(null);
-  const [practiceResponse, setPracticeResponse] = useState<AnyResponse | undefined>(undefined);
+  const [practiceGrade, setPracticeGrade] = useState<Grade | null>(() =>
+    mode === "practice" ? (externalGrade ?? null) : null,
+  );
+  const [practiceResponse, setPracticeResponse] = useState<AnyResponse | undefined>(() =>
+    mode === "practice" ? response : undefined,
+  );
+  const [justSubmitted, setJustSubmitted] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [hintOpen, setHintOpen] = useState(false);
   const [hintEverOpened, setHintEverOpened] = useState(false);
@@ -170,14 +178,17 @@ export function ItemView({
 
   if (item !== prevPropItem) {
     setPrevPropItem(item);
-    setRetryItem(null);
-    setPracticeGrade(null);
-    setPracticeResponse(undefined);
-    setAttempt(0);
-    setHintOpen(false);
-    setHintEverOpened(false);
-    setEliminatedIds([]);
-    setLiveMessage("");
+    if (item !== retryItem) {
+      setRetryItem(null);
+      setPracticeGrade(mode === "practice" ? (externalGrade ?? null) : null);
+      setPracticeResponse(mode === "practice" ? response : undefined);
+      setJustSubmitted(false);
+      setAttempt(0);
+      setHintOpen(false);
+      setHintEverOpened(false);
+      setEliminatedIds([]);
+      setLiveMessage("");
+    }
   }
 
   const announce = (msg: string) => {
@@ -223,6 +234,7 @@ export function ItemView({
     const g = gradeItem(activeItem as never, r as never);
     setPracticeResponse(r);
     setPracticeGrade(g);
+    setJustSubmitted(true);
     const pct = Math.round(g.score * 100);
     const verdict = g.correct
       ? "Correct."
@@ -231,10 +243,15 @@ export function ItemView({
         : `Not quite, ${pct}%.`;
     const firstSentence = plainText(activeItem.explanation).split(/(?<=[.!?])\s+/)[0] ?? "";
     announce(firstSentence ? `${verdict} ${firstSentence}` : verdict);
-    onGraded?.(g, r, {
-      hintOpened: hintEverOpened,
-      eliminatedCount: eliminatedIds.length,
-    });
+    onGraded?.(
+      g,
+      r,
+      {
+        hintOpened: hintEverOpened,
+        eliminatedCount: eliminatedIds.length,
+      },
+      activeItem,
+    );
   };
 
   const retry = () => {
@@ -244,11 +261,13 @@ export function ItemView({
     }
     setPracticeGrade(null);
     setPracticeResponse(undefined);
+    setJustSubmitted(false);
     setHintOpen(false);
     setHintEverOpened(false);
     setEliminatedIds([]);
     setLiveMessage("");
     setAttempt(nextAttempt);
+    onRetry?.();
   };
 
   const eliminateOneDistractor = () => {
@@ -327,10 +346,10 @@ export function ItemView({
     scroller.scrollTop = target < 160 ? 0 : target;
   }, [activeItem.id, attempt, mode, isRephrasing]);
 
-  // Once graded, bring the verdict and explanation into view.
+  // Once freshly graded, bring the verdict and explanation into view.
   const isGraded = practiceGrade !== null;
   useEffect(() => {
-    if (!isGraded || isRephrasing) return;
+    if (!isGraded || !justSubmitted || isRephrasing) return;
     feedbackRef.current?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
     if (!keysLive) return;
     // Grading disables the answer controls; move focus to the next action so the keyboard keeps working.
@@ -339,7 +358,7 @@ export function ItemView({
     else if (document.activeElement instanceof HTMLElement && articleRef.current?.contains(document.activeElement)) {
       document.activeElement.blur();
     }
-  }, [isGraded, isRephrasing, keysLive]);
+  }, [isGraded, justSubmitted, isRephrasing, keysLive]);
 
   // The Rephrase button (or Cancel) unmounts when the stage swaps in or out; keep focus on the question
   // instead of dropping it to <body>. Layout effect, so it runs before the graded effect may move it to Next.
@@ -593,7 +612,7 @@ export function ItemView({
                         ? "Unanswered · 0%"
                         : `Not quite · ${Math.round(activeGrade.score * 100)}%`}
                 </span>
-                {activeGrade.correct && mode === "practice" && (
+                {activeGrade.correct && mode === "practice" && justSubmitted && (
                   <span className={`k-float-callout ${streak >= 3 ? "is-streak" : ""}`}>
                     {streak >= 2 ? <FlameIcon size={12} /> : <SparkleIcon size={12} />}
                     <span>{correctCallout(streak, attempt, activeItem.id)}</span>
