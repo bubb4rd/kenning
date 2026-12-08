@@ -13,6 +13,13 @@ const Base = {
   provenance: ItemProvenance,
   /** Shown after answering: why the answer is right. */
   explanation: z.string().min(1),
+  /**
+   * Optional deterministic parameter substitution sets for No-AI item variants.
+   * Each entry maps exact literal tokens from the base item to alternate values
+   * applied simultaneously in one pass (longest keys first), so repeated practice
+   * tests transfer with fresh numbers or configs without template syntax in base items.
+   */
+  variantParams: z.array(z.record(z.string().min(1), z.string().min(1))).min(1).optional(),
 };
 
 const Choice = z.object({
