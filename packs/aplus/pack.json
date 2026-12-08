@@ -1,6 +1,6 @@
 {
   "id": "aplus-1201-1202",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "title": "A+ (220-1201 & 220-1202)",
   "license": "CC-BY-SA-4.0",
   "certification": {
@@ -1476,7 +1476,7 @@
         "220-1201:2.3"
       ],
       "concepts": [
-        "lesson-7.1",
+        "lesson-6.4",
         "dns",
         "ip-addressing"
       ],
@@ -1486,9 +1486,9 @@
         "method": "ai_generated",
         "provider": "openai",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 7.1 (lesson start)",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 6.4",
           "publisher": "CompTIA",
-          "page": 215
+          "page": 209
         },
         "packVersion": "aplus-1201-1202@0.5.0"
       },
@@ -1515,10 +1515,12 @@
       "answer": "1",
       "variantParams": [
         {
-          "a server name to its IPv4 address": "a website's fully qualified domain name to its IPv6 address"
+          "a server name to its IPv4 address": "a website's fully qualified domain name to its IPv6 address",
+          "A DNS A record maps a host name to an IPv4 address.": "A DNS AAAA record maps a host name to an IPv6 address."
         },
         {
-          "a server name to its IPv4 address": "the mail server's host name to its IP address"
+          "a server name to its IPv4 address": "the mail server's host name to its IP address",
+          "A DNS A record maps a host name to an IPv4 address.": "DNS A and AAAA records map host names to IPv4 and IPv6 addresses."
         }
       ]
     },
@@ -2203,7 +2205,7 @@
         "220-1202:1.6"
       ],
       "concepts": [
-        "lesson-12.1",
+        "lesson-12.2",
         "windows-admin-tools",
         "windows-troubleshooting"
       ],
@@ -2213,9 +2215,9 @@
         "method": "ai_generated",
         "provider": "openai",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 12.1 (lesson start)",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 12.2",
           "publisher": "CompTIA",
-          "page": 374
+          "page": 395
         },
         "packVersion": "aplus-1201-1202@0.5.0"
       },
@@ -2423,7 +2425,7 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "lesson-13.2",
+        "lesson-14.1",
         "windows-cli",
         "network-tools"
       ],
@@ -2433,9 +2435,9 @@
         "method": "ai_generated",
         "provider": "openai",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 13.2 (lesson start)",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.1",
           "publisher": "CompTIA",
-          "page": 434
+          "page": 462
         },
         "packVersion": "aplus-1201-1202@0.5.0"
       },
@@ -2733,7 +2735,7 @@
         "220-1202:2.2"
       ],
       "concepts": [
-        "lesson-15.2",
+        "lesson-15.1",
         "uac",
         "least-privilege"
       ],
@@ -2743,9 +2745,9 @@
         "method": "ai_generated",
         "provider": "openai",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 15.2 (lesson start)",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 15.1",
           "publisher": "CompTIA",
-          "page": 524
+          "page": 519
         },
         "packVersion": "aplus-1201-1202@0.5.0"
       },
@@ -3222,7 +3224,7 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "lesson-19.1",
+        "lesson-15.1",
         "authentication"
       ],
       "difficulty": 0.45,
@@ -3231,9 +3233,9 @@
         "method": "ai_generated",
         "provider": "openai",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 19.1 (lesson start)",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 15.1",
           "publisher": "CompTIA",
-          "page": 635
+          "page": 522
         },
         "packVersion": "aplus-1201-1202@0.5.0"
       },
@@ -3265,7 +3267,7 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "lesson-19.2",
+        "lesson-19.1",
         "workstation-hardening",
         "access-control"
       ],
@@ -3275,9 +3277,9 @@
         "method": "ai_generated",
         "provider": "openai",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 19.2 (lesson start)",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 19.1",
           "publisher": "CompTIA",
-          "page": 641
+          "page": 638
         },
         "packVersion": "aplus-1201-1202@0.5.0"
       },
@@ -4551,7 +4553,7 @@
         "220-1201:2.3"
       ],
       "concepts": [
-        "lesson-7.1",
+        "lesson-6.4",
         "dns",
         "ipv6"
       ],
@@ -4560,9 +4562,9 @@
         "method": "ai_generated",
         "provider": "openai",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 7.1 (lesson start)",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 6.4",
           "publisher": "CompTIA",
-          "page": 215
+          "page": 209
         },
         "packVersion": "aplus-1201-1202@0.5.0"
       },
@@ -4712,7 +4714,7 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "lesson-13.2",
+        "lesson-14.1",
         "windows-cli",
         "network-tools"
       ],
@@ -4721,9 +4723,9 @@
         "method": "ai_generated",
         "provider": "openai",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 13.2 (lesson start)",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.1",
           "publisher": "CompTIA",
-          "page": 434
+          "page": 466
         },
         "packVersion": "aplus-1201-1202@0.5.0"
       },
@@ -5081,9 +5083,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-26T20:50:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Storage Spaces and RAID Redundancy Overview",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/storage/storage-spaces/overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.2",
+          "publisher": "CompTIA",
+          "page": 79
         }
       },
       "scenario": "A video editing workstation has four identical 4 TB NVMe drives. The studio wants BOTH high read/write striping performance AND fault tolerance so a drive failure does not wipe out active projects, using a standard striped-and-mirrored array.",
@@ -5156,9 +5158,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-27T18:45:00Z",
         "sourceRef": {
-          "title": "PCI-SIG — PCI Express (PCIe) Base Specifications",
-          "publisher": "PCI-SIG",
-          "url": "https://pcisig.com/specifications"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.2",
+          "publisher": "CompTIA",
+          "page": 44
         }
       },
       "scenario": "A technician is assembling a workstation on an ATX motherboard. Inspect the motherboard layout diagram and identify the component at each labeled pin (A through D).",
@@ -5379,9 +5381,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-26T20:50:00Z",
         "sourceRef": {
-          "title": "USB Implementers Forum — USB-C & USB4 Specifications",
-          "publisher": "USB-IF",
-          "url": "https://www.usb.org/documents"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.1",
+          "publisher": "CompTIA",
+          "page": 35
         }
       },
       "prompt": "Match each cable or connector type to its primary use.",
@@ -5451,9 +5453,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-26T20:50:00Z",
         "sourceRef": {
-          "title": "VESA — DisplayPort and Display Interface Standards",
-          "publisher": "VESA",
-          "url": "https://www.vesa.org/displayport-developer/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.1",
+          "publisher": "CompTIA",
+          "page": 33
         }
       },
       "stem": "A photographer wants a thin laptop screen with true blacks, high contrast, and no separate backlight layer because each pixel emits its own light. Which display technology matches this requirement?",
@@ -5508,9 +5510,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-26T20:50:00Z",
         "sourceRef": {
-          "title": "Bluetooth SIG — Short-Range Wireless Technology Overview",
-          "publisher": "Bluetooth SIG",
-          "url": "https://www.bluetooth.com/learn-about-bluetooth/tech-overview/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 9.1",
+          "publisher": "CompTIA",
+          "page": 269
         }
       },
       "stem": "A retail chain rolls out tap-to-pay terminals where smartphones must be held within a few centimeters of the reader to exchange payment tokens. Which wireless technology is used?",
@@ -5672,9 +5674,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-26T20:50:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Introduction to Printing Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/print/introduction-to-printing"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 10.3",
+          "publisher": "CompTIA",
+          "page": 340
         }
       },
       "stem": "Pages coming out of an office laser printer look crisp at first, but the toner smudges off easily whenever someone touches the paper. Which printer component is MOST likely failing?",
@@ -5826,9 +5828,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-26T20:50:00Z",
         "sourceRef": {
-          "title": "IEEE 802.3-2022 — Standard for Ethernet Cabling and Physical Layer",
-          "publisher": "IEEE SA",
-          "url": "https://standards.ieee.org/ieee/802.3/10422/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 5.3",
+          "publisher": "CompTIA",
+          "page": 154
         }
       },
       "stem": "A newly crimped Ethernet wall jack has no link light when connected to a known-good switch port. Which TWO physical tools are BEST for verifying the wire pinout and locating the run in the patch closet?",
@@ -5883,9 +5885,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-26T20:50:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Hard Drives, Partitions, and Storage Diagnostics",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/hard-drives-and-partitions"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.2",
+          "publisher": "CompTIA",
+          "page": 119
         }
       },
       "stem": "A workstation emits a rhythmic clicking noise at startup and displays a BIOS S.M.A.R.T. warning predicting imminent drive failure. What should the technician do FIRST?",
@@ -6657,9 +6659,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-26T20:50:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Remote Desktop Clients Overview",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/clients/remote-desktop-clients"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.2",
+          "publisher": "CompTIA",
+          "page": 477
         }
       },
       "stem": "A help-desk technician needs an encrypted command-line session to administer a headless Linux file server over the corporate network. Which remote access protocol is MOST appropriate?",
@@ -6741,9 +6743,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Display, Graphics, and Panel Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/display/index"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.1",
+          "publisher": "CompTIA",
+          "page": 32
         }
       },
       "stem": "A graphic designer wants a laptop panel with the widest viewing angles and accurate color reproduction without OLED burn-in risk. Which LCD panel technology fits BEST?",
@@ -6801,9 +6803,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "Bluetooth SIG — Short-Range Wireless Technology Overview",
-          "publisher": "Bluetooth SIG",
-          "url": "https://www.bluetooth.com/learn-about-bluetooth/tech-overview/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 5.4",
+          "publisher": "CompTIA",
+          "page": 170
         }
       },
       "stem": "A contactless badge reader works while the field tablet is offline. Which radio handles the tap within a few centimeters of the reader?",
@@ -7008,9 +7010,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "IEEE 802.3-2022 — Standard for Ethernet Cabling and Physical Layer",
-          "publisher": "IEEE SA",
-          "url": "https://standards.ieee.org/ieee/802.3/10422/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 5.3",
+          "publisher": "CompTIA",
+          "page": 150
         }
       },
       "stem": "A technician needs to locate an unlabeled Cat 6 drop in a crowded patch closet and then terminate its wires onto a 110 patch panel. Which TWO tools are needed?",
@@ -7073,9 +7075,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "UEFI Forum — UEFI & ACPI Firmware Specifications",
-          "publisher": "UEFI Forum",
-          "url": "https://uefi.org/specifications"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.3",
+          "publisher": "CompTIA",
+          "page": 91
         }
       },
       "stem": "A hospital deploys an on-premises database server that must detect and automatically correct single-bit memory corruption without crashing. Which type of RAM should be installed (assuming CPU and motherboard support)?",
@@ -7130,9 +7132,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Storage Spaces and RAID Redundancy Overview",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/storage/storage-spaces/overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.2",
+          "publisher": "CompTIA",
+          "page": 79
         }
       },
       "stem": "A video editing server has four identical 4 TB NVMe drives and needs BOTH high read/write striping speed AND fault tolerance without parity calculation write penalties. Which RAID level fits BEST, and how much usable capacity does it yield?",
@@ -7199,9 +7201,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Introduction to Printing Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/print/introduction-to-printing"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 10.3",
+          "publisher": "CompTIA",
+          "page": 340
         }
       },
       "stem": "A laser printer feeds and aligns each sheet correctly. Even its internal test page leaves loose toner on your fingers. Which assembly should you inspect?",
@@ -7248,9 +7250,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "PCI-SIG — PCI Express (PCIe) Base Specifications",
-          "publisher": "PCI-SIG",
-          "url": "https://pcisig.com/specifications"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.2",
+          "publisher": "CompTIA",
+          "page": 114
         }
       },
       "stem": "After upgrading a workstation with a high-end 350W GPU, the PC powers off abruptly every time a 3D render starts, even though idle temperatures are normal. The existing power supply is rated at 450W. What is the MOST likely fix?",
@@ -7354,9 +7356,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "UEFI Forum — UEFI & ACPI Firmware Specifications",
-          "publisher": "UEFI Forum",
-          "url": "https://uefi.org/specifications"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.2",
+          "publisher": "CompTIA",
+          "page": 115
         }
       },
       "stem": "After shipping a desktop tower to a remote office, the PC powers on with spinning fans, emits a repeating memory-error POST beep code, and shows no video output. What is the BEST first hardware check?",
@@ -7410,9 +7412,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Hard Drives, Partitions, and Storage Diagnostics",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/hard-drives-and-partitions"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.2",
+          "publisher": "CompTIA",
+          "page": 119
         }
       },
       "stem": "A workstation with a spinning mechanical hard drive begins making loud rhythmic clicking noises, and BIOS displays a S.M.A.R.T. 'imminent drive failure' warning. What should the technician do IMMEDIATELY?",
@@ -7464,9 +7466,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Introduction to Printing Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/print/introduction-to-printing"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 10.3",
+          "publisher": "CompTIA",
+          "page": 340
         }
       },
       "stem": "A high-volume office laser printer produces faint, repeating ghost images of text from the top of the page further down the same sheet. Which replaceable maintenance item is MOST likely worn out?",
@@ -7573,9 +7575,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "UEFI Forum — UEFI & ACPI Firmware Specifications",
-          "publisher": "UEFI Forum",
-          "url": "https://uefi.org/specifications"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.3",
+          "publisher": "CompTIA",
+          "page": 126
         }
       },
       "stem": "A 3-year-old desktop runs fast for two minutes after boot, then slows dramatically while the CPU fan screams at 100% and core temperatures hit 98 °C. Opening the case shows thick dust matting the heatsink and dried paste. What is happening?",
@@ -7627,9 +7629,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Storage Spaces and RAID Redundancy Overview",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/storage/storage-spaces/overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.2",
+          "publisher": "CompTIA",
+          "page": 78
         }
       },
       "front": "Minimum drive counts and fault tolerance for RAID 0, RAID 1, RAID 5, and RAID 10?",
@@ -7880,7 +7882,7 @@
       "explanation": "Core Linux commands for A+ Core 2: `grep` (search text), `ps`/`top` (processes), `chmod`/`chown` (permissions/ownership), `sudo` (elevated privileges), `ip`/`dig` (networking).",
       "variantParams": [
         {
-          "`Failed`": "`invalid`"
+          "Failed": "invalid"
         }
       ]
     },
@@ -8106,9 +8108,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — User Account Control and Least Privilege",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 19.1",
+          "publisher": "CompTIA",
+          "page": 637
         }
       },
       "stem": "A finance clinic wants to harden reception-desk PCs against walk-up tampering when staff step away briefly. Which TWO workstation controls directly mitigate unattended physical access?",
@@ -8169,9 +8171,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Sysinternals Autoruns & Windows Startup Management",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/sysinternals/downloads/autoruns"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.3",
+          "publisher": "CompTIA",
+          "page": 488
         }
       },
       "stem": "A Windows 11 laptop with a healthy NVMe SSD takes over three minutes to become responsive after sign-in because 22 unnecessary background updaters and chat tools launch automatically. Which built-in utility lets a technician inspect launch impact and disable nonessential auto-run entries?",
@@ -8218,9 +8220,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows User Profiles Management",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows/client-management/mandatory-user-profile"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.4",
+          "publisher": "CompTIA",
+          "page": 506
         }
       },
       "stem": "An employee signs in to their Windows desktop and sees a warning: 'We can't sign into your account — you've been signed in with a temporary profile.' Other users sign in normally on the same PC, and the user's files are still visible under `C:\\Users\\jdoe`. What is the cleanest fix?",
@@ -8319,9 +8321,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations and App Security",
-          "publisher": "Google",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 20.3",
+          "publisher": "CompTIA",
+          "page": 695
         }
       },
       "stem": "A corporate Android tablet suddenly drains its battery in two hours and spikes cellular traffic after a user installed an unverified APK from a third-party website. What is the BEST remediation and hardening response?",
@@ -8530,9 +8532,9 @@
         "packVersion": "aplus-1201-1202@0.3.0",
         "createdAt": "2026-11-28T22:52:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows Command-Line Administration Reference",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/windows-commands"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 12.2",
+          "publisher": "CompTIA",
+          "page": 404
         }
       },
       "front": "What do `devmgmt.msc`, `diskmgmt.msc`, `services.msc`, and `eventvwr.msc` open on Windows?",
@@ -8690,9 +8692,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "VESA — DisplayPort & Display Interface Specifications",
-          "publisher": "VESA",
-          "url": "https://www.vesa.org/displayport-developer/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.1",
+          "publisher": "CompTIA",
+          "page": 33
         }
       },
       "stem": "On a laptop displaying a black test image, individual pixels stop emitting light. Which panel technology produces this result without dimming a separate backlight?",
@@ -8750,7 +8752,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Display LED backlight inverter",
+          "text": "Display CCFL backlight inverter",
           "why": "A backlight inverter failure causes a dark or dim screen, not normal brightness with unresponsive touch."
         },
         {
@@ -8797,9 +8799,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Wi-Fi Alliance — Wi-Fi CERTIFIED 6 Overview",
-          "publisher": "Wi-Fi Alliance",
-          "url": "https://www.wi-fi.org/discover-wi-fi/wi-fi-certified-6"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 9.3",
+          "publisher": "CompTIA",
+          "page": 291
         }
       },
       "stem": "After a technician replaces a cracked laptop display panel, the user reports extremely weak Wi-Fi signal unless standing next to the access point. Which internal connection was most likely left unseated?",
@@ -8915,9 +8917,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "NVM Express — NVMe Base & M.2 Storage Specifications",
-          "publisher": "NVM Express",
-          "url": "https://nvmexpress.org/specifications/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 9.3",
+          "publisher": "CompTIA",
+          "page": 293
         }
       },
       "stem": "A technician opens a modern thin laptop to replace its primary M.2 2280 NVMe SSD. What do the four digits `2280` indicate when purchasing a physically compatible replacement drive?",
@@ -8978,9 +8980,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows 11 Overview & Edition Capabilities",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows/whats-new/windows-11-overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 15.2",
+          "publisher": "CompTIA",
+          "page": 526
         }
       },
       "stem": "An enterprise configures laptops so employees can sign in with facial recognition even in a dimly lit room while resisting simple printed-photo spoofing. Which webcam feature enables this capability?",
@@ -9088,9 +9090,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "USB Implementers Forum — USB-C & USB4 Specifications",
-          "publisher": "USB-IF",
-          "url": "https://www.usb.org/documents"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 9.1",
+          "publisher": "CompTIA",
+          "page": 257
         }
       },
       "stem": "A traveling consultant wants a compact bus-powered USB-C travel hub that adds HDMI, Ethernet, and two USB-A ports without carrying a bulky proprietary desktop cradle. Which accessory matches this need?",
@@ -9199,9 +9201,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 9.1",
+          "publisher": "CompTIA",
+          "page": 261
         }
       },
       "stem": "A global field team switches cellular carriers across countries without swapping physical plastic trays in their smartphones. Which mobile provisioning feature enables remote carrier profile downloads?",
@@ -9257,9 +9259,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "Manually update your carrier settings on your iPhone or iPad",
+          "publisher": "Apple Support",
+          "url": "https://support.apple.com/en-us/109324"
         }
       },
       "stem": "Several field smartphones drop 5G handoffs along a newly upgraded highway corridor until IT pushes a carrier settings package. Which component on the phone governs cellular radio bands and tower handoffs?",
@@ -9306,9 +9308,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Wi-Fi Alliance — Wi-Fi Security (WPA3 & Wireless Hardening)",
-          "publisher": "Wi-Fi Alliance",
-          "url": "https://www.wi-fi.org/discover-wi-fi/security"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 9.1",
+          "publisher": "CompTIA",
+          "page": 263
         }
       },
       "stem": "A technician at a remote customer site with no working Wi-Fi needs to connect a corporate laptop to the internet using a company smartphone while keeping the phone charged and avoiding wireless broadcast exposure. Which method works best?",
@@ -9363,9 +9365,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 9.2",
+          "publisher": "CompTIA",
+          "page": 282
         }
       },
       "stem": "Employees enroll personal smartphones in a BYOD program and want assurance that IT can wipe corporate email and apps upon termination without erasing personal family photos. Which MDM capability enforces this boundary?",
@@ -9422,9 +9424,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 9.2",
+          "publisher": "CompTIA",
+          "page": 278
         }
       },
       "stem": "An organization wants corporate mobile phones to synchronize email, calendars, contacts, and remote-wipe security policies natively over HTTPS with Microsoft 365. Which synchronization protocol supports all of these together?",
@@ -9539,9 +9541,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 9.2",
+          "publisher": "CompTIA",
+          "page": 282
         }
       },
       "scenario": "Configure the Mobile Device Management (MDM) onboarding policy for field technicians using BYOD smartphones. Corporate email and apps must stay isolated from personal photos, lost devices must allow wiping corporate data without erasing personal media, carrier plans should be provisioned electronically without physical SIM swaps, and short-range tap-to-pay/badge authentication must stay enabled.",
@@ -9901,9 +9903,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "IANA — Service Name and Transport Protocol Port Number Registry",
-          "publisher": "IANA",
-          "url": "https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xhtml"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 6.3",
+          "publisher": "CompTIA",
+          "page": 200
         }
       },
       "stem": "A VoIP desk phone system requires minimal jitter and low latency for live voice packets, preferring to drop an occasional late frame rather than retransmit it. Which transport protocol fits this behavior?",
@@ -9965,9 +9967,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "IEEE 802.3 — Ethernet Standards & Twisted-Pair / PoE Cabling",
-          "publisher": "IEEE",
-          "url": "https://standards.ieee.org/ieee/802.3/10422/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 6.4",
+          "publisher": "CompTIA",
+          "page": 211
         }
       },
       "stem": "A clinic needs to separate guest Wi-Fi traffic, VoIP phones, and medical workstations into distinct broadcast domains on the same closet hardware with SNMP monitoring. Which device is required?",
@@ -10137,9 +10139,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "IEEE 802.3 — Ethernet Standards & Twisted-Pair / PoE Cabling",
-          "publisher": "IEEE",
-          "url": "https://standards.ieee.org/ieee/802.3/10422/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 5.3",
+          "publisher": "CompTIA",
+          "page": 152
         }
       },
       "stem": "After crimping a custom Cat 6 patch cable, a technician wants to verify that all eight conductors have continuity in the exact pin-1-to-pin-8 order with no split pairs or shorts. Which tool should be used?",
@@ -10309,9 +10311,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "CISA — Home Network Security Guidance",
-          "publisher": "CISA",
-          "url": "https://www.cisa.gov/news-events/news/home-network-security"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 18.3",
+          "publisher": "CompTIA",
+          "page": 626
         }
       },
       "stem": "A photography studio hosts an internal HTTPS client-proofing server at `192.168.1.40` behind a SOHO NAT router with a single public IPv4 address. Which router feature directs external TCP port 443 requests to that internal host?",
@@ -10415,9 +10417,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Wi-Fi Alliance — Wi-Fi Security (WPA3 & Wireless Hardening)",
-          "publisher": "Wi-Fi Alliance",
-          "url": "https://www.wi-fi.org/discover-wi-fi/security"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 18.2",
+          "publisher": "CompTIA",
+          "page": 617
         }
       },
       "stem": "A midsize company wants each employee to authenticate to corporate Wi-Fi using individual Active Directory credentials or client certificates rather than a single shared passphrase. Which wireless security mode provides this?",
@@ -10474,9 +10476,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "CISA — Home Network Security Guidance",
-          "publisher": "CISA",
-          "url": "https://www.cisa.gov/news-events/news/home-network-security"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 7.3",
+          "publisher": "CompTIA",
+          "page": 237
         }
       },
       "stem": "A home-office consultant notices choppy audio on Zoom and VoIP calls whenever cloud backup uploads run in the background. Which SOHO router setting prioritizes real-time voice packets over bulk uploads?",
@@ -10813,9 +10815,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "RFC 1035 — Domain Names: Implementation and Specification (DNS)",
-          "publisher": "IETF",
-          "url": "https://datatracker.ietf.org/doc/html/rfc1035"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 6.4",
+          "publisher": "CompTIA",
+          "page": 209
         }
       },
       "stem": "A web server receives a new 128-bit IPv6 address alongside its existing IPv4 address. Which DNS record maps `portal.corp.example` to the server's 128-bit IPv6 address?",
@@ -10982,9 +10984,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "IEEE 802.3 — Ethernet Standards & Twisted-Pair / PoE Cabling",
-          "publisher": "IEEE",
-          "url": "https://standards.ieee.org/ieee/802.3/10422/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 7.3",
+          "publisher": "CompTIA",
+          "page": 239
         }
       },
       "stem": "A technician plugs a new desk workstation into a wall jack, and the computer receives an IP address from the VoIP phone subnet (`10.20.50.x`) instead of the corporate data subnet (`10.20.10.x`). Where should the technician check first?",
@@ -11220,9 +11222,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "IEEE 802.3 — Ethernet Standards & Twisted-Pair / PoE Cabling",
-          "publisher": "IEEE",
-          "url": "https://standards.ieee.org/ieee/802.3/10422/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 5.3",
+          "publisher": "CompTIA",
+          "page": 155
         }
       },
       "stem": "A contractor runs new Cat 6A Ethernet lines above a dropped ceiling space that doubles as the building's HVAC return air duct. Which cable jacket rating is required by fire code?",
@@ -11386,9 +11388,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "IEEE 802.3 — Ethernet Standards & Twisted-Pair / PoE Cabling",
-          "publisher": "IEEE",
-          "url": "https://standards.ieee.org/ieee/802.3/10422/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 5.3",
+          "publisher": "CompTIA",
+          "page": 149
         }
       },
       "stem": "When terminating a standard straight-through Ethernet patch cable using the T568B wiring standard on both ends, which color pair occupies pins 1 and 2?",
@@ -11435,9 +11437,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "PCI-SIG — PCI Express (PCIe) Base Specifications",
-          "publisher": "PCI-SIG",
-          "url": "https://pcisig.com/specifications"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.3",
+          "publisher": "CompTIA",
+          "page": 90
         }
       },
       "stem": "A technician installs two matching 16 GB DDR5 DIMMs into a four-slot ATX motherboard labeled `A1, A2, B1, B2`. To enable dual-channel memory bandwidth per the board manual, which slots should be populated?",
@@ -11702,9 +11704,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Storage Spaces and RAID Redundancy Overview",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/storage/storage-spaces/overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.2",
+          "publisher": "CompTIA",
+          "page": 78
         }
       },
       "stem": "A small NAS array is built with four identical 4 TB enterprise drives configured in RAID 5. How much usable storage capacity is available before filesystem overhead, and how many drive failures can it survive?",
@@ -11774,9 +11776,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Storage Spaces and RAID Redundancy Overview",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/storage/storage-spaces/overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.2",
+          "publisher": "CompTIA",
+          "page": 76
         }
       },
       "stem": "A small medical office server has only two 2 TB SATA SSDs and must keep running immediately without data loss if one SSD dies. Which RAID level satisfies this requirement?",
@@ -11806,7 +11808,8 @@
       "explanation": "When only two drives are available and uptime/redundancy is required, RAID 1 mirrors every write across both disks with 50% usable capacity.",
       "variantParams": [
         {
-          "A small medical office server has only two 2 TB SATA SSDs": "A law firm's file server has only two 4 TB SATA HDDs"
+          "A small medical office server has only two 2 TB SATA SSDs": "A law firm's file server has only two 4 TB SATA HDDs",
+          "if one SSD dies": "if one HDD dies"
         },
         {
           "A small medical office server has only two 2 TB SATA SSDs": "A school office server has only two 1 TB SATA SSDs"
@@ -11948,9 +11951,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Hard Drives and Partitions (GPT, MBR, NTFS)",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/hard-drives-and-partitions"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 13.1",
+          "publisher": "CompTIA",
+          "page": 424
         }
       },
       "stem": "Why should Windows run the TRIM optimization command on an SSD instead of performing traditional mechanical disk defragmentation?",
@@ -11996,9 +11999,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "PCI-SIG — PCI Express (PCIe) Base Specifications",
-          "publisher": "PCI-SIG",
-          "url": "https://pcisig.com/specifications"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.2",
+          "publisher": "CompTIA",
+          "page": 49
         }
       },
       "stem": "A digital signage integrator needs a tiny fanless PC chassis mounted behind a lobby TV, requiring only one PCIe slot and two RAM slots. Which motherboard form factor is designed for this compact build?",
@@ -12052,9 +12055,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "PCI-SIG — PCI Express (PCIe) Base Specifications",
-          "publisher": "PCI-SIG",
-          "url": "https://pcisig.com/specifications"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.2",
+          "publisher": "CompTIA",
+          "page": 52
         }
       },
       "stem": "A CAD workstation requires installing a high-bandwidth discrete graphics card directly onto the motherboard. Which expansion slot delivers the maximum dedicated serial lanes for the GPU?",
@@ -12424,9 +12427,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Introduction to Printing & Spooler Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/print/introduction-to-printing"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 10.2",
+          "publisher": "CompTIA",
+          "page": 324
         }
       },
       "stem": "During the seven-step electrophotographic (EP) laser printing process, which step uses a laser beam to neutralize specific areas of the uniformly charged photosensitive drum to create the latent image?",
@@ -12474,9 +12477,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Introduction to Printing & Spooler Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/print/introduction-to-printing"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 10.2",
+          "publisher": "CompTIA",
+          "page": 333
         }
       },
       "stem": "A retail checkout lane uses a quiet receipt printer that requires no ink cartridges, no toner, and no inked ribbons—only specially coated paper rolls. Which printer type is installed?",
@@ -12527,9 +12530,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Introduction to Printing & Spooler Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/print/introduction-to-printing"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 10.2",
+          "publisher": "CompTIA",
+          "page": 334
         }
       },
       "stem": "A shipping warehouse must print carbonless three-copy packing slips on continuous tractor-fed multipart forms in a single pass. Which printer technology is uniquely capable of producing all three copies at once?",
@@ -12559,7 +12562,8 @@
       "explanation": "Dot-matrix impact printers remain in logistics, warehouses, and invoicing specifically because physical pin impact prints through multi-ply carbonless forms on continuous tractor-fed paper.",
       "variantParams": [
         {
-          "A shipping warehouse must print carbonless three-copy packing slips": "An auto parts counter must print carbonless four-part invoices"
+          "A shipping warehouse must print carbonless three-copy packing slips": "An auto parts counter must print carbonless four-part invoices",
+          "all three copies": "all four copies"
         }
       ]
     },
@@ -12581,9 +12585,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Introduction to Printing & Spooler Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/print/introduction-to-printing"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 10.2",
+          "publisher": "CompTIA",
+          "page": 327
         }
       },
       "stem": "An office laser printer with 180,000 pages on its counter frequently pulls two or three sheets at once from Tray 1 or fails to feed paper cleanly. Which maintenance kit parts directly solve misfeeds and multifeeds?",
@@ -12640,9 +12644,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Introduction to Printing & Spooler Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/print/introduction-to-printing"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 10.1",
+          "publisher": "CompTIA",
+          "page": 321
         }
       },
       "stem": "HR staff share a hallway multifunction printer (MFP) with other departments and want payroll printouts to wait in the queue until the sender walks up and taps their employee badge or enters a PIN. Which feature enforces this?",
@@ -13154,9 +13158,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "NIST SP 800-145 — The NIST Definition of Cloud Computing",
-          "publisher": "NIST",
-          "url": "https://csrc.nist.gov/pubs/sp/800/145/final"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 8.1",
+          "publisher": "CompTIA",
+          "page": 244
         }
       },
       "stem": "A call center replaces 200 aging desktop towers with low-power thin clients that stream full Windows 11 desktops hosted centrally in a data center so zero customer data ever rests on desk hardware. Which architecture is deployed?",
@@ -13500,7 +13504,8 @@
       "explanation": "Client virtualization hosts must leave adequate RAM for the host OS plus all active VMs; overcommitting RAM causes severe disk swapping and sluggish guest responsiveness.",
       "variantParams": [
         {
-          "16 GB of physical RAM, assigning 6 GB": "32 GB of physical RAM, assigning 12 GB"
+          "16 GB of physical RAM, assigning 6 GB": "32 GB of physical RAM, assigning 12 GB",
+          "Allocating 24 GB across VMs on a 16 GB host": "Allocating 48 GB across VMs on a 32 GB host"
         }
       ]
     },
@@ -13675,9 +13680,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "UEFI Forum — UEFI & ACPI Specifications",
-          "publisher": "UEFI Forum",
-          "url": "https://uefi.org/specifications"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.3",
+          "publisher": "CompTIA",
+          "page": 127
         }
       },
       "stem": "Every Monday morning after being unplugged over the weekend, a 6-year-old desktop boots with the system clock reset to `01/01/2019` and prompts that UEFI settings were restored to defaults. Which inexpensive part should be replaced?",
@@ -13949,9 +13954,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Storage Spaces and RAID Redundancy Overview",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/storage/storage-spaces/overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.2",
+          "publisher": "CompTIA",
+          "page": 122
         }
       },
       "stem": "A 4-drive RAID 5 file server stays online and serves all files, but its front drive bay 3 flashes amber and the RAID controller reports `Array Degraded`. What should the technician do?",
@@ -13981,7 +13986,8 @@
       "explanation": "A degraded RAID 5 array has lost its safety margin—confirm current backups exist, replace the failed disk promptly with a matching or larger drive, and monitor the rebuild to completion.",
       "variantParams": [
         {
-          "front drive bay 3": "front drive bay 2"
+          "front drive bay 3": "front drive bay 4",
+          "replace bay 3": "replace bay 4"
         }
       ]
     },
@@ -14005,9 +14011,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Display Drivers & Graphics Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/display/index"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 9.4",
+          "publisher": "CompTIA",
+          "page": 300
         }
       },
       "stem": "A laptop screen looks completely black at normal viewing distance, but shining a bright flashlight at an angle reveals the Windows desktop faintly visible on the LCD, and an external HDMI monitor displays normally. Which part failed?",
@@ -14055,9 +14061,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Display Drivers & Graphics Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/display/index"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.3",
+          "publisher": "CompTIA",
+          "page": 130
         }
       },
       "stem": "After 15 minutes of 3D CAD rendering, a workstation monitor displays jagged green checkerboard blocks and colored streaks across the screen before freezing. Swapping the monitor and DisplayPort cable produces identical artifacts. What is the likeliest cause?",
@@ -14109,9 +14115,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Display Drivers & Graphics Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/display/index"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.3",
+          "publisher": "CompTIA",
+          "page": 129
         }
       },
       "stem": "A user reports a single tiny dot on their LCD monitor that remains solidly bright red regardless of whether the screen shows a white spreadsheet or a black wallpaper. What display defect is this?",
@@ -14212,9 +14218,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Introduction to Printing & Spooler Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/print/introduction-to-printing"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 10.3",
+          "publisher": "CompTIA",
+          "page": 340
         }
       },
       "stem": "Every page coming out of a monochrome laser printer shows a crisp, solid black vertical line running down the entire length of the page in the exact same column. Which component is most likely scratched or clogged?",
@@ -14370,9 +14376,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Introduction to Printing & Spooler Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/print/introduction-to-printing"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 10.3",
+          "publisher": "CompTIA",
+          "page": 340
         }
       },
       "stem": "A color inkjet printer that sat unused for two months prints photos with thin missing horizontal white bands across cyan and magenta areas. Which maintenance action should the technician run first?",
@@ -14425,9 +14431,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Hard Drives and Partitions (GPT, MBR, NTFS)",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/hard-drives-and-partitions"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.2",
+          "publisher": "CompTIA",
+          "page": 119
         }
       },
       "stem": "After moving a desktop PC to a new cubicle, the secondary SATA HDD disappears intermittently from File Explorer and Windows logs disk controller reset warnings. SMART health metrics show zero reallocated sectors. What should the technician check first?",
@@ -14513,7 +14519,7 @@
       "explanation": "Direct sunlight inside a vehicle quickly exceeds mobile lithium-ion operating limits (~35–45°C); shaded ventilation mounts prevent recurring thermal shutdowns and battery swelling.",
       "variantParams": [
         {
-          "mounted on a truck dashboard in direct summer sun": "left on a delivery van dashboard in summer heat"
+          "mounted on a truck dashboard in direct summer sunlight": "left on a delivery van dashboard in summer heat"
         }
       ]
     },
@@ -15003,9 +15009,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "IEEE 802.3 — Ethernet Standards & Twisted-Pair / PoE Cabling",
-          "publisher": "IEEE",
-          "url": "https://standards.ieee.org/ieee/802.3/10422/"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 7.3",
+          "publisher": "CompTIA",
+          "page": 237
         }
       },
       "stem": "Remote support reps on VoIP softphones report robotic, choppy speech and dropped syllables even though web pages load fine. Which network metric specifically measures inconsistent packet arrival intervals that disrupt voice audio?",
@@ -15330,9 +15336,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Hard Drives and Partitions (GPT, MBR, NTFS)",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/hard-drives-and-partitions"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 11.3",
+          "publisher": "CompTIA",
+          "page": 369
         }
       },
       "stem": "A videographer needs to format a 128 GB USB-C flash drive so both Windows 11 and macOS workstations can read and write 15 GB 4K video clips natively without third-party drivers. Which filesystem fits best?",
@@ -15486,9 +15492,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows 11 Overview & Edition Capabilities",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows/whats-new/windows-11-overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 16.2",
+          "publisher": "CompTIA",
+          "page": 558
         }
       },
       "stem": "An enterprise IT team needs to deploy a standardized Windows 11 image simultaneously to 60 bare-metal desktops on a staging bench without walking around with USB flash drives. Which deployment method boots and images machines directly over Ethernet?",
@@ -15501,7 +15507,7 @@
         {
           "id": "b",
           "text": "Bluetooth Personal Area Network file pairing",
-          "why": "Bluetooth cannot boot bare-metal firmware or stream multi-gigabyte OS images across 60 PCs."
+          "why": "Bluetooth cannot boot bare-metal firmware or stream multi-gigabyte OS images across dozens of PCs."
         },
         {
           "id": "c",
@@ -15595,9 +15601,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows 11 Overview & Edition Capabilities",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows/whats-new/windows-11-overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.3",
+          "publisher": "CompTIA",
+          "page": 86
         }
       },
       "stem": "Why can a 64-bit operating system utilize 64 GB of installed workstation RAM whereas a legacy 32-bit desktop OS is restricted to roughly 4 GB of addressable memory?",
@@ -15783,8 +15789,7 @@
       "explanation": "`chkdsk <drive> /f /r` checks NTFS metadata, repairs structural corruption (`/f`), and scans for bad physical sectors (`/r`).",
       "variantParams": [
         {
-          "on drive `D:`": "on drive `E:`",
-          "`chkdsk D: /f /r`": "`chkdsk E: /f /r`"
+          "D:": "E:"
         }
       ]
     },
@@ -15969,9 +15974,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows Command-Line Administration Reference",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/windows-commands"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.3",
+          "publisher": "CompTIA",
+          "page": 489
         }
       },
       "stem": "A workstation's disk activity LED stays solid for ten minutes straight. Which built-in Windows utility lets a technician see live per-process disk read/write bytes per second and the exact file paths currently being accessed?",
@@ -16023,9 +16028,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows Command-Line Administration Reference",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/windows-commands"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 13.1",
+          "publisher": "CompTIA",
+          "page": 431
         }
       },
       "stem": "A technician needs to adjust a Windows Registry key so a security setting applies system-wide to ALL users who ever log in to the machine, rather than only the currently signed-in account. Which root hive stores machine-wide configuration?",
@@ -16072,9 +16077,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows Command-Line Administration Reference",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/windows-commands"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 13.1",
+          "publisher": "CompTIA",
+          "page": 427
         }
       },
       "stem": "An IT technician wants a PowerShell log-cleanup script to execute automatically every Sunday at 3:00 AM under a service account on a Windows workstation. Which built-in Windows administrative tool configures recurring automated runs?",
@@ -16131,9 +16136,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows Command-Line Administration Reference",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/windows-commands"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 13.1",
+          "publisher": "CompTIA",
+          "page": 419
         }
       },
       "stem": "After installing a new USB-C Ethernet adapter on Windows 11, the port does not appear in Network Connections. Opening `devmgmt.msc` shows the adapter under `Other devices` with a yellow exclamation triangle. What does that icon indicate?",
@@ -16163,7 +16168,7 @@
       "explanation": "In Device Manager (`devmgmt.msc`), a yellow warning triangle indicates a missing or malfunctioning driver (often resolved by installing the vendor driver), whereas a downward arrow indicates a disabled device.",
       "variantParams": [
         {
-          "USB-C Ethernet adapter": "USB Wi-Fi adapter"
+          "USB-C Ethernet adapter": "Thunderbolt Ethernet adapter"
         },
         {
           "USB-C Ethernet adapter": "PCIe Ethernet card"
@@ -16189,9 +16194,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows Command-Line Administration Reference",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/windows-commands"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.3",
+          "publisher": "CompTIA",
+          "page": 493
         }
       },
       "stem": "A technician wants to configure a Windows workstation to restart directly into Safe Mode with minimal drivers and inspect non-Microsoft startup services. Which built-in utility provides the Boot and Services tabs for this?",
@@ -16298,9 +16303,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Apple Support — Back up your Mac with Time Machine",
-          "publisher": "Apple",
-          "url": "https://support.apple.com/en-us/104984"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 17.3",
+          "publisher": "CompTIA",
+          "page": 590
         }
       },
       "stem": "A marketing team uses MacBook Pro laptops and compliance requires full-disk encryption equivalent to Windows BitLocker so stolen laptops remain unreadable. Which built-in macOS feature should IT enforce via MDM?",
@@ -16352,9 +16357,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Apple Support — Back up your Mac with Time Machine",
-          "publisher": "Apple",
-          "url": "https://support.apple.com/en-us/104984"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 17.3",
+          "publisher": "CompTIA",
+          "page": 590
         }
       },
       "stem": "Where does macOS securely store saved Wi-Fi passphrases, S/MIME certificates, VPN secrets, and application passwords in an encrypted local vault?",
@@ -16402,9 +16407,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Apple Support — Back up your Mac with Time Machine",
-          "publisher": "Apple",
-          "url": "https://support.apple.com/en-us/104984"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 17.3",
+          "publisher": "CompTIA",
+          "page": 593
         }
       },
       "stem": "A user downloads a macOS desktop utility distributed as a `.dmg` file. What is a `.dmg` file on macOS?",
@@ -16452,9 +16457,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Linux man-pages — chmod(1) File Mode Bits",
-          "publisher": "Linux man-pages",
-          "url": "https://man7.org/linux/man-pages/man1/chmod.1.html"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 17.1",
+          "publisher": "CompTIA",
+          "page": 572
         }
       },
       "stem": "On an Ubuntu workstation, a technician copies a web asset `/var/www/html/logo.png` as `root`, and now the `www-data` service account cannot overwrite it. Which Linux command changes the file's owner and group to `www-data`?",
@@ -16507,9 +16512,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Linux man-pages — sudo(8) Execute a Command as Another User",
+          "title": "kill(1) - Linux manual page",
           "publisher": "Linux man-pages",
-          "url": "https://man7.org/linux/man-pages/man8/sudo.8.html"
+          "url": "https://man7.org/linux/man-pages/man1/kill.1.html"
         }
       },
       "stem": "A runaway backup script on a Linux desktop has PID `4812` and ignores a standard `kill 4812` (`SIGTERM`) termination request. Which command forces the Linux kernel to terminate PID `4812` immediately?",
@@ -16565,9 +16570,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Linux man-pages — sudo(8) Execute a Command as Another User",
-          "publisher": "Linux man-pages",
-          "url": "https://man7.org/linux/man-pages/man8/sudo.8.html"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 17.1",
+          "publisher": "CompTIA",
+          "page": 570
         }
       },
       "stem": "Users on a Linux build workstation report that saves fail with `No space left on device`. Which command shows human-readable disk usage and free space across all mounted filesystems?",
@@ -16614,9 +16619,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Linux man-pages — sudo(8) Execute a Command as Another User",
-          "publisher": "Linux man-pages",
-          "url": "https://man7.org/linux/man-pages/man8/sudo.8.html"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 17.2",
+          "publisher": "CompTIA",
+          "page": 574
         }
       },
       "stem": "A technician on an Ubuntu Linux desktop needs to refresh the local software repository index and apply all pending security patches from the command line. Which command sequence performs this?",
@@ -16665,9 +16670,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Linux man-pages — sudo(8) Execute a Command as Another User",
-          "publisher": "Linux man-pages",
-          "url": "https://man7.org/linux/man-pages/man8/sudo.8.html"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 17.2",
+          "publisher": "CompTIA",
+          "page": 577
         }
       },
       "stem": "A technician opens a terminal on a modern Ubuntu or Fedora workstation where legacy `ifconfig` is not installed. Which modern built-in Linux command displays active network interfaces and IPv4/IPv6 addresses?",
@@ -16716,9 +16721,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Linux man-pages — sudo(8) Execute a Command as Another User",
-          "publisher": "Linux man-pages",
-          "url": "https://man7.org/linux/man-pages/man8/sudo.8.html"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 17.2",
+          "publisher": "CompTIA",
+          "page": 578
         }
       },
       "stem": "Which built-in Linux utility allows an administrator to schedule a shell backup script to run automatically at 2:00 AM every weekday?",
@@ -16767,9 +16772,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Linux man-pages — grep(1) Pattern Searching",
+          "title": "tail(1) - Linux manual page",
           "publisher": "Linux man-pages",
-          "url": "https://man7.org/linux/man-pages/man1/grep.1.html"
+          "url": "https://man7.org/linux/man-pages/man1/tail.1.html"
         }
       },
       "stem": "A technician wants to watch new lines appended in real time to `/var/log/syslog` as a user reproduces a Wi-Fi disconnect on Linux. Which command streams live log additions continuously?",
@@ -16872,9 +16877,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows 11 Overview & Edition Capabilities",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows/whats-new/windows-11-overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 12.2",
+          "publisher": "CompTIA",
+          "page": 397
         }
       },
       "stem": "A field engineer needs to close their Windows laptop for a 10-hour flight while preserving all open spreadsheets and consuming virtually zero battery power. Which power state writes RAM contents to `hiberfil.sys` on the SSD and powers off completely?",
@@ -16925,9 +16930,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows 11 Overview & Edition Capabilities",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows/whats-new/windows-11-overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.3",
+          "publisher": "CompTIA",
+          "page": 486
         }
       },
       "stem": "What role does the hidden `pagefile.sys` file play on a Windows workstation?",
@@ -16975,9 +16980,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Linux man-pages — chmod(1) File Mode Bits",
-          "publisher": "Linux man-pages",
-          "url": "https://man7.org/linux/man-pages/man1/chmod.1.html"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 17.1",
+          "publisher": "CompTIA",
+          "page": 566
         }
       },
       "stem": "A junior technician is troubleshooting a Linux laptop over SSH. Which TWO commands display the current directory path and list all files including hidden dotfiles with permissions?",
@@ -18190,9 +18195,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows 11 Overview & Edition Capabilities",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows/whats-new/windows-11-overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 13.3",
+          "publisher": "CompTIA",
+          "page": 450
         }
       },
       "stem": "A traveling employee connects their Windows 11 laptop to an airport Wi-Fi hotspot. Which Windows Defender Firewall network profile should be selected to block unsolicited inbound discovery and file sharing?",
@@ -18651,9 +18656,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "CISA — Avoiding Social Engineering and Phishing Attacks",
-          "publisher": "CISA",
-          "url": "https://www.cisa.gov/news-events/news/avoiding-social-engineering-and-phishing-attacks"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 19.4",
+          "publisher": "CompTIA",
+          "page": 668
         }
       },
       "stem": "While connected to public cafe Wi-Fi, an employee opens their company's banking portal and receives a full-page browser warning: `NET::ERR_CERT_AUTHORITY_INVALID`. What is the safest immediate action?",
@@ -18683,7 +18688,8 @@
       "explanation": "Never click through unexpected TLS certificate authority errors on untrusted networks (first check that the PC's system clock isn't wildly wrong; if the clock is right, suspect interception and disconnect).",
       "variantParams": [
         {
-          "public cafe Wi-Fi": "hotel guest Wi-Fi"
+          "public cafe Wi-Fi": "hotel guest Wi-Fi",
+          "cafe router's": "hotel router's"
         }
       ]
     },
@@ -18705,9 +18711,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "CISA — Avoiding Social Engineering and Phishing Attacks",
-          "publisher": "CISA",
-          "url": "https://www.cisa.gov/news-events/news/avoiding-social-engineering-and-phishing-attacks"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 19.3",
+          "publisher": "CompTIA",
+          "page": 655
         }
       },
       "stem": "Why do modern security guidelines prioritize long unique passphrases stored in a password manager over reusing one short complex password across multiple work and personal sites?",
@@ -18754,9 +18760,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 20.1",
+          "publisher": "CompTIA",
+          "page": 683
         }
       },
       "stem": "Which mobile security setting protects a lost corporate smartphone from physical PIN brute-force attacks by automatically erasing device data after 10 consecutive incorrect passcode attempts?",
@@ -18808,9 +18814,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 20.3",
+          "publisher": "CompTIA",
+          "page": 694
         }
       },
       "stem": "Why do corporate MDM compliance policies block rooted Android phones and jailbroken iPhones from accessing company email and VPNs?",
@@ -18859,9 +18865,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "CISA — Avoiding Social Engineering and Phishing Attacks",
-          "publisher": "CISA",
-          "url": "https://www.cisa.gov/news-events/news/avoiding-social-engineering-and-phishing-attacks"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 19.3",
+          "publisher": "CompTIA",
+          "page": 656
         }
       },
       "stem": "A small office wants to harden employee web browsers against drive-by malware and malicious search hijackers. Which TWO baseline controls reduce browser attack surface most effectively?",
@@ -19053,9 +19059,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Bug Check (BSOD) Code Reference",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/bug-check-code-reference2"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.4",
+          "publisher": "CompTIA",
+          "page": 498
         }
       },
       "stem": "After an overnight Windows cumulative quality update, an accounting PC loops endlessly on the spinning startup screen and never reaches the desktop. After three interrupted starts trigger WinRE, which option cleanly backs out the faulty patch without deleting user files?",
@@ -19063,7 +19069,7 @@
         {
           "id": "a",
           "text": "Format `C:` completely using `diskpart clean all`",
-          "why": "`diskpart clean all` destroys the entire drive and all accounting files."
+          "why": "`diskpart clean all` destroys the entire drive and all user files."
         },
         {
           "id": "b",
@@ -19157,9 +19163,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows Event Log Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows/win32/wes/windows-event-log"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.4",
+          "publisher": "CompTIA",
+          "page": 510
         }
       },
       "stem": "An automated database backup service refuses to start in `services.msc` with `Error 1068: The dependency service or group failed to start`. What should the technician inspect inside the service's Properties dialog?",
@@ -19207,9 +19213,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows CLI: taskkill Reference",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/taskkill"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.4",
+          "publisher": "CompTIA",
+          "page": 506
         }
       },
       "stem": "An inventory desktop app starts cleanly using 180 MB of RAM each morning, but by 3:00 PM its Task Manager memory footprint climbs past 14 GB until the entire PC slows to a crawl, then returns to 180 MB upon restarting the app. What software defect is occurring?",
@@ -19261,9 +19267,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows Command-Line Administration Reference",
+          "title": "Latest supported Visual C++ Redistributable downloads",
           "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/windows-commands"
+          "url": "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist"
         }
       },
       "stem": "When launching a newly installed CAD utility on Windows 11, a dialog pops up: `The code execution cannot proceed because VCRUNTIME140_1.dll was not found`. What is the safest remediation?",
@@ -19372,9 +19378,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Hard Drives and Partitions (GPT, MBR, NTFS)",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/hard-drives-and-partitions"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 13.1",
+          "publisher": "CompTIA",
+          "page": 425
         }
       },
       "stem": "A Windows 11 laptop fails to install monthly security updates and apps crash with write errors because drive `C:` has only 180 MB free. Which built-in Windows cleanup tool safely clears old update caches, Recycle Bin files, and temporary folders?",
@@ -19480,9 +19486,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows Command-Line Administration Reference",
+          "title": "Credentials Processes in Windows Authentication",
           "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/windows-commands"
+          "url": "https://learn.microsoft.com/en-us/windows-server/security/windows-authentication/credentials-processes-in-windows-authentication"
         }
       },
       "stem": "Right after an employee resets their Active Directory password, their laptop repeatedly locks out their account every 10 minutes even when they aren't typing anything. Which Windows tool should the technician check for stale cached passwords?",
@@ -19490,7 +19496,7 @@
         {
           "id": "a",
           "text": "Windows Memory Diagnostic (`mdsched.exe`) tool",
-          "why": "RAM testing checks hardware dimms and does not hold saved user network passwords."
+          "why": "RAM testing checks hardware DIMMs and does not hold saved user network passwords."
         },
         {
           "id": "b",
@@ -19529,9 +19535,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows CLI: taskkill Reference",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/taskkill"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.3",
+          "publisher": "CompTIA",
+          "page": 484
         }
       },
       "stem": "A user's Windows 11 taskbar, Start menu, and desktop icons freeze completely, though open Excel spreadsheets still respond normally and `Ctrl+Shift+Esc` opens Task Manager. What is the fastest non-disruptive fix?",
@@ -19579,9 +19585,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Display Drivers & Graphics Architecture",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/display/index"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.4",
+          "publisher": "CompTIA",
+          "page": 502
         }
       },
       "stem": "An hour after Windows Update installs a newer Wi-Fi adapter driver, a laptop's wireless throughput drops by 80% and disconnects every five minutes. Which Device Manager action reverts directly to the previously working driver?",
@@ -19636,9 +19642,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Sysinternals Autoruns & Startup Troubleshooting",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/sysinternals/downloads/autoruns"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.4",
+          "publisher": "CompTIA",
+          "page": 497
         }
       },
       "stem": "A desktop crashes with a third-party antivirus driver error five seconds into normal Windows startup. Booting into Safe Mode loads cleanly. Why does Safe Mode allow the technician to uninstall the faulty software?",
@@ -19685,9 +19691,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "CISA — Avoiding Social Engineering and Phishing Attacks",
-          "publisher": "CISA",
-          "url": "https://www.cisa.gov/news-events/news/avoiding-social-engineering-and-phishing-attacks"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.1",
+          "publisher": "CompTIA",
+          "page": 467
         }
       },
       "stem": "After cleaning adware from a user's workstation, every website still fails to load in Edge and Chrome with `ERR_PROXY_CONNECTION_REFUSED`, even though `ping 8.8.8.8` and `nslookup` succeed. Where did the removed adware likely leave a broken setting?",
@@ -19751,12 +19757,12 @@
         {
           "id": "b",
           "text": "`C:\\Windows\\win.ini` legacy configuration file",
-          "why": "`pagefile.sys` is the virtual memory swap file and does not map domain names to IPs."
+          "why": "`win.ini` is a legacy 16-bit Windows initialization file and does not map domain names to IP addresses."
         },
         {
           "id": "c",
           "text": "`C:\\Windows\\System32\\config\\SAM` hive file",
-          "why": "`hiberfil.sys` stores hibernation memory state rather than hostname overrides."
+          "why": "The `SAM` registry hive stores local user account security credentials, not hostname-to-IP overrides."
         },
         {
           "id": "d",
@@ -19791,9 +19797,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Apple Support — Back up your Mac with Time Machine",
+          "title": "Activity Monitor User Guide for Mac",
           "publisher": "Apple",
-          "url": "https://support.apple.com/en-us/104984"
+          "url": "https://support.apple.com/guide/activity-monitor/welcome/mac"
         }
       },
       "stem": "A video editing application on a MacBook Pro locks up with a spinning rainbow cursor (`beachball`) and ignores normal Quit commands. Which built-in macOS utility lets the technician inspect CPU/RAM usage and terminate the frozen app cleanly?",
@@ -19848,9 +19854,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 20.2",
+          "publisher": "CompTIA",
+          "page": 691
         }
       },
       "stem": "A single corporate CRM app on an Android smartphone crashes back to the home screen immediately every time it opens, while all other apps run smoothly. What should the technician try BEFORE performing a full factory reset?",
@@ -19907,9 +19913,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 20.2",
+          "publisher": "CompTIA",
+          "page": 692
         }
       },
       "stem": "A corporate iPhone displays full Wi-Fi bars on the office network after IT changed the corporate WPA3 passphrase, yet refuses to authenticate and loops on `Incorrect Password`. What is the cleanest fix on the phone?",
@@ -19958,9 +19964,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 20.3",
+          "publisher": "CompTIA",
+          "page": 697
         }
       },
       "stem": "An employee's corporate smartphone blows through its entire 20 GB monthly cellular plan in four days even though the employee barely browses the web. What should the technician inspect first on the device?",
@@ -20012,9 +20018,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 20.2",
+          "publisher": "CompTIA",
+          "page": 688
         }
       },
       "stem": "A company tablet with a non-removable battery freezes solidly on an app screen, ignoring all touch taps and a normal short power-button press. What is the first recovery step?",
@@ -20062,9 +20068,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 9.2",
+          "publisher": "CompTIA",
+          "page": 283
         }
       },
       "stem": "A delivery driver's company smartphone shows their map pin stuck two miles behind their actual route inside the dispatch app, while other drivers' phones work fine. Which device settings should the technician check?",
@@ -20174,9 +20180,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 20.3",
+          "publisher": "CompTIA",
+          "page": 697
         }
       },
       "stem": "An employee notices mysterious unrecognized apps on their Android phone, sudden pop-up ads outside any browser, rapid battery drain, and suspicious premium SMS charges on the monthly bill. What do these combined signs indicate?",
@@ -20226,9 +20232,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Android Enterprise — Managed Configurations & Device Management",
-          "publisher": "Google Android",
-          "url": "https://developer.android.com/work/managed-configurations"
+          "title": "Trust manually installed certificate profiles in iOS, iPadOS, and visionOS",
+          "publisher": "Apple Support",
+          "url": "https://support.apple.com/en-us/102390"
         }
       },
       "stem": "Every employee using company iPads suddenly gets `Cannot Verify Server Identity` when syncing corporate mail right after IT replaced an expired certificate on the internal Exchange server. What is the likeliest cause?",
@@ -20275,9 +20281,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Windows 11 Overview & Edition Capabilities",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows/whats-new/windows-11-overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 12.3",
+          "publisher": "CompTIA",
+          "page": 409
         }
       },
       "stem": "A manufacturing shop must run a critical legacy 32-bit CNC utility originally written for Windows 7 on a new Windows 11 Pro PC, but the installer aborts with `Unsupported OS version`. Which built-in Windows feature helps run legacy executables?",
@@ -20326,9 +20332,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Sysinternals Autoruns & Startup Troubleshooting",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/sysinternals/downloads/autoruns"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.4",
+          "publisher": "CompTIA",
+          "page": 507
         }
       },
       "stem": "A healthy Windows 11 desktop suddenly takes four minutes to become usable after login. Which TWO built-in tools help pinpoint which non-essential startup apps and background processes are causing the slowdown?",
@@ -20855,7 +20861,7 @@
         {
           "id": "d",
           "text": "Plugging in a printer resets the UPS network management card",
-          "why": "The hazard is electrical current overload on the UPS inverter, not wireless settings."
+          "why": "The hazard is electrical current overload on the UPS inverter, not resetting the UPS network management card."
         }
       ],
       "answer": "c",
@@ -21294,9 +21300,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — PowerShell Scripting Overview",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/powershell/scripting/overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 22.3",
+          "publisher": "CompTIA",
+          "page": 740
         }
       },
       "stem": "A technician inspects a folder of automation scripts used across Windows, macOS, and Linux systems. Which file extension identifies a cross-platform Python script?",
@@ -21345,9 +21351,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — PowerShell Scripting Overview",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/powershell/scripting/overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 22.3",
+          "publisher": "CompTIA",
+          "page": 744
         }
       },
       "stem": "Why should a technician ALWAYS test a new automated cleanup script in an isolated non-production sandbox—and review loops and path variables carefully—before running it across 300 corporate workstations?",
@@ -21393,9 +21399,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — PowerShell Scripting Overview",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/powershell/scripting/overview"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 22.3",
+          "publisher": "CompTIA",
+          "page": 736
         }
       },
       "stem": "In a backup automation script, which basic programming construct checks whether free disk space exceeds 50 GB before starting the copy and branches to send an alert email if it does not?",
@@ -21442,9 +21448,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Remote Desktop Clients & RDP Administration",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/clients/remote-desktop-clients"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.2",
+          "publisher": "CompTIA",
+          "page": 473
         }
       },
       "stem": "A help-desk technician needs a cross-platform graphical remote-screen tool that lets both the technician and a Linux or macOS user view and share the exact same live desktop session simultaneously over TCP port 5900 (tunneled through SSH/VPN). Which protocol fits?",
@@ -21491,9 +21497,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Remote Desktop Clients & RDP Administration",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/clients/remote-desktop-clients"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.2",
+          "publisher": "CompTIA",
+          "page": 478
         }
       },
       "stem": "A Managed Service Provider (MSP) supports 400 client laptops across 15 companies and needs automated patch management, health alerts, background scripting, and audited remote screen assistance from one central console. Which tool category is designed for this?",
@@ -21546,9 +21552,9 @@
         "packVersion": "aplus-1201-1202@0.4.0",
         "createdAt": "2026-11-29T22:45:00Z",
         "sourceRef": {
-          "title": "Microsoft Learn — Remote Desktop Clients & RDP Administration",
-          "publisher": "Microsoft",
-          "url": "https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/clients/remote-desktop-clients"
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.2",
+          "publisher": "CompTIA",
+          "page": 476
         }
       },
       "stem": "Before initiating an attended remote-control screen-sharing session onto a remote employee's workstation using Microsoft Quick Assist or Teams, what operational and ethical step MUST the technician take?",
@@ -22394,14 +22400,17 @@
         "sourceRef": {
           "title": "CertMaster A+ Core 1 and Core 2, lesson 9.1",
           "publisher": "CompTIA",
-          "page": 254
+          "page": 257
         }
       },
       "explanation": "Apple used the proprietary Lightning connector on older iPhones and iPads before switching to USB-C. A Lightning cable or adapter is needed for those devices.",
       "variantParams": [
         {
-          "older iPads": "older iPhones",
-          "A teacher's classroom charging cart": "A hotel's bedside charging station"
+          "A teacher's classroom charging cart": "A hotel's bedside charging station",
+          "older iPads in the cart": "older iPhones at the station",
+          "those iPads": "those iPhones",
+          "not iPads": "not iPhones",
+          "tablet charging port": "phone charging port"
         }
       ],
       "type": "mcq.single",
@@ -22837,7 +22846,7 @@
         "sourceRef": {
           "title": "CertMaster A+ Core 1 and Core 2, lesson 6.3",
           "publisher": "CompTIA",
-          "page": 198
+          "page": 202
         }
       },
       "explanation": "FTP control is 21 (data 20), Telnet 23, POP3 110, IMAP 143, NetBIOS sessions 139, and SNMP traps 162 (polling 161). All of these send data in cleartext unless wrapped in TLS. IMAP over TLS uses 993.",
@@ -23820,9 +23829,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 5.2",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 6.1",
           "publisher": "CompTIA",
-          "page": 138
+          "page": 181
         }
       },
       "explanation": "Switches forward frames within a LAN using MAC addresses; routers move packets between networks using IP. An ONT terminates fiber service, a PoE injector adds power, and a hub blindly repeats signals.",
@@ -23905,7 +23914,7 @@
         "sourceRef": {
           "title": "CertMaster A+ Core 1 and Core 2, lesson 6.2",
           "publisher": "CompTIA",
-          "page": 183
+          "page": 193
         }
       },
       "explanation": "Windows uses Automatic Private IP Addressing (APIPA, 169.254.0.0/16) when no DHCP server responds. It only reaches other APIPA hosts, so check the cable or Wi-Fi link, the VLAN, and whether the DHCP server or scope is available.",
@@ -23914,7 +23923,7 @@
           "A user can't reach anything on the network": "A newly patched desk PC shows 'No Internet' right after boot"
         },
         {
-          "A user can't reach anything on the network": "A printer moved to a new office drops off the network"
+          "A user can't reach anything on the network": "A desktop PC moved to a new office drops off the network"
         }
       ],
       "type": "mcq.single",
@@ -24301,9 +24310,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.3",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.1",
           "publisher": "CompTIA",
-          "page": 56
+          "page": 32
         }
       },
       "explanation": "USB 2.0 is 480 Mbps (High Speed). USB 3.2 Gen 1, Gen 2, and Gen 2x2 are 5, 10, and 20 Gbps. USB4 and Thunderbolt 4 both reach 40 Gbps over USB-C. 12 Mbps was USB 1.x Full Speed.",
@@ -24384,9 +24393,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.3",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 5.3",
           "publisher": "CompTIA",
-          "page": 56
+          "page": 148
         }
       },
       "explanation": "10GBASE-T needs Cat 6A for full 100 m runs. Cat 6 manages 10 Gbps only over shorter distances (~55 m), Cat 5e tops out at 1 Gbps, and Cat 8 is for short datacenter links.",
@@ -24442,15 +24451,15 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.3",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.1",
           "publisher": "CompTIA",
-          "page": 56
+          "page": 39
         }
       },
       "explanation": "Legacy drives use the 4-pin Molex connector (yellow 12 V, red 5 V, black ground). Modern drives use a 15-pin SATA power connector. Adapters bridge the two; data still runs over a separate cable.",
       "variantParams": [
         {
-          "an older optical drive": "a legacy case fan controller"
+          "an older optical drive": "an older PATA hard drive"
         }
       ],
       "type": "mcq.single",
@@ -24464,7 +24473,7 @@
         {
           "id": "b",
           "text": "A Molex power adapter",
-          "why": "This adapts the PSU's SATA power plug to the drive's legacy 4-pin Molex socket."
+          "why": "This adapts the PSU's SATA power plug to the device's legacy 4-pin Molex socket."
         },
         {
           "id": "c",
@@ -24497,9 +24506,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.2",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.3",
           "publisher": "CompTIA",
-          "page": 41
+          "page": 88
         }
       },
       "explanation": "When modules with different ratings are mixed, the system runs them all at the slowest common speed (and sometimes looser timings). For best results, install matched kits.",
@@ -24562,9 +24571,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.2",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.3",
           "publisher": "CompTIA",
-          "page": 41
+          "page": 86
         }
       },
       "explanation": "Virtual memory pages inactive data to a page file on disk when RAM is full. Heavy paging (thrashing) makes everything slow. Adding RAM or closing apps fixes it.",
@@ -24618,9 +24627,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 2.2",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.3",
           "publisher": "CompTIA",
-          "page": 41
+          "page": 91
         }
       },
       "explanation": "Registered (buffered) DIMMs add a register chip so servers can run many large modules reliably, usually with ECC. Unbuffered desktop DIMMs can't be mixed in. Order the exact type the server specifies.",
@@ -24848,9 +24857,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.1",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.4",
           "publisher": "CompTIA",
-          "page": 104
+          "page": 94
         }
       },
       "explanation": "Hypervisors need CPU virtualization extensions (Intel VT-x or AMD-V, plus SLAT/EPT for performance). These are switched on in BIOS/UEFI; if they're disabled, 64-bit guests fail to start.",
@@ -24905,9 +24914,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.1",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 3.4",
           "publisher": "CompTIA",
-          "page": 104
+          "page": 94
         }
       },
       "explanation": "ARM uses a RISC instruction set. Software compiled for x86/x64 (CISC) must be emulated, which costs performance. Apps rebuilt natively for ARM run at full speed.",
@@ -24935,7 +24944,7 @@
         {
           "id": "c",
           "text": "The laptop needs a dedicated GPU for that program",
-          "why": "Accounting software isn't GPU-bound; the slowdown comes from instruction translation."
+          "why": "That older application isn't GPU-bound; the slowdown comes from instruction translation."
         },
         {
           "id": "d",
@@ -26097,7 +26106,7 @@
         "sourceRef": {
           "title": "CertMaster A+ Core 1 and Core 2, lesson 1.2",
           "publisher": "CompTIA",
-          "page": 16
+          "page": 17
         }
       },
       "explanation": "After implementing the solution (step 4), verify full system functionality and implement preventive measures (step 5), then document findings, actions, and outcomes (step 6).",
@@ -26153,9 +26162,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.2",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 4.3",
           "publisher": "CompTIA",
-          "page": 113
+          "page": 125
         }
       },
       "explanation": "Shutdowns that recur after a period of use and clear after cooling point to overheating. Clean the dust (away from the work area, with the PC unplugged), confirm the fans work, check the thermal paste, and improve airflow.",
@@ -26472,7 +26481,7 @@
       ],
       "concepts": [
         "projector",
-        "keystone correction",
+        "projector bulb",
         "display-troubleshooting"
       ],
       "difficulty": 0.45,
@@ -26485,38 +26494,37 @@
         "sourceRef": {
           "title": "CertMaster A+ Core 1 and Core 2, lesson 4.3",
           "publisher": "CompTIA",
-          "page": 124
+          "page": 129
         }
       },
-      "explanation": "A trapezoid (keystone) image comes from projecting at an angle. Use keystone correction, or level the projector with the screen.",
+      "explanation": "Projector bulbs operate at extreme temperatures and are fragile when hot. Always power off the projector and allow it to cool down completely before handling or replacing the bulb to avoid burns or shattering.",
       "variantParams": [
         {
-          "on a low table points upward at the screen": "mounted high on the ceiling tilts down at the screen",
-          "wider at the top than at the bottom": "wider at the bottom than at the top"
+          "A conference-room DLP projector bulb just burned out with a popping sound during a meeting.": "A classroom LCD projector lamp suddenly went dark with a faint pop mid-lecture."
         }
       ],
       "type": "mcq.single",
-      "stem": "A projector on a low table points upward at the screen, and the image is wider at the top than at the bottom. What should the technician adjust?",
+      "stem": "A conference-room DLP projector bulb just burned out with a popping sound during a meeting. What must the technician do before removing and replacing the bulb?",
       "choices": [
         {
           "id": "a",
-          "text": "Keystone correction",
-          "why": "Keystone correction squares an image distorted by the projector's angle."
+          "text": "Let the projector cool down before handling it",
+          "why": "Hot projector bulbs can cause severe burns and are fragile until fully cooled."
         },
         {
           "id": "b",
-          "text": "The lamp hour counter",
-          "why": "The lamp counter tracks lamp life, not image shape."
+          "text": "Swap the bulb immediately while the fans are running",
+          "why": "Handling a hot bulb risks injury and shattering the fragile glass assembly."
         },
         {
           "id": "c",
-          "text": "The display's refresh rate",
-          "why": "Refresh rate affects motion smoothness, not geometry."
+          "text": "Switch the projector input from HDMI to DisplayPort",
+          "why": "Changing video inputs does not resolve a physically burned-out lamp."
         },
         {
           "id": "d",
-          "text": "The HDMI input source",
-          "why": "The source selects the signal; the picture already shows."
+          "text": "Reset the display refresh rate in the OS settings",
+          "why": "OS refresh rate settings have no effect on a failed projector bulb."
         }
       ],
       "answer": "a"
@@ -27839,7 +27847,7 @@
         "sourceRef": {
           "title": "CertMaster A+ Core 1 and Core 2, lesson 14.3",
           "publisher": "CompTIA",
-          "page": 481
+          "page": 488
         }
       },
       "explanation": "Startup items are managed in Task Manager (Startup apps), which shows each app's startup impact. Disable unneeded items to speed up sign-in.",
@@ -27849,7 +27857,7 @@
         }
       ],
       "type": "mcq.single",
-      "stem": "A user says their PC takes several minutes to become usable after sign-in because many tray apps launch. Where can a technician quickly see each app's startup impact and disable it?",
+      "stem": "A user says their PC takes several minutes to become usable after sign-in because many background programs launch automatically. Where can a technician quickly view each program's sign-in impact and disable it?",
       "choices": [
         {
           "id": "a",
@@ -27858,7 +27866,7 @@
         },
         {
           "id": "b",
-          "text": "The Startup tab of System Configuration",
+          "text": "The Boot tab of System Configuration",
           "why": "The Boot tab controls boot options such as Safe Boot, not sign-in apps."
         },
         {
@@ -27892,9 +27900,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 13.2",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.1",
           "publisher": "CompTIA",
-          "page": 434
+          "page": 463
         }
       },
       "explanation": "A stale entry in the local DNS cache can point to an old address. `ipconfig /flushdns` clears it, and `ipconfig /displaydns` shows what was cached.",
@@ -28049,7 +28057,7 @@
       "concepts": [
         "APIPA",
         "DHCP",
-        "lesson-13.3"
+        "lesson-14.1"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -28059,9 +28067,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 13.3",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 14.1",
           "publisher": "CompTIA",
-          "page": 443
+          "page": 461
         }
       },
       "explanation": "APIPA addresses (169.254.0.0/16) appear when a DHCP client gets no response. Check the cable and switch port, then the VLAN, then the DHCP server, and run `ipconfig /renew` after fixing.",
@@ -28224,9 +28232,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 15.1",
+          "title": "CertMaster A+ Core 1 and Core 2, lesson 15.2",
           "publisher": "CompTIA",
-          "page": 512
+          "page": 526
         }
       },
       "explanation": "Single sign-on lets one authenticated session cover many services. Federation protocols such as SAML and OAuth/OpenID Connect pass the identity from the corporate identity provider to each app.",
@@ -28499,9 +28507,9 @@
         "packVersion": "aplus-1201-1202@0.6.0",
         "createdAt": "2026-12-08T00:00:00Z",
         "sourceRef": {
-          "title": "CertMaster A+ Core 1 and Core 2, lesson 18.2",
-          "publisher": "CompTIA",
-          "page": 613
+          "title": "Alert (TA12-006A): Wi-Fi Protected Setup (WPS) Vulnerable to Brute-Force Attack",
+          "publisher": "CISA",
+          "url": "https://www.cisa.gov/news-events/alerts/2012/01/06/wi-fi-protected-setup-wps-vulnerable-brute-force-attack"
         }
       },
       "explanation": "WPS PIN mode is vulnerable to brute-force attacks. Disable WPS, use WPA2-AES or WPA3, and set a strong passphrase.",
@@ -29435,10 +29443,10 @@
         "sourceRef": {
           "title": "CertMaster A+ Core 1 and Core 2, lesson 20.2",
           "publisher": "CompTIA",
-          "page": 687
+          "page": 690
         }
       },
-      "explanation": "Work from the least to the most disruptive: force stop, restart, clear the cache (then the data), reinstall, and factory reset only after a backup.",
+      "explanation": "Work from the least to the most disruptive: force stop, clear the app's cache, restart the device, reinstall, and factory reset only after a backup.",
       "type": "ordering",
       "prompt": "A single mobile app crashes on launch. Order the troubleshooting steps from least to most disruptive.",
       "steps": [
@@ -29465,8 +29473,8 @@
       ],
       "correctOrder": [
         "s1",
-        "s2",
         "s3",
+        "s2",
         "s4",
         "s5"
       ]
