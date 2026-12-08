@@ -138,4 +138,21 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    version: 2,
+    name: "002_meta_and_bundled_sync",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS app_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS bundled_pack_sync (
+        pack_id TEXT PRIMARY KEY,
+        version TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        synced_at TEXT NOT NULL
+      )`,
+    ],
+  },
 ];

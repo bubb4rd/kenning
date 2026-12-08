@@ -19,18 +19,28 @@ import type {
   StoredResponse,
 } from "./repository.ts";
 
-interface Snapshot {
+export const DEFAULT_MEMORY_STORAGE_KEY = "kenning.storage.v1";
+
+export interface BundledSyncEntry {
+  version: string;
+  contentHash: string;
+  syncedAt: string;
+}
+
+export interface MemorySnapshot {
   packs: Record<string, { pack: Pack; installedAt: string }>;
   responses: StoredResponse[];
   mastery: Record<string, ObjectiveMastery>;
   reviews: Record<string, ReviewCard>;
   examSessions: Record<string, ExamSession>;
   reports: ItemReport[];
+  bundledSync?: Record<string, BundledSyncEntry>;
 }
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+  removeItem?(key: string): void;
 }
 
 function makeId(prefix: string): string {
@@ -42,20 +52,21 @@ function makeId(prefix: string): string {
  * Used in browser dev mode (`pnpm dev`) when Tauri's SQLite plugin isn't present.
  */
 export class MemoryRepository implements Repository {
-  private state: Snapshot = {
+  private state: MemorySnapshot = {
     packs: {},
     responses: [],
     mastery: {},
     reviews: {},
     examSessions: {},
     reports: [],
+    bundledSync: {},
   };
   private readonly store?: KeyValueStore;
   private readonly storageKey: string;
 
   constructor(opts?: { store?: KeyValueStore; storageKey?: string }) {
     this.store = opts?.store;
-    this.storageKey = opts?.storageKey ?? "kenning.storage.v1";
+    this.storageKey = opts?.storageKey ?? DEFAULT_MEMORY_STORAGE_KEY;
   }
 
   async init(): Promise<void> {
@@ -63,7 +74,7 @@ export class MemoryRepository implements Repository {
     const raw = this.store.getItem(this.storageKey);
     if (!raw) return;
     try {
-      const parsed = JSON.parse(raw) as Partial<Snapshot>;
+      const parsed = JSON.parse(raw) as Partial<MemorySnapshot>;
       this.state = {
         packs: parsed.packs ?? {},
         responses: parsed.responses ?? [],
@@ -71,6 +82,7 @@ export class MemoryRepository implements Repository {
         reviews: parsed.reviews ?? {},
         examSessions: parsed.examSessions ?? {},
         reports: parsed.reports ?? [],
+        bundledSync: parsed.bundledSync ?? {},
       };
     } catch {
       // Corrupt browser storage: start fresh rather than crashing the UI.
@@ -93,6 +105,9 @@ export class MemoryRepository implements Repository {
 
   async deletePack(packId: string): Promise<void> {
     delete this.state.packs[packId];
+    if (this.state.bundledSync) {
+      delete this.state.bundledSync[packId];
+    }
     this.state.responses = this.state.responses.filter((r) => r.packId !== packId);
     for (const key of Object.keys(this.state.mastery)) {
       if (this.state.mastery[key]?.packId === packId) delete this.state.mastery[key];
@@ -275,5 +290,19 @@ export class MemoryRepository implements Repository {
       .filter((r) => r.packId === packId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((r) => structuredClone(r));
+  }
+
+  async getBundledPackHash(packId: string): Promise<string | null> {
+    return this.state.bundledSync?.[packId]?.contentHash ?? null;
+  }
+
+  async setBundledPackHash(packId: string, version: string, contentHash: string): Promise<void> {
+    if (!this.state.bundledSync) this.state.bundledSync = {};
+    this.state.bundledSync[packId] = {
+      version,
+      contentHash,
+      syncedAt: new Date().toISOString(),
+    };
+    this.persist();
   }
 }

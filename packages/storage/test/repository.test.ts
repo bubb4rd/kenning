@@ -1,8 +1,18 @@
 import initSqlJs, { type Database } from "sql.js";
 import { describe, expect, it } from "vitest";
-import { buildExamSimulation, grade, Pack, scoreExamSession } from "@kenning/core";
+import { buildExamSimulation, checkPack, grade, Pack, scoreExamSession } from "@kenning/core";
 import raw from "../../../packs/secplus-701/pack.json";
-import { MemoryRepository, SqliteRepository, type Repository, type SqlExecutor } from "../src/index.ts";
+import {
+  DEFAULT_MEMORY_STORAGE_KEY,
+  LOCAL_STORAGE_MIGRATION_META_KEY,
+  MemoryRepository,
+  migrateLocalStorageToSqlite,
+  SqliteRepository,
+  syncBundledPack,
+  type KeyValueStore,
+  type Repository,
+  type SqlExecutor,
+} from "../src/index.ts";
 
 const pack = Pack.parse(raw);
 
@@ -207,6 +217,27 @@ function runRepositoryContract(name: string, factory: () => Promise<Repository>)
       expect(afterSameVersion.items.some((i) => i.id === "custom-user-q1")).toBe(true);
       expect(afterSameVersion.items.some((i) => i.id === pack.items[0]!.id)).toBe(false);
 
+      // Upgrading bundled content with the SAME version still refreshes curated items while preserving user items
+      const saIndex = pack.items.findIndex((i) => i.type === "short_answer");
+      expect(saIndex).toBeGreaterThanOrEqual(0);
+      const patchedSameVersion: typeof pack = {
+        ...pack,
+        items: pack.items.map((item, idx) =>
+          idx === saIndex && item.type === "short_answer"
+            ? { ...item, placeholder: "Enter port number (patched)" }
+            : item,
+        ),
+      };
+      // Re-sync the current edited state's base pack first, then patch without bumping version
+      await repo.upsertPack({ ...pack, items: [...pack.items.slice(1), authored] });
+      const afterHashUpgrade = await syncBundledPack(repo, patchedSameVersion);
+      const patchedItem = afterHashUpgrade.items.find((i) => i.id === pack.items[saIndex]!.id);
+      expect(patchedItem?.type === "short_answer" && patchedItem.placeholder).toBe(
+        "Enter port number (patched)",
+      );
+      expect(afterHashUpgrade.items.some((i) => i.id === "custom-user-q1")).toBe(true);
+      expect(afterHashUpgrade.items.some((i) => i.id === pack.items[0]!.id)).toBe(true);
+
       // Upgrading bundled version restores curated items while preserving user-authored item
       const upgraded = { ...pack, version: "9.9.9" };
       const afterUpgrade = await syncBundledPack(repo, upgraded);
@@ -257,3 +288,199 @@ runRepositoryContract("SqliteRepository (sql.js)", async () => {
 });
 
 runRepositoryContract("MemoryRepository", async () => new MemoryRepository());
+
+function createMemoryStore(): KeyValueStore & { map: Map<string, string> } {
+  const map = new Map<string, string>();
+  return {
+    map,
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => {
+      map.set(k, v);
+    },
+    removeItem: (k) => {
+      map.delete(k);
+    },
+  };
+}
+
+async function createSqliteRepo(): Promise<SqliteRepository> {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  const repo = new SqliteRepository(new SqlJsExecutor(db));
+  await repo.init();
+  return repo;
+}
+
+describe("migrateLocalStorageToSqlite", () => {
+  it("migrates legacy localStorage study data verbatim and lets syncBundledPack fix stale packs", async () => {
+    const store = createMemoryStore();
+    const legacy = new MemoryRepository({ store });
+    await legacy.init();
+
+    // Simulate a pre-v0.5.1 cached pack with a spoiler placeholder
+    const stalePack: typeof pack = {
+      ...pack,
+      version: "0.5.0",
+      items: pack.items.map((item) =>
+        item.id === "sa-ldaps-port" && item.type === "short_answer"
+          ? { ...item, placeholder: "e.g. 636" }
+          : item,
+      ),
+    };
+    expect(checkPack(stalePack).length).toBeGreaterThan(0);
+
+    await legacy.upsertPack(stalePack);
+
+    const mcq = stalePack.items.find((i) => i.type === "mcq.single")!;
+    if (mcq.type !== "mcq.single") throw new Error("unreachable");
+    const resp = await legacy.recordResponse({
+      id: "resp-legacy-1",
+      pack: stalePack,
+      examCode: "SY0-701",
+      item: mcq,
+      mode: "practice",
+      response: { choice: mcq.answer },
+      grade: grade(mcq, { choice: mcq.answer }),
+      elapsedMs: 4321,
+      createdAt: "2026-12-07T20:00:00.000Z",
+    });
+
+    // Customize mastery and review card to ensure migration preserves them verbatim (no recompute)
+    await legacy.upsertMastery({
+      packId: stalePack.id,
+      examCode: "SY0-701",
+      objectiveId: "1.1",
+      score: 0.88,
+      attempts: 7,
+      correctCount: 6,
+      updatedAt: "2026-12-07T20:05:00.000Z",
+    });
+    await legacy.upsertReviewCard({
+      packId: stalePack.id,
+      itemId: mcq.id,
+      dueAt: "2026-12-10T00:00:00.000Z",
+      stability: 9.5,
+      difficulty: 4.2,
+      reps: 3,
+      lapses: 1,
+      updatedAt: "2026-12-07T20:05:00.000Z",
+    });
+
+    const session = buildExamSimulation(stalePack, "SY0-701", { seed: 4, maxQuestions: 5 });
+    session.status = "completed";
+    session.completedAt = "2026-12-07T21:00:00.000Z";
+    session.report = scoreExamSession(stalePack, session);
+    await legacy.saveExamSession(session);
+
+    const report = await legacy.reportItem({
+      id: "rpt-legacy-1",
+      packId: stalePack.id,
+      itemId: mcq.id,
+      reason: "typo",
+      note: "Legacy report",
+      createdAt: "2026-12-07T21:10:00.000Z",
+    });
+
+    // Migrate into fresh SQLite DB
+    const sqlite = await createSqliteRepo();
+    const res = await migrateLocalStorageToSqlite(sqlite, store);
+    expect(res.migrated).toBe(true);
+    expect(res.reason).toBe("migrated");
+    expect(res.counts).toMatchObject({
+      packs: 1,
+      responses: 1,
+      examSessions: 1,
+      reports: 1,
+    });
+
+    // Legacy localStorage key cleared and subsequent run is a no-op
+    expect(store.getItem(DEFAULT_MEMORY_STORAGE_KEY)).toBeNull();
+    const second = await migrateLocalStorageToSqlite(sqlite, store);
+    expect(second).toEqual({ migrated: false, reason: "already_migrated" });
+
+    // All study history preserved verbatim
+    const responses = await sqlite.listResponses(stalePack.id);
+    expect(responses).toHaveLength(1);
+    expect(responses[0]).toMatchObject({
+      id: resp.id,
+      itemId: mcq.id,
+      elapsedMs: 4321,
+      createdAt: "2026-12-07T20:00:00.000Z",
+    });
+    const masteries = await sqlite.getMastery(stalePack.id, "SY0-701");
+    expect(masteries.find((m) => m.objectiveId === "1.1")).toMatchObject({
+      score: 0.88,
+      attempts: 7,
+      correctCount: 6,
+    });
+    const reviews = await sqlite.listReviewSchedule(stalePack.id);
+    expect(reviews.find((r) => r.itemId === mcq.id)).toMatchObject({
+      stability: 9.5,
+      difficulty: 4.2,
+      reps: 3,
+      lapses: 1,
+    });
+    expect(await sqlite.getExamSession(session.id)).toEqual(session);
+    expect(await sqlite.listItemReports(stalePack.id)).toEqual([report]);
+
+    // Syncing current bundled pack (v0.5.1) upgrades the stale migrated pack and clears all pack issues
+    const synced = await syncBundledPack(sqlite, pack);
+    expect(synced.version).toBe(pack.version);
+    expect(checkPack(synced)).toEqual([]);
+  });
+
+  it("skips migration when SQLite already has data", async () => {
+    const store = createMemoryStore();
+    const legacy = new MemoryRepository({ store });
+    await legacy.init();
+    await legacy.upsertPack({ ...pack, version: "0.4.0" });
+
+    const sqlite = await createSqliteRepo();
+    await sqlite.upsertPack(pack);
+
+    const res = await migrateLocalStorageToSqlite(sqlite, store);
+    expect(res).toEqual({ migrated: false, reason: "sqlite_non_empty" });
+    expect((await sqlite.getPack(pack.id))?.version).toBe(pack.version);
+    // Does not delete localStorage when skipped
+    expect(store.getItem(DEFAULT_MEMORY_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it("resumes cleanly if interrupted mid-migration without duplicating rows", async () => {
+    const store = createMemoryStore();
+    const legacy = new MemoryRepository({ store });
+    await legacy.init();
+    await legacy.upsertPack(pack);
+    const mcq = pack.items.find((i) => i.type === "mcq.single")!;
+    if (mcq.type !== "mcq.single") throw new Error("unreachable");
+    await legacy.recordResponse({
+      id: "resp-resume-1",
+      pack,
+      examCode: "SY0-701",
+      item: mcq,
+      mode: "practice",
+      response: { choice: mcq.answer },
+      grade: grade(mcq, { choice: mcq.answer }),
+      createdAt: "2026-12-07T20:00:00.000Z",
+    });
+
+    // Simulate interrupted migration: meta is "in_progress" and partial data already exists
+    const sqlite = await createSqliteRepo();
+    await sqlite.upsertPack(pack);
+    await sqlite.setMeta(LOCAL_STORAGE_MIGRATION_META_KEY, "in_progress");
+
+    const res = await migrateLocalStorageToSqlite(sqlite, store);
+    expect(res.migrated).toBe(true);
+    expect(await sqlite.listResponses(pack.id)).toHaveLength(1);
+    expect(await sqlite.getMeta(LOCAL_STORAGE_MIGRATION_META_KEY)).toBe("done");
+    expect(store.getItem(DEFAULT_MEMORY_STORAGE_KEY)).toBeNull();
+  });
+
+  it("handles corrupt localStorage JSON safely", async () => {
+    const store = createMemoryStore();
+    store.setItem(DEFAULT_MEMORY_STORAGE_KEY, "{not-valid-json");
+
+    const sqlite = await createSqliteRepo();
+    const res = await migrateLocalStorageToSqlite(sqlite, store);
+    expect(res).toEqual({ migrated: false, reason: "corrupt_source" });
+  });
+});

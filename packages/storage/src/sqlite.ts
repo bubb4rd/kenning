@@ -14,6 +14,7 @@ import {
   type ObjectiveMastery,
   type ReviewCard,
 } from "@kenning/core";
+import type { MemorySnapshot } from "./memory.ts";
 import { MIGRATIONS } from "./migrations.ts";
 import type {
   ItemReport,
@@ -24,6 +25,15 @@ import type {
   SqlExecutor,
   StoredResponse,
 } from "./repository.ts";
+
+export interface SnapshotImportCounts {
+  packs: number;
+  responses: number;
+  mastery: number;
+  reviews: number;
+  examSessions: number;
+  reports: number;
+}
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -73,90 +83,126 @@ export class SqliteRepository implements Repository {
   }
 
   async upsertPack(pack: Pack): Promise<void> {
-    return this.serialize(async () => {
-      const now = new Date().toISOString();
+    return this.serialize(() => this.upsertPackUnserialized(pack, new Date().toISOString()));
+  }
+
+  private async upsertPackUnserialized(pack: Pack, installedAt: string): Promise<void> {
+    await this.db.execute(
+      `INSERT INTO course_pack (id, version, title, license, cert_name, cert_vendor, raw_json, installed_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT(id) DO UPDATE SET
+         version = excluded.version,
+         title = excluded.title,
+         license = excluded.license,
+         cert_name = excluded.cert_name,
+         cert_vendor = excluded.cert_vendor,
+         raw_json = excluded.raw_json,
+         installed_at = excluded.installed_at`,
+      [
+        pack.id,
+        pack.version,
+        pack.title,
+        pack.license,
+        pack.certification.name,
+        pack.certification.vendor,
+        JSON.stringify(pack),
+        installedAt,
+      ],
+    );
+
+    await this.db.execute(`DELETE FROM blueprint WHERE pack_id = $1`, [pack.id]);
+    await this.db.execute(`DELETE FROM domain WHERE pack_id = $1`, [pack.id]);
+    await this.db.execute(`DELETE FROM objective WHERE pack_id = $1`, [pack.id]);
+    await this.db.execute(`DELETE FROM item WHERE pack_id = $1`, [pack.id]);
+    await this.db.execute(`DELETE FROM item_objective WHERE pack_id = $1`, [pack.id]);
+
+    for (const exam of pack.exams) {
       await this.db.execute(
-        `INSERT INTO course_pack (id, version, title, license, cert_name, cert_vendor, raw_json, installed_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         ON CONFLICT(id) DO UPDATE SET
-           version = excluded.version,
-           title = excluded.title,
-           license = excluded.license,
-           cert_name = excluded.cert_name,
-           cert_vendor = excluded.cert_vendor,
-           raw_json = excluded.raw_json,
-           installed_at = excluded.installed_at`,
+        `INSERT INTO blueprint (pack_id, exam_code, title, max_questions, minutes, scale_min, scale_max, passing_score, pbq_first)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [
           pack.id,
-          pack.version,
-          pack.title,
-          pack.license,
-          pack.certification.name,
-          pack.certification.vendor,
-          JSON.stringify(pack),
-          now,
+          exam.code,
+          exam.title,
+          exam.blueprint.maxQuestions,
+          exam.blueprint.minutes,
+          exam.blueprint.scale.min,
+          exam.blueprint.scale.max,
+          exam.blueprint.passingScore,
+          exam.blueprint.pbqFirst ? 1 : 0,
         ],
       );
-
-      await this.db.execute(`DELETE FROM blueprint WHERE pack_id = $1`, [pack.id]);
-      await this.db.execute(`DELETE FROM domain WHERE pack_id = $1`, [pack.id]);
-      await this.db.execute(`DELETE FROM objective WHERE pack_id = $1`, [pack.id]);
-      await this.db.execute(`DELETE FROM item WHERE pack_id = $1`, [pack.id]);
-      await this.db.execute(`DELETE FROM item_objective WHERE pack_id = $1`, [pack.id]);
-
-      for (const exam of pack.exams) {
-        await this.db.execute(
-          `INSERT INTO blueprint (pack_id, exam_code, title, max_questions, minutes, scale_min, scale_max, passing_score, pbq_first)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-          [
+      if (exam.blueprint.domains.length > 0) {
+        await this.insertBatch(
+          "INSERT INTO domain (pack_id, exam_code, domain_id, title, weight) VALUES",
+          exam.blueprint.domains.map((domain) => [
             pack.id,
             exam.code,
-            exam.title,
-            exam.blueprint.maxQuestions,
-            exam.blueprint.minutes,
-            exam.blueprint.scale.min,
-            exam.blueprint.scale.max,
-            exam.blueprint.passingScore,
-            exam.blueprint.pbqFirst ? 1 : 0,
-          ],
+            domain.id,
+            domain.title,
+            domain.weight,
+          ]),
+          100,
         );
-        for (const domain of exam.blueprint.domains) {
-          await this.db.execute(
-            `INSERT INTO domain (pack_id, exam_code, domain_id, title, weight) VALUES ($1, $2, $3, $4, $5)`,
-            [pack.id, exam.code, domain.id, domain.title, domain.weight],
-          );
-        }
-        for (const obj of exam.objectives) {
-          await this.db.execute(
-            `INSERT INTO objective (pack_id, exam_code, objective_id, domain_id, title) VALUES ($1, $2, $3, $4, $5)`,
-            [pack.id, exam.code, obj.id, obj.domainId, obj.title],
-          );
-        }
       }
+      if (exam.objectives.length > 0) {
+        await this.insertBatch(
+          "INSERT INTO objective (pack_id, exam_code, objective_id, domain_id, title) VALUES",
+          exam.objectives.map((obj) => [pack.id, exam.code, obj.id, obj.domainId, obj.title]),
+          100,
+        );
+      }
+    }
 
+    if (pack.items.length > 0) {
+      await this.insertBatch(
+        "INSERT INTO item (pack_id, id, type, difficulty, exam_eligible, is_pbq, provenance_json, payload_json) VALUES",
+        pack.items.map((item) => [
+          pack.id,
+          item.id,
+          item.type,
+          item.difficulty,
+          EXAM_ELIGIBLE[item.type] ? 1 : 0,
+          IS_PBQ[item.type] ? 1 : 0,
+          JSON.stringify(item.provenance),
+          JSON.stringify(item),
+        ]),
+        50,
+      );
+
+      const itemObjRows: unknown[][] = [];
       for (const item of pack.items) {
-        await this.db.execute(
-          `INSERT INTO item (pack_id, id, type, difficulty, exam_eligible, is_pbq, provenance_json, payload_json)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [
-            pack.id,
-            item.id,
-            item.type,
-            item.difficulty,
-            EXAM_ELIGIBLE[item.type] ? 1 : 0,
-            IS_PBQ[item.type] ? 1 : 0,
-            JSON.stringify(item.provenance),
-            JSON.stringify(item),
-          ],
-        );
         for (const objId of item.objectives) {
-          await this.db.execute(
-            `INSERT OR IGNORE INTO item_objective (pack_id, item_id, objective_id) VALUES ($1, $2, $3)`,
-            [pack.id, item.id, objId],
-          );
+          itemObjRows.push([pack.id, item.id, objId]);
         }
       }
-    });
+      if (itemObjRows.length > 0) {
+        await this.insertBatch(
+          "INSERT OR IGNORE INTO item_objective (pack_id, item_id, objective_id) VALUES",
+          itemObjRows,
+          150,
+        );
+      }
+    }
+  }
+
+  private async insertBatch(prefixSql: string, rows: unknown[][], chunkSize: number): Promise<void> {
+    if (rows.length === 0) return;
+    const cols = rows[0]!.length;
+    for (let offset = 0; offset < rows.length; offset += chunkSize) {
+      const chunk = rows.slice(offset, offset + chunkSize);
+      const params: unknown[] = [];
+      const placeholders: string[] = [];
+      for (const row of chunk) {
+        const tuple: string[] = [];
+        for (let c = 0; c < cols; c++) {
+          params.push(row[c]);
+          tuple.push(`$${params.length}`);
+        }
+        placeholders.push(`(${tuple.join(", ")})`);
+      }
+      await this.db.execute(`${prefixSql} ${placeholders.join(", ")}`, params);
+    }
   }
 
   async deletePack(packId: string): Promise<void> {
@@ -171,6 +217,7 @@ export class SqliteRepository implements Repository {
       await this.db.execute(`DELETE FROM review_schedule WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM exam_session WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM item_report WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM bundled_pack_sync WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM course_pack WHERE id = $1`, [packId]);
     });
   }
@@ -552,6 +599,159 @@ export class SqliteRepository implements Repository {
       note: r.note,
       createdAt: r.created_at,
     }));
+  }
+
+  async getBundledPackHash(packId: string): Promise<string | null> {
+    const rows = await this.db.select<{ content_hash: string }>(
+      `SELECT content_hash FROM bundled_pack_sync WHERE pack_id = $1`,
+      [packId],
+    );
+    return rows[0]?.content_hash ?? null;
+  }
+
+  async setBundledPackHash(packId: string, version: string, contentHash: string): Promise<void> {
+    await this.db.execute(
+      `INSERT INTO bundled_pack_sync (pack_id, version, content_hash, synced_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT(pack_id) DO UPDATE SET
+         version = excluded.version,
+         content_hash = excluded.content_hash,
+         synced_at = excluded.synced_at`,
+      [packId, version, contentHash, new Date().toISOString()],
+    );
+  }
+
+  async getMeta(key: string): Promise<string | null> {
+    const rows = await this.db.select<{ value: string }>(
+      `SELECT value FROM app_meta WHERE key = $1`,
+      [key],
+    );
+    return rows[0]?.value ?? null;
+  }
+
+  async setMeta(key: string, value: string): Promise<void> {
+    await this.db.execute(
+      `INSERT INTO app_meta (key, value, updated_at)
+       VALUES ($1, $2, $3)
+       ON CONFLICT(key) DO UPDATE SET
+         value = excluded.value,
+         updated_at = excluded.updated_at`,
+      [key, value, new Date().toISOString()],
+    );
+  }
+
+  async hasAnyData(): Promise<boolean> {
+    const rows = await this.db.select<{ has_data: number }>(
+      `SELECT (
+         EXISTS(SELECT 1 FROM course_pack) OR
+         EXISTS(SELECT 1 FROM response) OR
+         EXISTS(SELECT 1 FROM mastery) OR
+         EXISTS(SELECT 1 FROM review_schedule) OR
+         EXISTS(SELECT 1 FROM exam_session) OR
+         EXISTS(SELECT 1 FROM item_report)
+       ) AS has_data`,
+    );
+    return Boolean(rows[0]?.has_data);
+  }
+
+  /**
+   * Idempotently import a raw MemoryRepository snapshot (e.g. from localStorage) into SQLite
+   * without recomputing mastery or FSRS schedules.
+   */
+  async importSnapshot(snapshot: Partial<MemorySnapshot>): Promise<SnapshotImportCounts> {
+    return this.serialize(async () => {
+      const counts: SnapshotImportCounts = {
+        packs: 0,
+        responses: 0,
+        mastery: 0,
+        reviews: 0,
+        examSessions: 0,
+        reports: 0,
+      };
+
+      const packEntries = Object.values(snapshot.packs ?? {});
+      for (const entry of packEntries) {
+        if (!entry || typeof entry !== "object" || !entry.pack) continue;
+        const parsed = Pack.safeParse(entry.pack);
+        if (!parsed.success) continue;
+        const installedAt =
+          typeof entry.installedAt === "string" && entry.installedAt.length > 0
+            ? entry.installedAt
+            : new Date().toISOString();
+        await this.upsertPackUnserialized(parsed.data, installedAt);
+        counts.packs++;
+      }
+
+      const validResponses = (snapshot.responses ?? []).filter(
+        (r): r is StoredResponse =>
+          Boolean(r && typeof r === "object" && typeof r.id === "string" && typeof r.packId === "string"),
+      );
+      if (validResponses.length > 0) {
+        await this.insertBatch(
+          `INSERT OR IGNORE INTO response (id, pack_id, exam_code, exam_session_id, item_id, mode, response_json, grade_json, score, correct, elapsed_ms, created_at) VALUES`,
+          validResponses.map((r) => [
+            r.id,
+            r.packId,
+            r.examCode,
+            r.examSessionId ?? null,
+            r.itemId,
+            r.mode,
+            JSON.stringify(r.response),
+            JSON.stringify(r.grade),
+            Number(r.score),
+            r.correct ? 1 : 0,
+            Number(r.elapsedMs ?? 0),
+            r.createdAt,
+          ]),
+          50,
+        );
+        counts.responses = validResponses.length;
+      }
+
+      for (const m of Object.values(snapshot.mastery ?? {})) {
+        if (!m || typeof m !== "object" || typeof m.packId !== "string" || typeof m.objectiveId !== "string") {
+          continue;
+        }
+        await this.upsertMastery(m);
+        counts.mastery++;
+      }
+
+      for (const card of Object.values(snapshot.reviews ?? {})) {
+        if (!card || typeof card !== "object" || typeof card.packId !== "string" || typeof card.itemId !== "string") {
+          continue;
+        }
+        await this.upsertReviewCard(card);
+        counts.reviews++;
+      }
+
+      for (const session of Object.values(snapshot.examSessions ?? {})) {
+        if (!session || typeof session !== "object" || typeof session.id !== "string") continue;
+        await this.saveExamSession(session);
+        counts.examSessions++;
+      }
+
+      const validReports = (snapshot.reports ?? []).filter(
+        (r): r is ItemReport =>
+          Boolean(r && typeof r === "object" && typeof r.id === "string" && typeof r.packId === "string"),
+      );
+      if (validReports.length > 0) {
+        await this.insertBatch(
+          `INSERT OR IGNORE INTO item_report (id, pack_id, item_id, reason, note, created_at) VALUES`,
+          validReports.map((r) => [r.id, r.packId, r.itemId, r.reason, r.note, r.createdAt]),
+          100,
+        );
+        counts.reports = validReports.length;
+      }
+
+      for (const [packId, entry] of Object.entries(snapshot.bundledSync ?? {})) {
+        if (!entry || typeof entry.version !== "string" || typeof entry.contentHash !== "string") {
+          continue;
+        }
+        await this.setBundledPackHash(packId, entry.version, entry.contentHash);
+      }
+
+      return counts;
+    });
   }
 }
 

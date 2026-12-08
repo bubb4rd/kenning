@@ -1,0 +1,93 @@
+import {
+  DEFAULT_MEMORY_STORAGE_KEY,
+  type KeyValueStore,
+  type MemorySnapshot,
+} from "./memory.ts";
+import type { SnapshotImportCounts, SqliteRepository } from "./sqlite.ts";
+
+export const LOCAL_STORAGE_MIGRATION_META_KEY = "migrated_local_storage_v1";
+
+export interface LocalStorageMigrationResult {
+  migrated: boolean;
+  reason:
+    | "migrated"
+    | "no_store"
+    | "already_migrated"
+    | "empty_source"
+    | "corrupt_source"
+    | "empty_snapshot"
+    | "sqlite_non_empty";
+  counts?: SnapshotImportCounts;
+}
+
+function hasSnapshotData(snapshot: Partial<MemorySnapshot>): boolean {
+  return (
+    Object.keys(snapshot.packs ?? {}).length > 0 ||
+    (snapshot.responses?.length ?? 0) > 0 ||
+    Object.keys(snapshot.mastery ?? {}).length > 0 ||
+    Object.keys(snapshot.reviews ?? {}).length > 0 ||
+    Object.keys(snapshot.examSessions ?? {}).length > 0 ||
+    (snapshot.reports?.length ?? 0) > 0
+  );
+}
+
+/**
+ * One-time, crash-safe migration from the localStorage fallback (`kenning.storage.v1`)
+ * into `SqliteRepository`.
+ *
+ * - Runs only when SQLite is empty (or resuming an interrupted `"in_progress"` migration).
+ * - Never overwrites an already-populated SQLite database.
+ * - Imports responses, mastery, review cards, exam sessions, reports, and packs verbatim.
+ * - Clears the legacy `localStorage` key only after SQLite writes succeed and the `"done"`
+ *   marker is persisted.
+ */
+export async function migrateLocalStorageToSqlite(
+  repo: SqliteRepository,
+  store?: KeyValueStore,
+  storageKey = DEFAULT_MEMORY_STORAGE_KEY,
+): Promise<LocalStorageMigrationResult> {
+  if (!store) {
+    return { migrated: false, reason: "no_store" };
+  }
+
+  const state = await repo.getMeta(LOCAL_STORAGE_MIGRATION_META_KEY);
+  if (state === "done" || state === "skipped_non_empty") {
+    return { migrated: false, reason: "already_migrated" };
+  }
+
+  const raw = store.getItem(storageKey);
+  if (!raw) {
+    return { migrated: false, reason: "empty_source" };
+  }
+
+  let parsed: Partial<MemorySnapshot>;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object") {
+      return { migrated: false, reason: "corrupt_source" };
+    }
+    parsed = value as Partial<MemorySnapshot>;
+  } catch {
+    return { migrated: false, reason: "corrupt_source" };
+  }
+
+  if (!hasSnapshotData(parsed)) {
+    return { migrated: false, reason: "empty_snapshot" };
+  }
+
+  if (state !== "in_progress" && (await repo.hasAnyData())) {
+    await repo.setMeta(LOCAL_STORAGE_MIGRATION_META_KEY, "skipped_non_empty");
+    return { migrated: false, reason: "sqlite_non_empty" };
+  }
+
+  await repo.setMeta(LOCAL_STORAGE_MIGRATION_META_KEY, "in_progress");
+  const counts = await repo.importSnapshot(parsed);
+  await repo.setMeta(LOCAL_STORAGE_MIGRATION_META_KEY, "done");
+  try {
+    store.removeItem?.(storageKey);
+  } catch {
+    // Non-fatal: migration is already recorded as done in SQLite.
+  }
+
+  return { migrated: true, reason: "migrated", counts };
+}

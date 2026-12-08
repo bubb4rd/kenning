@@ -105,4 +105,7 @@ export interface Repository {
   reportItem(report: ItemReportInput): Promise<ItemReport>;
   deleteItemReport(reportId: string): Promise<void>;
   listItemReports(packId: string): Promise<ItemReport[]>;
+
+  getBundledPackHash?(packId: string): Promise<string | null>;
+  setBundledPackHash?(packId: string, version: string, contentHash: string): Promise<void>;
 }

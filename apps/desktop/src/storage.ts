@@ -1,4 +1,10 @@
-import { MemoryRepository, SqliteRepository, type Repository, type SqlExecutor } from "@kenning/storage";
+import {
+  MemoryRepository,
+  migrateLocalStorageToSqlite,
+  SqliteRepository,
+  type Repository,
+  type SqlExecutor,
+} from "@kenning/storage";
 
 export interface StorageHandle {
   repo: Repository;
@@ -25,6 +31,10 @@ export async function openRepository(): Promise<StorageHandle> {
       };
       const repo = new SqliteRepository(executor);
       await repo.init();
+      await migrateLocalStorageToSqlite(
+        repo,
+        typeof window !== "undefined" ? window.localStorage : undefined,
+      );
       return { repo, backend: "sqlite" };
     } catch (err) {
       console.warn("SQLite unavailable, falling back to browser storage:", err);
