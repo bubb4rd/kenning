@@ -412,7 +412,9 @@
         "220-1202:4.7"
       ],
       "concepts": [
-        "lesson-1.1"
+        "lesson-1.1",
+        "professionalism",
+        "operational-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -437,12 +439,12 @@
         },
         {
           "id": "1",
-          "text": "Why did you change the settings?",
+          "text": "Why did you modify those system settings?",
           "why": "This question assumes the caller caused the issue."
         },
         {
           "id": "2",
-          "text": "Which component should we replace?",
+          "text": "Which hardware component should we replace?",
           "why": "Replacement is premature until the symptoms are clear."
         }
       ],
@@ -454,7 +456,9 @@
         "220-1202:4.1"
       ],
       "concepts": [
-        "lesson-1.2"
+        "lesson-1.2",
+        "operational-procedures",
+        "documentation"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -496,7 +500,9 @@
         "220-1201:3.1"
       ],
       "concepts": [
-        "lesson-2.1"
+        "lesson-2.1",
+        "displays",
+        "display-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -538,7 +544,9 @@
         "220-1201:3.5"
       ],
       "concepts": [
-        "lesson-2.2"
+        "lesson-2.2",
+        "motherboard",
+        "cpu"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -580,7 +588,9 @@
         "220-1201:3.2"
       ],
       "concepts": [
-        "lesson-2.3"
+        "lesson-2.3",
+        "connectors",
+        "displays"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -622,7 +632,9 @@
         "220-1201:3.6"
       ],
       "concepts": [
-        "lesson-3.1"
+        "lesson-3.1",
+        "psu",
+        "hardware-upgrades"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -664,7 +676,9 @@
         "220-1201:3.4"
       ],
       "concepts": [
-        "lesson-3.2"
+        "lesson-3.2",
+        "raid",
+        "storage-redundancy"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -706,7 +720,9 @@
         "220-1201:3.3"
       ],
       "concepts": [
-        "lesson-3.3"
+        "lesson-3.3",
+        "ram",
+        "hardware-upgrades"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -748,7 +764,9 @@
         "220-1201:3.5"
       ],
       "concepts": [
-        "lesson-3.4"
+        "lesson-3.4",
+        "cooling-thermal",
+        "cpu"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -790,7 +808,9 @@
         "220-1201:3.5"
       ],
       "concepts": [
-        "lesson-4.1"
+        "lesson-4.1",
+        "uefi",
+        "windows-boot"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -832,7 +852,9 @@
         "220-1201:5.2"
       ],
       "concepts": [
-        "lesson-4.2"
+        "lesson-4.2",
+        "raid",
+        "storage-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -874,7 +896,9 @@
         "220-1201:5.1"
       ],
       "concepts": [
-        "lesson-4.2"
+        "lesson-4.2",
+        "psu",
+        "hardware-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -894,17 +918,17 @@
       "choices": [
         {
           "id": "0",
-          "text": "Windows startup services",
+          "text": "Windows startup service settings",
           "why": "Startup services run only after the system powers on."
         },
         {
           "id": "1",
-          "text": "Graphics driver version",
+          "text": "Installed graphics driver version",
           "why": "A graphics driver loads after power-on and boot."
         },
         {
           "id": "2",
-          "text": "Outlet, cable, and external PSU switch",
+          "text": "Wall outlet, power cord, and PSU switch",
           "why": "First establish that power reaches the system before investigating internal faults."
         }
       ],
@@ -916,7 +940,9 @@
         "220-1201:5.3"
       ],
       "concepts": [
-        "lesson-4.3"
+        "lesson-4.3",
+        "displays",
+        "display-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -958,7 +984,9 @@
         "220-1201:2.7"
       ],
       "concepts": [
-        "lesson-5.1"
+        "lesson-5.1",
+        "network-troubleshooting",
+        "soho-router"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1000,7 +1028,9 @@
         "220-1201:2.5"
       ],
       "concepts": [
-        "lesson-5.2"
+        "lesson-5.2",
+        "ethernet-cabling",
+        "vlan"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1042,7 +1072,10 @@
         "220-1201:2.8"
       ],
       "concepts": [
-        "lesson-5.3"
+        "lesson-5.3",
+        "cable-tester",
+        "ethernet-cabling",
+        "network-tools"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1084,7 +1117,9 @@
         "220-1201:2.2"
       ],
       "concepts": [
-        "lesson-5.4"
+        "lesson-5.4",
+        "wifi",
+        "wireless-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1126,7 +1161,9 @@
         "220-1201:2.7"
       ],
       "concepts": [
-        "lesson-6.1"
+        "lesson-6.1",
+        "fiber-optic",
+        "soho-router"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1168,7 +1205,9 @@
         "220-1201:2.6"
       ],
       "concepts": [
-        "lesson-6.2"
+        "lesson-6.2",
+        "default-gateway",
+        "ip-addressing"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1210,7 +1249,9 @@
         "220-1201:2.1"
       ],
       "concepts": [
-        "lesson-6.3"
+        "lesson-6.3",
+        "tcp-udp",
+        "ports"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1252,7 +1293,9 @@
         "220-1201:2.4"
       ],
       "concepts": [
-        "lesson-6.4"
+        "lesson-6.4",
+        "dhcp",
+        "ip-addressing"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1294,7 +1337,9 @@
         "220-1201:2.3"
       ],
       "concepts": [
-        "lesson-7.1"
+        "lesson-7.1",
+        "dns",
+        "ip-addressing"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1336,7 +1381,9 @@
         "220-1201:2.3"
       ],
       "concepts": [
-        "lesson-7.2"
+        "lesson-7.2",
+        "network-security",
+        "firewall"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1378,7 +1425,9 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "lesson-7.3"
+        "lesson-7.3",
+        "ethernet-troubleshooting",
+        "network-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1420,7 +1469,8 @@
         "220-1201:4.1"
       ],
       "concepts": [
-        "lesson-8.1"
+        "lesson-8.1",
+        "virtualization"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1462,7 +1512,9 @@
         "220-1201:4.2"
       ],
       "concepts": [
-        "lesson-8.2"
+        "lesson-8.2",
+        "cloud-models",
+        "iaas"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1504,7 +1556,9 @@
         "220-1201:1.2"
       ],
       "concepts": [
-        "lesson-9.1"
+        "lesson-9.1",
+        "docking-stations",
+        "laptop-hardware"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1546,7 +1600,9 @@
         "220-1201:1.3"
       ],
       "concepts": [
-        "lesson-9.2"
+        "lesson-9.2",
+        "mobile-connectivity",
+        "email-protocols"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1588,7 +1644,9 @@
         "220-1201:1.1"
       ],
       "concepts": [
-        "lesson-9.3"
+        "lesson-9.3",
+        "laptop-hardware",
+        "safety-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1630,7 +1688,9 @@
         "220-1201:5.4"
       ],
       "concepts": [
-        "lesson-9.4"
+        "lesson-9.4",
+        "mobile-troubleshooting",
+        "safety-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1672,7 +1732,8 @@
         "220-1201:3.7"
       ],
       "concepts": [
-        "lesson-10.1"
+        "lesson-10.1",
+        "printers"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1714,7 +1775,9 @@
         "220-1201:3.8"
       ],
       "concepts": [
-        "lesson-10.2"
+        "lesson-10.2",
+        "printers",
+        "print-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1756,7 +1819,9 @@
         "220-1201:5.6"
       ],
       "concepts": [
-        "lesson-10.3"
+        "lesson-10.3",
+        "laser-printer",
+        "print-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1798,7 +1863,9 @@
         "220-1202:4.1"
       ],
       "concepts": [
-        "lesson-11.1"
+        "lesson-11.1",
+        "operational-procedures",
+        "documentation"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1840,7 +1907,9 @@
         "220-1202:4.7"
       ],
       "concepts": [
-        "lesson-11.2"
+        "lesson-11.2",
+        "professionalism",
+        "operational-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1882,7 +1951,9 @@
         "220-1202:1.1"
       ],
       "concepts": [
-        "lesson-11.3"
+        "lesson-11.3",
+        "windows-editions",
+        "windows-update"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1924,7 +1995,9 @@
         "220-1202:1.6"
       ],
       "concepts": [
-        "lesson-12.1"
+        "lesson-12.1",
+        "windows-admin-tools",
+        "windows-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1966,7 +2039,9 @@
         "220-1202:1.6"
       ],
       "concepts": [
-        "lesson-12.2"
+        "lesson-12.2",
+        "windows-admin-tools",
+        "power-protection"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2008,7 +2083,9 @@
         "220-1202:1.10"
       ],
       "concepts": [
-        "lesson-12.3"
+        "lesson-12.3",
+        "os-installation",
+        "app-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2050,7 +2127,9 @@
         "220-1202:1.11"
       ],
       "concepts": [
-        "lesson-12.4"
+        "lesson-12.4",
+        "licensing",
+        "access-control"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2092,7 +2171,9 @@
         "220-1202:1.4"
       ],
       "concepts": [
-        "lesson-13.1"
+        "lesson-13.1",
+        "device-manager",
+        "drivers"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2134,7 +2215,9 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "lesson-13.2"
+        "lesson-13.2",
+        "windows-cli",
+        "network-tools"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2176,7 +2259,9 @@
         "220-1202:1.7"
       ],
       "concepts": [
-        "lesson-13.3"
+        "lesson-13.3",
+        "firewall",
+        "network-security"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2218,7 +2303,10 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "lesson-14.1"
+        "lesson-14.1",
+        "dns",
+        "windows-cli",
+        "network-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2260,7 +2348,9 @@
         "220-1202:4.9"
       ],
       "concepts": [
-        "lesson-14.2"
+        "lesson-14.2",
+        "rdp",
+        "remote-access"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2302,7 +2392,9 @@
         "220-1202:1.4"
       ],
       "concepts": [
-        "lesson-14.3"
+        "lesson-14.3",
+        "task-manager",
+        "process-management"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2344,7 +2436,10 @@
         "220-1202:3.1"
       ],
       "concepts": [
-        "lesson-14.4"
+        "lesson-14.4",
+        "drivers",
+        "safe-mode",
+        "windows-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2386,7 +2481,9 @@
         "220-1202:2.1"
       ],
       "concepts": [
-        "lesson-15.1"
+        "lesson-15.1",
+        "access-control",
+        "ntfs-permissions"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2428,7 +2525,9 @@
         "220-1202:2.2"
       ],
       "concepts": [
-        "lesson-15.2"
+        "lesson-15.2",
+        "uac",
+        "least-privilege"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2470,7 +2569,9 @@
         "220-1202:2.2"
       ],
       "concepts": [
-        "lesson-15.3"
+        "lesson-15.3",
+        "ntfs-permissions",
+        "file-sharing"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2512,7 +2613,9 @@
         "220-1202:1.3"
       ],
       "concepts": [
-        "lesson-16.1"
+        "lesson-16.1",
+        "windows-editions",
+        "directory-services"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2554,7 +2657,8 @@
         "220-1202:1.2"
       ],
       "concepts": [
-        "lesson-16.2"
+        "lesson-16.2",
+        "os-installation"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2596,7 +2700,9 @@
         "220-1202:1.9"
       ],
       "concepts": [
-        "lesson-17.1"
+        "lesson-17.1",
+        "linux",
+        "linux-cli"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2638,7 +2744,9 @@
         "220-1202:1.9"
       ],
       "concepts": [
-        "lesson-17.2"
+        "lesson-17.2",
+        "linux",
+        "linux-cli"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2680,7 +2788,9 @@
         "220-1202:1.8"
       ],
       "concepts": [
-        "lesson-17.3"
+        "lesson-17.3",
+        "macos",
+        "backups"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2722,7 +2832,9 @@
         "220-1202:2.5"
       ],
       "concepts": [
-        "lesson-18.1"
+        "lesson-18.1",
+        "social-engineering",
+        "authentication"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2764,7 +2876,10 @@
         "220-1202:2.3"
       ],
       "concepts": [
-        "lesson-18.2"
+        "lesson-18.2",
+        "wifi",
+        "authentication",
+        "network-security"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2806,7 +2921,9 @@
         "220-1202:2.10"
       ],
       "concepts": [
-        "lesson-18.3"
+        "lesson-18.3",
+        "soho-router",
+        "soho-hardening"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2848,7 +2965,9 @@
         "220-1202:2.1"
       ],
       "concepts": [
-        "lesson-18.4"
+        "lesson-18.4",
+        "physical-security",
+        "access-control"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2890,7 +3009,8 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "lesson-19.1"
+        "lesson-19.1",
+        "authentication"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2932,7 +3052,9 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "lesson-19.2"
+        "lesson-19.2",
+        "workstation-hardening",
+        "access-control"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2974,7 +3096,9 @@
         "220-1202:2.11"
       ],
       "concepts": [
-        "lesson-19.3"
+        "lesson-19.3",
+        "browser-security",
+        "workstation-hardening"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3016,7 +3140,9 @@
         "220-1202:2.4"
       ],
       "concepts": [
-        "lesson-19.4"
+        "lesson-19.4",
+        "malware",
+        "malware-types"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3058,7 +3184,10 @@
         "220-1202:2.6"
       ],
       "concepts": [
-        "lesson-19.4"
+        "lesson-19.4",
+        "malware",
+        "malware-removal",
+        "incident-response"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3078,17 +3207,17 @@
       "choices": [
         {
           "id": "0",
-          "text": "Reconnect its backup drive",
+          "text": "Reconnect the workstation's backup drive",
           "why": "An attached backup could be exposed to the infection."
         },
         {
           "id": "1",
-          "text": "Continue normal shared-folder access",
+          "text": "Continue allowing normal shared-folder use",
           "why": "Continued access can expose shared data and other hosts."
         },
         {
           "id": "2",
-          "text": "Isolate the affected workstation from the network",
+          "text": "Isolate the workstation from the network",
           "why": "Isolation limits spread and communication while the technician plans remediation."
         }
       ],
@@ -3100,7 +3229,9 @@
         "220-1202:3.4"
       ],
       "concepts": [
-        "lesson-19.4"
+        "lesson-19.4",
+        "malware",
+        "browser-security"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3142,7 +3273,9 @@
         "220-1202:2.8"
       ],
       "concepts": [
-        "lesson-20.1"
+        "lesson-20.1",
+        "mdm",
+        "mobile-security"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3184,7 +3317,9 @@
         "220-1202:3.2"
       ],
       "concepts": [
-        "lesson-20.2"
+        "lesson-20.2",
+        "mobile-troubleshooting",
+        "app-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3226,7 +3361,10 @@
         "220-1202:3.3"
       ],
       "concepts": [
-        "lesson-20.3"
+        "lesson-20.3",
+        "mobile-security",
+        "sideloading",
+        "malware"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3268,7 +3406,9 @@
         "220-1202:4.3"
       ],
       "concepts": [
-        "lesson-21.1"
+        "lesson-21.1",
+        "backups",
+        "3-2-1-backup"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3288,7 +3428,7 @@
       "choices": [
         {
           "id": "0",
-          "text": "The full backup and all three incrementals in sequence",
+          "text": "The full backup and all three incrementals",
           "why": "Each incremental contains changes since the preceding backup."
         },
         {
@@ -3298,7 +3438,7 @@
         },
         {
           "id": "2",
-          "text": "Only the last incremental",
+          "text": "Only the most recent incremental backup",
           "why": "The last incremental excludes earlier changes."
         }
       ],
@@ -3310,7 +3450,9 @@
         "220-1202:2.9"
       ],
       "concepts": [
-        "lesson-21.2"
+        "lesson-21.2",
+        "data-sanitization",
+        "compliance"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3352,7 +3494,9 @@
         "220-1202:4.6"
       ],
       "concepts": [
-        "lesson-21.2"
+        "lesson-21.2",
+        "chain-of-custody",
+        "incident-response"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3394,7 +3538,9 @@
         "220-1202:4.10"
       ],
       "concepts": [
-        "lesson-21.3"
+        "lesson-21.3",
+        "operational-procedures",
+        "policy"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3414,17 +3560,17 @@
       "choices": [
         {
           "id": "0",
-          "text": "Verify it against authoritative documentation before acting",
+          "text": "Verify it against official documentation first",
           "why": "A model can produce a plausible but fabricated citation."
         },
         {
           "id": "1",
-          "text": "Assume specific wording proves accuracy",
+          "text": "Assume specific wording confirms its accuracy",
           "why": "Detailed wording can still be fabricated."
         },
         {
           "id": "2",
-          "text": "Apply it immediately if it sounds familiar",
+          "text": "Apply the fix immediately if it sounds right",
           "why": "Familiarity is not verification of a proposed fix."
         }
       ],
@@ -3436,7 +3582,9 @@
         "220-1202:4.2"
       ],
       "concepts": [
-        "lesson-22.1"
+        "lesson-22.1",
+        "change-management",
+        "operational-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3478,7 +3626,9 @@
         "220-1202:4.4"
       ],
       "concepts": [
-        "lesson-22.2"
+        "lesson-22.2",
+        "esd",
+        "safety-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3520,7 +3670,9 @@
         "220-1202:4.5"
       ],
       "concepts": [
-        "lesson-22.2"
+        "lesson-22.2",
+        "environmental-safety",
+        "safety-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3562,7 +3714,9 @@
         "220-1202:4.8"
       ],
       "concepts": [
-        "lesson-22.3"
+        "lesson-22.3",
+        "scripting",
+        "automation"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3604,7 +3758,10 @@
         "220-1201:2.6"
       ],
       "concepts": [
-        "lesson-6.2"
+        "lesson-6.2",
+        "ip-addressing",
+        "default-gateway",
+        "dns"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -3683,7 +3840,9 @@
         "220-1201:5.2"
       ],
       "concepts": [
-        "lesson-4.2"
+        "lesson-4.2",
+        "storage-troubleshooting",
+        "raid"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -3750,7 +3909,8 @@
         "220-1201:3.7"
       ],
       "concepts": [
-        "lesson-10.1"
+        "lesson-10.1",
+        "printers"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -3814,7 +3974,9 @@
         "220-1202:2.2"
       ],
       "concepts": [
-        "lesson-15.3"
+        "lesson-15.3",
+        "ntfs-permissions",
+        "file-sharing"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -3880,7 +4042,9 @@
         "220-1202:4.3"
       ],
       "concepts": [
-        "lesson-21.1"
+        "lesson-21.1",
+        "backups",
+        "event-viewer"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -3947,7 +4111,9 @@
         "220-1202:2.10"
       ],
       "concepts": [
-        "lesson-18.3"
+        "lesson-18.3",
+        "soho-router",
+        "soho-hardening"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -4011,7 +4177,9 @@
         "220-1202:4.1"
       ],
       "concepts": [
-        "lesson-1.2"
+        "lesson-1.2",
+        "operational-procedures",
+        "documentation"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4036,7 +4204,8 @@
         "220-1201:3.1"
       ],
       "concepts": [
-        "lesson-2.1"
+        "lesson-2.1",
+        "displays"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4061,7 +4230,9 @@
         "220-1201:3.4"
       ],
       "concepts": [
-        "lesson-3.2"
+        "lesson-3.2",
+        "raid",
+        "backups"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4086,7 +4257,9 @@
         "220-1201:5.2"
       ],
       "concepts": [
-        "lesson-4.2"
+        "lesson-4.2",
+        "raid",
+        "storage-troubleshooting"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4111,7 +4284,9 @@
         "220-1201:2.8"
       ],
       "concepts": [
-        "lesson-5.3"
+        "lesson-5.3",
+        "cable-tester",
+        "network-tools"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4136,7 +4311,9 @@
         "220-1201:2.4"
       ],
       "concepts": [
-        "lesson-6.4"
+        "lesson-6.4",
+        "dhcp",
+        "ip-addressing"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4161,7 +4338,9 @@
         "220-1201:2.3"
       ],
       "concepts": [
-        "lesson-7.1"
+        "lesson-7.1",
+        "dns",
+        "ipv6"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4186,7 +4365,8 @@
         "220-1201:4.1"
       ],
       "concepts": [
-        "lesson-8.1"
+        "lesson-8.1",
+        "virtualization"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4211,7 +4391,9 @@
         "220-1201:1.3"
       ],
       "concepts": [
-        "lesson-9.2"
+        "lesson-9.2",
+        "mobile-connectivity",
+        "mobile-troubleshooting"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4236,7 +4418,9 @@
         "220-1201:5.6"
       ],
       "concepts": [
-        "lesson-10.3"
+        "lesson-10.3",
+        "printers",
+        "print-troubleshooting"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4261,7 +4445,9 @@
         "220-1202:4.1"
       ],
       "concepts": [
-        "lesson-11.1"
+        "lesson-11.1",
+        "operational-procedures",
+        "documentation"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4286,7 +4472,9 @@
         "220-1202:1.10"
       ],
       "concepts": [
-        "lesson-12.3"
+        "lesson-12.3",
+        "os-installation",
+        "app-troubleshooting"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4311,7 +4499,9 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "lesson-13.2"
+        "lesson-13.2",
+        "windows-cli",
+        "network-tools"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4336,7 +4526,9 @@
         "220-1202:1.4"
       ],
       "concepts": [
-        "lesson-14.3"
+        "lesson-14.3",
+        "task-manager",
+        "windows-performance"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4361,7 +4553,9 @@
         "220-1202:2.2"
       ],
       "concepts": [
-        "lesson-15.3"
+        "lesson-15.3",
+        "ntfs-permissions",
+        "ntfs"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4386,7 +4580,9 @@
         "220-1202:1.2"
       ],
       "concepts": [
-        "lesson-16.2"
+        "lesson-16.2",
+        "os-installation",
+        "backups"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4411,7 +4607,9 @@
         "220-1202:1.9"
       ],
       "concepts": [
-        "lesson-17.1"
+        "lesson-17.1",
+        "linux",
+        "linux-cli"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4436,7 +4634,9 @@
         "220-1202:2.3"
       ],
       "concepts": [
-        "lesson-18.2"
+        "lesson-18.2",
+        "wifi",
+        "authentication"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4461,7 +4661,9 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "lesson-19.1"
+        "lesson-19.1",
+        "least-privilege",
+        "access-control"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4486,7 +4688,9 @@
         "220-1202:2.8"
       ],
       "concepts": [
-        "lesson-20.1"
+        "lesson-20.1",
+        "mdm",
+        "mobile-security"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4511,7 +4715,9 @@
         "220-1202:4.3"
       ],
       "concepts": [
-        "lesson-21.1"
+        "lesson-21.1",
+        "backups",
+        "3-2-1-backup"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4536,7 +4742,9 @@
         "220-1202:4.2"
       ],
       "concepts": [
-        "lesson-22.1"
+        "lesson-22.1",
+        "change-management",
+        "operational-procedures"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -20426,7 +20634,9 @@
         "220-1202:1.10"
       ],
       "concepts": [
-        "objective-1.10"
+        "objective-1.10",
+        "os-installation",
+        "app-troubleshooting"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -20447,22 +20657,22 @@
       "choices": [
         {
           "id": "0",
-          "text": "The workstations meet the vendor's RAM, GPU, and OS requirements",
+          "text": "Workstations meet RAM, GPU, and OS requirements",
           "why": "Hardware and OS compatibility must be confirmed before installation, or the suite may not run."
         },
         {
           "id": "1",
-          "text": "The desktop wallpaper matches the corporate theme",
+          "text": "Desktop wallpaper matches the corporate theme",
           "why": "Wallpaper has no bearing on whether an application can run."
         },
         {
           "id": "2",
-          "text": "Every user has a personal printer attached",
+          "text": "Every workstation has a personal USB printer",
           "why": "Printers are unrelated to meeting an application's system requirements."
         },
         {
           "id": "3",
-          "text": "The monitors are all the same brand",
+          "text": "All desktop monitors share the exact same brand",
           "why": "Monitor brand does not determine whether software is supported."
         }
       ],
@@ -20474,7 +20684,10 @@
         "220-1202:1.11"
       ],
       "concepts": [
-        "objective-1.11"
+        "objective-1.11",
+        "licensing",
+        "backups",
+        "mobile-sync"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -20522,7 +20735,10 @@
         "220-1202:2.3"
       ],
       "concepts": [
-        "objective-2.3"
+        "objective-2.3",
+        "wifi",
+        "authentication",
+        "network-security"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -20570,7 +20786,9 @@
         "220-1202:4.10"
       ],
       "concepts": [
-        "objective-4.10"
+        "objective-4.10",
+        "operational-procedures",
+        "policy"
       ],
       "difficulty": 0.4,
       "provenance": {
