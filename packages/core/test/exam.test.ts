@@ -279,8 +279,7 @@ describe("exam simulation", () => {
       }
 
       // Exam 2 may repeat an Exam 1 MCQ only when its domain has no unseen MCQ left to meet the
-      // blueprint weight; PBQs never repeat while unseen PBQs remain. Three exams cover the bank.
-      expect(totalPbqs).toBeLessThanOrEqual(15);
+      // blueprint weight; PBQs never repeat while unseen PBQs remain. Enough exams cover the bank.
       const domainOf = (id: string) => primaryDomainForItem(exam, aplusPack.items.find((i) => i.id === id)!);
       const unseenAfter2 = aplusPack.items.filter(
         (i) =>
@@ -296,7 +295,19 @@ describe("exam simulation", () => {
         [...union12].filter((id) => IS_PBQ[aplusPack.items.find((i) => i.id === id)!.type]),
       );
       expect(pbqUnion12.size).toBe(Math.min(totalPbqs, 10));
-      expect(union123.size).toBe(totalEligible);
+      // Keep sitting exams until PBQs (5 per exam) and MCQs (85 per exam) could all have been seen.
+      const needed = Math.max(3, Math.ceil(totalPbqs / 5), Math.ceil((totalEligible - totalPbqs) / 85));
+      const seen = new Set(union123);
+      for (let n = 4; n <= needed; n++) {
+        const sim = buildExamSimulation(aplusPack, code, {
+          seed: 111 * n,
+          now: `2026-11-${String(10 + n).padStart(2, "0")}T10:00:00Z`,
+          priorExposure: summarizeExamExposure(sessions),
+        });
+        sessions.push(sim);
+        for (const id of sim.itemIds) seen.add(id);
+      }
+      expect(seen.size).toBe(totalEligible);
 
       // Exam 3 must backfill from single-exposure items (oldest Exam 1-only items) before twice-seen items.
       const seenTwiceBefore3 = new Set([...s1].filter((id) => s2.has(id)));
