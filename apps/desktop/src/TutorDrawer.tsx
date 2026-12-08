@@ -162,7 +162,10 @@ export function TutorDrawer({
   const connectBtnRef = useRef<HTMLButtonElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
 
-  const providerId = aiConfig.activeProviderId;
+  const providerId =
+    aiConfig.activeProviderId && !aiConfig.disabledProviders?.[aiConfig.activeProviderId]
+      ? aiConfig.activeProviderId
+      : null;
 
   useEffect(() => {
     if (!open) return;

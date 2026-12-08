@@ -420,3 +420,114 @@ export function createProviderAdapter(
     },
   };
 }
+
+export interface ProviderTestResult {
+  ok: boolean;
+  status: "ok" | "auth_error" | "network_error" | "unavailable";
+  latencyMs: number;
+  detail: string;
+}
+
+/**
+ * Verify a provider connection without consuming generation tokens.
+ * For API-key providers, pings the provider's lightweight metadata/models endpoint.
+ */
+export async function testProviderConnection(
+  providerId: ProviderId,
+  config: AIConfig,
+  deps: {
+    secrets: SecretResolver;
+    cliBridge?: CliBridgeRunner;
+    acp?: AcpClientRunner;
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+    overrideKey?: string;
+  },
+): Promise<ProviderTestResult> {
+  const entry = PROVIDER_CATALOG.find((p) => p.id === providerId);
+  if (!entry) {
+    return { ok: false, status: "unavailable", latencyMs: 0, detail: `Unknown provider: ${providerId}` };
+  }
+
+  const startedAt = Date.now();
+  const elapsed = () => Math.max(1, Date.now() - startedAt);
+
+  if (entry.kind !== "api_key") {
+    const adapter = createProviderAdapter(providerId, config, deps);
+    const st = await adapter.detect();
+    const latencyMs = elapsed();
+    return st.available
+      ? { ok: true, status: "ok", latencyMs, detail: `${st.detail} (${latencyMs} ms)` }
+      : { ok: false, status: "unavailable", latencyMs, detail: st.detail };
+  }
+
+  const apiKey = (deps.overrideKey ?? (await deps.secrets.getKey(providerId)) ?? "").trim();
+  if (!apiKey) {
+    return { ok: false, status: "unavailable", latencyMs: elapsed(), detail: "No API key saved" };
+  }
+
+  const fetchFn = deps.fetchImpl ?? fetch;
+  const timeoutMs = Math.min(deps.timeoutMs ?? 8_000, 15_000);
+  const baseUrl = config.baseUrls[providerId] || entry.defaultBaseUrl;
+
+  try {
+    let url: string;
+    let headers: Record<string, string>;
+
+    if (providerId === "anthropic-api") {
+      url = "https://api.anthropic.com/v1/models";
+      headers = {
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+      };
+    } else if (providerId === "google-api") {
+      url = "https://generativelanguage.googleapis.com/v1beta/models";
+      headers = {
+        "x-goog-api-key": apiKey,
+      };
+    } else if (providerId === "openrouter-api") {
+      url = `${(baseUrl ?? "https://openrouter.ai/api/v1").replace(/\/$/, "")}/auth/key`;
+      headers = {
+        authorization: `Bearer ${apiKey}`,
+      };
+    } else {
+      url = `${(baseUrl ?? "https://api.openai.com/v1").replace(/\/$/, "")}/models`;
+      headers = {
+        authorization: `Bearer ${apiKey}`,
+      };
+    }
+
+    const res = await fetchWithTimeout(fetchFn, url, { method: "GET", headers }, timeoutMs, 0);
+    const latencyMs = elapsed();
+
+    if (res.ok) {
+      return {
+        ok: true,
+        status: "ok",
+        latencyMs,
+        detail: `Connection verified (${latencyMs} ms)`,
+      };
+    }
+    if (res.status === 401 || res.status === 403) {
+      return {
+        ok: false,
+        status: "auth_error",
+        latencyMs,
+        detail: `Invalid API key (${res.status}). Check your key and try again.`,
+      };
+    }
+    return {
+      ok: false,
+      status: "network_error",
+      latencyMs,
+      detail: `${entry.shortName} returned HTTP ${res.status}.`,
+    };
+  } catch {
+    return {
+      ok: false,
+      status: "network_error",
+      latencyMs: elapsed(),
+      detail: `Could not reach ${entry.shortName} to verify right now.`,
+    };
+  }
+}

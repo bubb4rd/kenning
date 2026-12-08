@@ -208,7 +208,10 @@ export function LibraryView({
     setStatus(`Exported ${packToExport.id}-${packToExport.version}.kpack (sha256 ${sha256.slice(0, 12)}…).`);
   };
 
-  const canUseAi = !aiConfig.noAiMode && aiConfig.activeProviderId !== null;
+  const canUseAi =
+    !aiConfig.noAiMode &&
+    aiConfig.activeProviderId !== null &&
+    !aiConfig.disabledProviders?.[aiConfig.activeProviderId];
 
   const handleGenerateWithAi = async () => {
     if (!canUseAi || !aiConfig.activeProviderId || !notesText.trim()) return;

@@ -10,10 +10,12 @@ import {
   canRephraseItem,
   createProviderAdapter,
   DEFAULT_AI_CONFIG,
+  detectApiKeyProvider,
   generateItemFromNotes,
   gradeExplainItBack,
   PROVIDER_CATALOG,
   rephraseItemForRetry,
+  testProviderConnection,
   type AIProvider,
 } from "../src/index.ts";
 
@@ -521,3 +523,57 @@ describe("runtime AI item generation and Explain-it-Back", () => {
     }
   });
 });
+
+describe("Provider key detection, disable toggle, and connection verification", () => {
+  it("detects provider from official API key prefixes after trimming whitespace", () => {
+    expect(detectApiKeyProvider("  sk-ant-api03-abcdef  ")).toBe("anthropic-api");
+    expect(detectApiKeyProvider("sk-or-v1-123456")).toBe("openrouter-api");
+    expect(detectApiKeyProvider("sk-proj-123456")).toBe("openai-api");
+    expect(detectApiKeyProvider("sk-live123456")).toBe("openai-api");
+    expect(detectApiKeyProvider("AIzaSyAbc12345")).toBe("google-api");
+    expect(detectApiKeyProvider("LLM|12345|abcdef")).toBe("meta-api");
+    expect(detectApiKeyProvider("")).toBeNull();
+    expect(detectApiKeyProvider("unknown-token")).toBeNull();
+  });
+
+  it("blocks providers disabled via disabledProviders without requiring No-AI mode", () => {
+    const cfg = {
+      ...DEFAULT_AI_CONFIG,
+      disabledProviders: { "openai-api": true },
+    };
+    expect(() => assertProviderAllowed("openai-api", cfg)).toThrow(AIPolicyError);
+    expect(() => assertProviderAllowed("anthropic-api", cfg)).not.toThrow();
+  });
+
+  it("verifies API keys with zero-cost GET calls and keeps Gemini key in header only", async () => {
+    let seenUrl = "";
+    let seenHeaders: Record<string, string> = {};
+    const okFetch: typeof fetch = (async (url, init) => {
+      seenUrl = String(url);
+      seenHeaders = (init?.headers as Record<string, string>) ?? {};
+      return new Response(JSON.stringify({ models: [] }), { status: 200 });
+    }) as typeof fetch;
+
+    const geminiOk = await testProviderConnection("google-api", DEFAULT_AI_CONFIG, {
+      secrets: { getKey: async () => null },
+      overrideKey: "AIzaSyTestSecretKey",
+      fetchImpl: okFetch,
+    });
+    expect(geminiOk.ok).toBe(true);
+    expect(geminiOk.status).toBe("ok");
+    expect(seenUrl).not.toContain("AIzaSyTestSecretKey");
+    expect(seenHeaders["x-goog-api-key"]).toBe("AIzaSyTestSecretKey");
+
+    const authFailFetch: typeof fetch = (async () =>
+      new Response(JSON.stringify({ error: { message: "invalid" } }), { status: 401 })) as typeof fetch;
+
+    const badAnthropic = await testProviderConnection("anthropic-api", DEFAULT_AI_CONFIG, {
+      secrets: { getKey: async () => null },
+      overrideKey: "sk-ant-invalid",
+      fetchImpl: authFailFetch,
+    });
+    expect(badAnthropic.ok).toBe(false);
+    expect(badAnthropic.status).toBe("auth_error");
+  });
+});
+
