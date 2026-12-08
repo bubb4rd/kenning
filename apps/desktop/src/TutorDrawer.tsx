@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { askTutor, type AIConfig } from "@kenning/ai";
 import { TYPE_LABEL, type AnyResponse, type Grade, type Item } from "@kenning/core";
-import { Button, ChevronDownIcon, ChevronRightIcon, GearIcon, MessageIcon } from "@kenning/ui";
+import { Button, ChevronDownIcon, ChevronRightIcon, GearIcon, InlineMarkdown, Markdown, MessageIcon } from "@kenning/ui";
 import { buildProvider } from "./aiRuntime.ts";
 
 interface ChatMsg {
@@ -281,9 +281,18 @@ export function TutorDrawer({
               >
                 {messages.map((m, i) => (
                   <div key={i} className={`tutor-msg tutor-msg-${m.role}`}>
-                    <strong>{m.role === "user" ? "You" : `Tutor (${providerId})`}</strong>
-                    <p>{m.text}</p>
-                    {m.takeaway && <small className="k-muted-text">Takeaway: {m.takeaway}</small>}
+                    <strong className="tutor-msg-author">{m.role === "user" ? "You" : `Tutor (${providerId})`}</strong>
+                    {m.role === "tutor" ? (
+                      <Markdown content={m.text} baseHeadingLevel={4} breaks className="tutor-msg-body" />
+                    ) : (
+                      <p className="tutor-msg-user-text">{m.text}</p>
+                    )}
+                    {m.takeaway && (
+                      <small className="k-muted-text tutor-msg-takeaway">
+                        <span className="tutor-msg-takeaway-label">Takeaway:</span>{" "}
+                        <InlineMarkdown content={m.takeaway} />
+                      </small>
+                    )}
                   </div>
                 ))}
                 {busy && <p className="k-muted-text tutor-thinking">Thinking…</p>}

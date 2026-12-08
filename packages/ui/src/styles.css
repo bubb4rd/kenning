@@ -3287,6 +3287,8 @@ tr.k-fail,
   color: var(--ink-secondary);
   font-size: var(--type-small);
   line-height: 1.6;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .k-markdown > :first-child {
@@ -3383,6 +3385,46 @@ tr.k-fail,
   font-size: var(--type-micro);
   line-height: 1.5;
   overflow-x: auto;
+}
+
+.k-markdown .k-md-table-wrap {
+  margin: 0 0 10px;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.k-markdown .k-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-micro);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.k-markdown .k-md-table th,
+.k-markdown .k-md-table td {
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.k-markdown .k-md-table th {
+  background: var(--bg-stone);
+  color: var(--ink-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.k-markdown .k-md-table td {
+  color: var(--ink-primary);
+}
+
+.k-markdown .k-md-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .k-markdown blockquote {

@@ -1752,6 +1752,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .tutor-body {
@@ -1763,6 +1764,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .tutor-connect-cta {
@@ -1777,6 +1779,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .tutor-msg {
@@ -1784,6 +1787,7 @@ body {
   border-radius: var(--radius-md);
   background: var(--bg-canvas);
   border: 1px solid var(--border-hairline);
+  min-width: 0;
 }
 
 .tutor-msg-tutor {
@@ -1791,11 +1795,52 @@ body {
   border-color: var(--accent-cobalt-border);
 }
 
-.tutor-msg strong {
+.tutor-msg > .tutor-msg-author {
   display: block;
   font-size: var(--type-micro);
   color: var(--ink-secondary);
-  margin-bottom: 3px;
+  margin-bottom: 5px;
+}
+
+.tutor-msg-user-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.tutor-msg-body {
+  color: var(--ink-primary);
+  font-size: var(--type-body);
+  line-height: 1.55;
+}
+
+.tutor-msg-tutor .k-md-table-wrap {
+  border-color: var(--accent-cobalt-border);
+}
+
+.tutor-msg-tutor .k-markdown pre,
+.tutor-msg-tutor .k-markdown blockquote {
+  background: var(--bg-surface);
+  border-color: var(--accent-cobalt-border);
+}
+
+.tutor-msg-takeaway {
+  display: block;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--accent-cobalt-border);
+  line-height: 1.5;
+}
+
+.tutor-msg-takeaway-label {
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.explain-ai-summary {
+  color: var(--ink-primary);
+  font-size: var(--type-body);
+  line-height: 1.55;
 }
 
 .tutor-messages.is-empty {

@@ -8,7 +8,7 @@ import {
   type Pack,
 } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
-import { Button, CheckCircleIcon, CpuIcon, GearIcon, Select, StatusBadge } from "@kenning/ui";
+import { Button, CheckCircleIcon, CpuIcon, GearIcon, InlineMarkdown, Markdown, Select, StatusBadge } from "@kenning/ui";
 import { buildProvider } from "./aiRuntime.ts";
 import { objectiveGroups } from "./pickerOptions.tsx";
 
@@ -348,13 +348,15 @@ export function ExplainView({
               label={`${Math.round(aiFeedback.score * 100)}%, ${aiConfig.activeProviderId}`}
             />
           </div>
-          <p>{aiFeedback.summary}</p>
+          <Markdown content={aiFeedback.summary} baseHeadingLevel={3} breaks className="explain-ai-summary" />
           {aiFeedback.covered.length > 0 && (
             <div>
               <strong>Covered well</strong>
               <ul className="learn-notes-list">
                 {aiFeedback.covered.map((c, i) => (
-                  <li key={i}>{c}</li>
+                  <li key={i}>
+                    <InlineMarkdown content={c} />
+                  </li>
                 ))}
               </ul>
             </div>
@@ -364,13 +366,15 @@ export function ExplainView({
               <strong>Gaps to review</strong>
               <ul className="learn-notes-list">
                 {aiFeedback.gaps.map((g, i) => (
-                  <li key={i}>{g}</li>
+                  <li key={i}>
+                    <InlineMarkdown content={g} />
+                  </li>
                 ))}
               </ul>
             </div>
           )}
           <p>
-            <strong>Try next:</strong> {aiFeedback.followUpQuestion}
+            <strong>Try next:</strong> <InlineMarkdown content={aiFeedback.followUpQuestion} />
           </p>
         </section>
       )}

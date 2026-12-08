@@ -12,7 +12,16 @@ import {
   type FirewallRule,
   type ItemOf,
 } from "@kenning/core";
-import { Emblem, emblemForPack, ExamReportView, FirewallEditor, ItemView, Select } from "../src/index.ts";
+import {
+  Emblem,
+  emblemForPack,
+  ExamReportView,
+  FirewallEditor,
+  InlineMarkdown,
+  ItemView,
+  Markdown,
+  Select,
+} from "../src/index.ts";
 
 afterEach(() => {
   cleanup();
@@ -653,5 +662,40 @@ describe("Emblem & emblemForPack", () => {
     const personalEl = personal.querySelector(".k-emblem");
     expect(personalEl?.getAttribute("data-emblem")).toBe("file");
     expect(personalEl?.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 24 24");
+  });
+});
+
+describe("Markdown & InlineMarkdown", () => {
+  it("renders GFM tables with alignments inside a scroll wrapper", () => {
+    const content = [
+      "| # | Action | Port |",
+      "|---:|:---:|:---|",
+      "| 1 | **DENY** | `any` |",
+    ].join("\n");
+
+    const { container } = render(<Markdown content={content} />);
+    const table = container.querySelector(".k-md-table-wrap table.k-md-table");
+    expect(table).not.toBeNull();
+    const ths = Array.from(table!.querySelectorAll("thead th"));
+    expect(ths.map((th) => th.textContent)).toEqual(["#", "Action", "Port"]);
+    expect((ths[0] as HTMLElement).style.textAlign).toBe("right");
+    expect((ths[1] as HTMLElement).style.textAlign).toBe("center");
+    expect((ths[2] as HTMLElement).style.textAlign).toBe("left");
+
+    const tds = Array.from(table!.querySelectorAll("tbody td"));
+    expect(tds[1]?.querySelector("strong")?.textContent).toBe("DENY");
+    expect(tds[2]?.querySelector("code.k-code")?.textContent).toBe("any");
+  });
+
+  it("renders InlineMarkdown without wrapping block elements", () => {
+    const { container } = render(
+      <small>
+        Takeaway: <InlineMarkdown content="Use `0.0.0.0/0` **above** subnet rules." />
+      </small>,
+    );
+    expect(container.querySelector("p")).toBeNull();
+    expect(container.querySelector("div")).toBeNull();
+    expect(container.querySelector("code.k-code")?.textContent).toBe("0.0.0.0/0");
+    expect(container.querySelector("strong")?.textContent).toBe("above");
   });
 });
