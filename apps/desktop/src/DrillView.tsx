@@ -1,10 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { AIConfig } from "@kenning/ai";
+import type { AIConfig, DetectedModelEntry, ProviderId } from "@kenning/ai";
 import {
   assessDrillGrasp,
   canProduceVariant,
   createItemVariant,
   findSiblingItem,
+  formatTutorDiagnosticContext,
   normalizeObjectiveId,
   orderDrillPool,
   pickInitialDrillObjective,
@@ -12,10 +13,12 @@ import {
   primaryDomainForItem,
   TYPE_LABEL,
   type AnyResponse,
+  type AttemptAssist,
   type DrillAttempt,
   type Grade,
   type Item,
   type ItemType,
+  type LearnerProfile,
   type ObjectiveMastery,
   type Pack,
 } from "@kenning/core";
@@ -39,14 +42,16 @@ import {
   type RetryActions,
 } from "@kenning/ui";
 import { objectiveGroups } from "./pickerOptions.tsx";
+import { BrandGlyph } from "./ProviderBrandLogos.tsx";
 import { MASTERY_TARGET } from "./studyPlan.ts";
 import { TutorDrawer } from "./TutorDrawer.tsx";
+import { useActiveTimer } from "./useActiveTimer.ts";
 import { useRephrase } from "./useRephrase.ts";
 
 interface DrillOverride {
   baseItem: Item;
   item: Item;
-  badge: string;
+  badge?: string;
   key: string;
 }
 
@@ -71,8 +76,10 @@ export function DrillView({
   examCode,
   masteries = [],
   latestGrades = {},
+  learnerProfile = null,
   historyReady = true,
   aiConfig,
+  detectedModelsByProvider,
   repo,
   onGraded,
   onOpenSettings,
@@ -82,8 +89,10 @@ export function DrillView({
   examCode: string;
   masteries?: ObjectiveMastery[];
   latestGrades?: Readonly<Record<string, Grade>>;
+  learnerProfile?: LearnerProfile | null;
   historyReady?: boolean;
   aiConfig: AIConfig;
+  detectedModelsByProvider?: Partial<Record<ProviderId, DetectedModelEntry[]>>;
   repo: Repository;
   onGraded: () => Promise<void>;
   onOpenSettings?: () => void;
@@ -153,8 +162,8 @@ export function DrillView({
   const [overrideCard, setOverrideCard] = useState<DrillOverride | null>(null);
   const [retestQueue, setRetestQueue] = useState<DrillRetestEntry[]>([]);
   const [visitedSiblingIds, setVisitedSiblingIds] = useState<string[]>([]);
-  const rephrase = useRephrase(aiConfig);
-  const openedAt = useRef(Date.now());
+  const rephrase = useRephrase(aiConfig, detectedModelsByProvider);
+  const activeTimer = useActiveTimer();
   const graspCardRef = useRef<HTMLElement>(null);
   const latestGradesRef = useRef(latestGrades);
   latestGradesRef.current = latestGrades;
@@ -374,12 +383,12 @@ export function DrillView({
     setRetestQueue([]);
     setVisitedSiblingIds([]);
     rephrase.reset();
-    openedAt.current = Date.now();
+    activeTimer.reset();
   };
 
-  const handleGraded = async (g: Grade, response: AnyResponse) => {
+  const handleGraded = async (g: Grade, response: AnyResponse, assist?: AttemptAssist) => {
     if (!currentItem || !activeBaseItem) return;
-    const elapsedMs = Math.max(0, Date.now() - openedAt.current);
+    const elapsedMs = activeTimer.getElapsedMs();
     await repo.recordResponse({
       pack,
       examCode: exam.code,
@@ -388,6 +397,8 @@ export function DrillView({
       response,
       grade: g,
       elapsedMs,
+      hintUsed: assist?.hintOpened,
+      eliminatedCount: assist?.eliminatedCount,
     });
     const nextStreak = g.correct ? stats.streak + 1 : 0;
     const nextRetestQueue = g.correct
@@ -456,7 +467,7 @@ export function DrillView({
     setGraspPromptOpen(false);
     setGraspAnnouncement("");
     rephrase.reset();
-    openedAt.current = Date.now();
+    activeTimer.reset();
 
     const dueIdx = retestQueue.findIndex((e) => e.dueAtRep <= nextR);
     if (dueIdx >= 0) {
@@ -508,7 +519,7 @@ export function DrillView({
     setHasAdvanced(true);
     setGraspPromptOpen(false);
     rephrase.reset();
-    openedAt.current = Date.now();
+    activeTimer.reset();
   };
 
   const handleQueueRetest = () => {
@@ -519,27 +530,31 @@ export function DrillView({
     });
   };
 
-  const handleRephrase = (target: Item) => {
+  const handleRephrase = (baseItem: Item, sourceItem: Item) => {
     // Next rep, sibling jump and drill reset all call rephrase.reset(), so a late
     // response is dropped instead of pulling the learner back to an old card.
-    void rephrase.request(target, (rewritten) => {
-      setOverrideCard({
-        baseItem: target,
-        item: rewritten,
-        badge: "AI rephrased",
-        key: `rephrase-${rewritten.id}`,
-      });
-      setGraded(false);
-      setLastAttempt(null);
-      setHasAdvanced(true);
-      setGraspPromptOpen(false);
-      openedAt.current = Date.now();
-    });
+    void rephrase.request(
+      sourceItem,
+      (rewritten) => {
+        setOverrideCard({
+          baseItem,
+          item: rewritten,
+          key: `rephrase-${rewritten.id}`,
+        });
+        setGraded(false);
+        setLastAttempt(null);
+        setHasAdvanced(true);
+        setGraspPromptOpen(false);
+        activeTimer.reset();
+      },
+      baseItem.id,
+    );
   };
 
   const isQueuedForRetest = Boolean(
     activeBaseItem && retestQueue.some((e) => e.baseItem.id === activeBaseItem.id),
   );
+  const rephrasedBrand = rephrase.rewriteBrandFor(activeBaseItem?.id);
 
   const retryActions: RetryActions | undefined = activeBaseItem
     ? {
@@ -547,9 +562,22 @@ export function DrillView({
         onTrySibling: siblingMatch ? handleTrySibling : undefined,
         retestQueued: isQueuedForRetest,
         onRetestLater: handleQueueRetest,
-        onRephrase: rephrase.canRephrase(activeBaseItem) ? () => handleRephrase(activeBaseItem) : undefined,
+        onRephrase: rephrase.canRephrase(activeBaseItem)
+          ? () => handleRephrase(activeBaseItem, currentItem ?? activeBaseItem)
+          : undefined,
         rephrasing: rephrase.isPending(activeBaseItem.id),
         rephraseError: rephrase.errorFor(activeBaseItem.id),
+        onCancelRephrase: rephrase.cancel,
+        rephraseModelLabel: rephrase.modelLabel ?? undefined,
+        rephraseModelId: rephrase.modelId ?? undefined,
+        rephraseProviderLabel: rephrase.providerLabel ?? undefined,
+        rephraseProviderKind: rephrase.providerKindLabel ?? undefined,
+        rephraseModelIcon: rephrase.modelBrand ? (
+          <BrandGlyph brand={rephrase.modelBrand} size={rephrase.modelBrand === "acp" ? 22 : 18} />
+        ) : undefined,
+        rephrasedModelIcon: rephrasedBrand ? (
+          <BrandGlyph brand={rephrasedBrand} size={rephrasedBrand === "acp" ? 15 : 13} />
+        ) : undefined,
       }
     : undefined;
 
@@ -679,7 +707,7 @@ export function DrillView({
               )
             )}
             {overrideCard ? (
-              <StatusBadge status="learning" label={overrideCard.badge} />
+              overrideCard.badge ? <StatusBadge status="learning" label={overrideCard.badge} /> : null
             ) : (
               autoVariant &&
               isRepeatPoolItem &&
@@ -718,7 +746,7 @@ export function DrillView({
             streak={stats.streak}
             retryActions={retryActions}
             autoFocusStem={hasAdvanced}
-            onGraded={(g, r) => void handleGraded(g, r)}
+            onGraded={(g, r, assist) => void handleGraded(g, r, assist)}
             hotkeys={singleKeyShortcuts && !showGraspChoice}
             onNext={showGraspChoice ? undefined : nextRep}
             nextLabel="Next rep"
@@ -780,12 +808,13 @@ export function DrillView({
             </section>
           )}
 
-          {onOpenSettings && (
+          {onOpenSettings && !rephrase.isPending(activeBaseItem?.id) && (
             <TutorDrawer
               item={currentItem}
               aiConfig={aiConfig}
               lastGrade={lastAttempt?.itemId === currentItem.id ? lastAttempt.grade : null}
               lastResponse={lastAttempt?.itemId === currentItem.id ? lastAttempt.response : null}
+              diagnosticContext={activeBaseItem ? formatTutorDiagnosticContext(learnerProfile, activeBaseItem, exam) : ""}
               onOpenSettings={onOpenSettings}
             />
           )}

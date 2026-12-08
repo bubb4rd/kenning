@@ -1,5 +1,6 @@
 import type {
   AnyResponse,
+  ConceptMastery,
   ExamSession,
   Grade,
   Item,
@@ -35,6 +36,10 @@ export interface RecordResponseInput {
   response: AnyResponse;
   grade: Grade;
   elapsedMs?: number;
+  /** True if the learner opened the progressive hint box before submitting. */
+  hintUsed?: boolean;
+  /** Number of wrong MCQ distractors eliminated before submitting. */
+  eliminatedCount?: number;
   createdAt?: string;
 }
 
@@ -50,6 +55,8 @@ export interface StoredResponse {
   score: number;
   correct: boolean;
   elapsedMs: number;
+  hintUsed: boolean;
+  eliminatedCount: number;
   createdAt: string;
 }
 
@@ -93,6 +100,9 @@ export interface Repository {
   getMastery(packId: string, examCode: string): Promise<ObjectiveMastery[]>;
   upsertMastery(mastery: ObjectiveMastery): Promise<void>;
 
+  getConceptMastery(packId: string, examCode: string): Promise<ConceptMastery[]>;
+  upsertConceptMastery(mastery: ConceptMastery): Promise<void>;
+
   listReviewSchedule(packId: string): Promise<ReviewCard[]>;
   getDueReviews(packId: string, nowIso?: string): Promise<ReviewCard[]>;
   upsertReviewCard(card: ReviewCard): Promise<void>;
@@ -105,4 +115,7 @@ export interface Repository {
   reportItem(report: ItemReportInput): Promise<ItemReport>;
   deleteItemReport(reportId: string): Promise<void>;
   listItemReports(packId: string): Promise<ItemReport[]>;
+
+  getBundledPackHash?(packId: string): Promise<string | null>;
+  setBundledPackHash?(packId: string, version: string, contentHash: string): Promise<void>;
 }

@@ -3,3 +3,4 @@ export * from "./migrations.ts";
 export * from "./sqlite.ts";
 export * from "./memory.ts";
 export * from "./sync.ts";
+export * from "./migrate.ts";

@@ -302,7 +302,7 @@ export function ExamReportView({
                 aria-label={chipLabel}
                 aria-current={active ? "true" : undefined}
                 onClick={() => selectQuestion(r.itemId)}
-                title={`Q${qNum} · ${TYPE_LABEL[r.type]} · Objective ${r.objectives.join(", ")}`}
+                title={`Q${qNum} · ${TYPE_LABEL[r.type]} · ${r.objectives.join(", ")}`}
               >
                 {r.grade.correct ? <CheckIcon size={11} /> : <CloseIcon size={11} />}
                 <span>Q{qNum}</span>

@@ -1241,6 +1241,26 @@ mod tests {
     }
 
     #[test]
+    fn tauri_capabilities_allow_sqlite_writes() {
+        let cap: Value = serde_json::from_str(include_str!("../capabilities/default.json"))
+            .expect("capabilities/default.json must be valid JSON");
+        let perms: Vec<&str> = cap["permissions"]
+            .as_array()
+            .expect("permissions must be an array")
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert!(
+            perms.contains(&"sql:default"),
+            "default capability must include sql:default"
+        );
+        assert!(
+            perms.contains(&"sql:allow-execute"),
+            "default capability must include sql:allow-execute so SQLite migrations and writes work"
+        );
+    }
+
+    #[test]
     fn parses_claude_model_catalog_with_versions_and_aliases() {
         let raw = r#"{
             "catalog": {

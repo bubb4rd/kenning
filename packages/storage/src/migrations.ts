@@ -1,7 +1,17 @@
+import {
+  GLICKO_DEFAULT_RD,
+  GLICKO_MAX_RD,
+  GLICKO_MIN_RD,
+  ratingFromScore,
+} from "@kenning/core";
+import type { SqlExecutor } from "./repository.ts";
+
 export interface Migration {
   version: number;
   name: string;
   statements: string[];
+  /** Optional post-DDL JS migration step (avoids non-portable SQL functions like ln()). */
+  migrate?: (db: SqlExecutor) => Promise<void>;
 }
 
 /**
@@ -137,5 +147,73 @@ export const MIGRATIONS: Migration[] = [
         created_at TEXT NOT NULL
       )`,
     ],
+  },
+  {
+    version: 2,
+    name: "002_meta_and_bundled_sync",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS app_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS bundled_pack_sync (
+        pack_id TEXT PRIMARY KEY,
+        version TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        synced_at TEXT NOT NULL
+      )`,
+    ],
+  },
+  {
+    version: 3,
+    name: "003_adaptive_engine",
+    statements: [
+      `ALTER TABLE response ADD COLUMN hint_used INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE response ADD COLUMN eliminated_count INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE mastery ADD COLUMN rating REAL NOT NULL DEFAULT 1500`,
+      `ALTER TABLE mastery ADD COLUMN rd REAL NOT NULL DEFAULT 220`,
+      `ALTER TABLE mastery ADD COLUMN volatility REAL NOT NULL DEFAULT 0.06`,
+      `ALTER TABLE mastery ADD COLUMN fluency REAL NOT NULL DEFAULT 0.5`,
+      `CREATE TABLE IF NOT EXISTS concept_mastery (
+        pack_id TEXT NOT NULL,
+        exam_code TEXT NOT NULL,
+        concept TEXT NOT NULL,
+        score REAL NOT NULL,
+        attempts INTEGER NOT NULL,
+        correct_count INTEGER NOT NULL,
+        lapses INTEGER NOT NULL DEFAULT 0,
+        rating REAL NOT NULL DEFAULT 1500,
+        rd REAL NOT NULL DEFAULT 220,
+        volatility REAL NOT NULL DEFAULT 0.06,
+        fluency REAL NOT NULL DEFAULT 0.5,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (pack_id, exam_code, concept)
+      )`,
+    ],
+    async migrate(db) {
+      const rows = await db.select<{
+        pack_id: string;
+        exam_code: string;
+        objective_id: string;
+        score: number;
+        attempts: number;
+      }>(`SELECT pack_id, exam_code, objective_id, score, attempts FROM mastery WHERE attempts > 0`);
+
+      for (const row of rows) {
+        const score = Number(row.score);
+        const attempts = Math.max(1, Number(row.attempts));
+        const rating = Number(ratingFromScore(score).toFixed(2));
+        const rd = Number(
+          Math.min(GLICKO_MAX_RD, Math.max(GLICKO_MIN_RD, GLICKO_DEFAULT_RD / Math.sqrt(1 + 0.45 * attempts))).toFixed(
+            2,
+          ),
+        );
+        await db.execute(
+          `UPDATE mastery SET rating = $1, rd = $2 WHERE pack_id = $3 AND exam_code = $4 AND objective_id = $5`,
+          [rating, rd, row.pack_id, row.exam_code, row.objective_id],
+        );
+      }
+    },
   },
 ];

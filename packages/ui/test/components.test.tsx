@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -336,6 +336,178 @@ describe("ItemView bodies", () => {
     const c2Input = screen.getByLabelText("Remote C2 IP address and port") as HTMLInputElement;
     expect(c2Input.placeholder).toBe("e.g. 127.0.0.1:8080");
     expect(c2Input.placeholder).not.toContain("203.0.113.89");
+  });
+
+  it("replaces the question area with the looped RephraseStage while AI rephrasing is active and restores grade on cancel", () => {
+    vi.useFakeTimers();
+    try {
+      const mcqItem = Item.parse({
+        id: "mcq-rephrase-1",
+        type: "mcq.single",
+        objectives: ["5.3"],
+        concepts: ["third-party-agreements"],
+        difficulty: 0.5,
+        provenance: PROVENANCE,
+        stem: "Which contractual document establishes measurable uptime targets?",
+        choices: [
+          { id: "a", text: "Memorandum of Understanding (MOU)", why: "Non-binding intent." },
+          { id: "b", text: "Service Level Agreement (SLA)", why: "Defines uptime and remedies." },
+        ],
+        answer: "b",
+        explanation: "SLAs define quantitative uptime targets and credits.",
+      });
+
+      function Harness() {
+        const [rephrasing, setRephrasing] = useState(false);
+        return (
+          <ItemView
+            item={mcqItem}
+            retryActions={{
+              onRephrase: () => setRephrasing(true),
+              onCancelRephrase: () => setRephrasing(false),
+              rephrasing,
+              rephraseModelLabel: "Gemini 4 Neon (High)",
+              rephraseModelId: "gemini-4-neon-high",
+              rephraseProviderLabel: "Antigravity CLI",
+              rephraseProviderKind: "Signed-in CLI",
+              rephraseModelIcon: <span data-testid="brand-mark">G</span>,
+            }}
+          />
+        );
+      }
+
+      const { container } = render(<Harness />);
+      // Answer wrong to trigger the smart retry bar with Rephrase (AI).
+      fireEvent.click(screen.getByLabelText(/Memorandum of Understanding/));
+      fireEvent.click(screen.getByRole("button", { name: /Check answer/ }));
+      expect(screen.getByText("Not quite · 0%")).toBeTruthy();
+
+      // Click Rephrase (AI) -> question area swaps to cardless fluid RephraseStage.
+      fireEvent.click(screen.getByRole("button", { name: /Rephrase \(AI\)/ }));
+      const article = container.querySelector("article.k-item");
+      expect(article?.classList.contains("is-rephrasing")).toBe(true);
+      expect(article?.getAttribute("aria-busy")).toBe("true");
+      // The clicked button unmounts; focus stays on the question instead of falling to <body>.
+      expect(document.activeElement).toBe(article);
+      // One stable announcement; the cycling copy is hidden from assistive tech.
+      expect(container.querySelector('.k-rephrase-stage [role="status"]')?.textContent).toBe(
+        "Writing a fresh version of this question with Gemini 4 Neon (High).",
+      );
+      expect(container.querySelector(".k-rephrase-status-wrap")?.getAttribute("aria-hidden")).toBe("true");
+      expect(container.querySelector("svg.k-rephrase-wave")).toBeTruthy();
+      expect(screen.getByText("Gemini 4 Neon (High)")).toBeTruthy();
+      expect(screen.queryByText("Antigravity CLI")).toBeNull();
+      expect(screen.queryByText("gemini-4-neon-high")).toBeNull();
+      expect(screen.getByTestId("brand-mark")).toBeTruthy();
+      expect(screen.getByText("Reading the core concept…")).toBeTruthy();
+      expect(screen.queryByText(/Which contractual document/)).toBeNull();
+
+      // Advances through states and shows elapsed time next to model name.
+      act(() => {
+        vi.advanceTimersByTime(2400);
+      });
+      expect(screen.getByText("Drafting a fresh scenario…")).toBeTruthy();
+      const modelRow = container.querySelector(".k-rephrase-model-row");
+      expect(modelRow?.textContent).toContain("Gemini 4 Neon (High)");
+      expect(modelRow?.textContent).toContain("2s");
+
+      act(() => {
+        vi.advanceTimersByTime(2400 * 4);
+      });
+      expect(screen.getByText("Reading the core concept…")).toBeTruthy();
+
+      // Pressing Escape cancels rephrasing and restores the graded question + feedback.
+      fireEvent.click(screen.getByRole("button", { name: /Cancel/ }));
+      expect(screen.queryByText("Reading the core concept…")).toBeNull();
+      expect(document.activeElement).toBe(article);
+      fireEvent.click(screen.getByRole("button", { name: /Rephrase \(AI\)/ }));
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByText("Reading the core concept…")).toBeNull();
+      expect(screen.getByText("Not quite · 0%")).toBeTruthy();
+      expect(screen.getByText(/Which contractual document/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("relabels an AI-rephrased item with the AI Rephrased badge, brand icon, and brand/model/version", () => {
+    const rephrasedItem = Item.parse({
+      id: "mcq-rephrase-1-rephrase-abc",
+      type: "mcq.single",
+      objectives: ["5.3"],
+      concepts: ["third-party-agreements"],
+      difficulty: 0.5,
+      provenance: {
+        ...PROVENANCE,
+        method: "ai_generated",
+        provider: "antigravity-cli",
+        rephrased: true,
+        brandLabel: "Google",
+        modelLabel: "Gemini 4 Neon (High)",
+        modelId: "gemini-4-neon-high",
+        providerLabel: "Antigravity CLI",
+      },
+      stem: "A cloud vendor misses its monthly availability guarantee. Which contract clauses determine the customer credit?",
+      choices: [
+        { id: "a", text: "Non-binding partnership charter", why: "Does not specify financial remedies." },
+        { id: "b", text: "Availability remedies defined in the service agreement", why: "Sets quantitative penalties and credits." },
+      ],
+      answer: "b",
+      explanation: "Service level commitments define measurable availability targets and remedies.",
+    });
+
+    const { container } = render(
+      <ItemView
+        item={rephrasedItem}
+        retryActions={{
+          rephrasedModelIcon: <span data-testid="rephrased-brand-icon">G</span>,
+        }}
+      />,
+    );
+
+    const pill = container.querySelector(".k-prov-ai-rephrased");
+    const modelMeta = container.querySelector(".k-prov-ai-model");
+    expect(pill?.textContent).toBe("AI Rephrased");
+    expect(pill?.querySelector('[data-testid="rephrased-brand-icon"]')).toBeNull();
+    expect(modelMeta?.querySelector('[data-testid="rephrased-brand-icon"]')).toBeTruthy();
+    expect(modelMeta?.textContent).toContain("Gemini 4 Neon (High)");
+    expect(modelMeta?.textContent).not.toContain("Google ·");
+    expect(screen.queryByText("Kenning Curated")).toBeNull();
+  });
+
+  it("reports hintOpened and eliminatedCount in onGraded assist telemetry even if the hint box is closed before submit", async () => {
+    const user = userEvent.setup();
+    const onGraded = vi.fn();
+    const mcq = Item.parse({
+      id: "mcq-assist-1",
+      type: "mcq.single",
+      objectives: ["1.1"],
+      concepts: ["tls"],
+      difficulty: 0.4,
+      provenance: PROVENANCE,
+      stem: "Which protocol secures HTTPS?",
+      choices: [
+        { id: "a", text: "TLS", why: "TLS encrypts HTTP traffic." },
+        { id: "b", text: "Telnet", why: "Plaintext remote shell." },
+        { id: "c", text: "SNMPv1", why: "Unencrypted management protocol." },
+      ],
+      answer: "a",
+      explanation: "HTTPS wraps HTTP in TLS.",
+    });
+
+    render(<ItemView item={mcq} onGraded={onGraded} />);
+
+    // Open hint, eliminate 1 distractor, then close the hint box before answering.
+    await user.click(screen.getByRole("button", { name: /^Hint$/i }));
+    await user.click(screen.getByRole("button", { name: /Eliminate 1 distractor/i }));
+    await user.click(screen.getByRole("button", { name: /^Hide hint$/i }));
+
+    await user.click(screen.getByRole("radio", { name: /TLS/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+
+    expect(onGraded).toHaveBeenCalledTimes(1);
+    expect(onGraded.mock.calls[0]?.[0]).toMatchObject({ correct: true, score: 1 });
+    expect(onGraded.mock.calls[0]?.[2]).toEqual({ hintOpened: true, eliminatedCount: 1 });
   });
 });
 

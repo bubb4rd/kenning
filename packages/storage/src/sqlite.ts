@@ -1,19 +1,31 @@
 import {
+  detectProbableSlip,
   EXAM_ELIGIBLE,
+  extractMultiItemConcepts,
+  GLICKO_DEFAULT_RATING,
+  GLICKO_DEFAULT_RD,
+  GLICKO_DEFAULT_VOLATILITY,
+  GLICKO_MAX_RD,
+  GLICKO_MIN_RD,
   gradeToRating,
   IS_PBQ,
   isReviewDue,
+  normalizeConceptKey,
+  normalizeFluency,
   normalizeObjectiveId,
   Pack,
+  ratingFromScore,
   scheduleReview,
   updateMastery,
   type AnyResponse,
+  type ConceptMastery,
   type ExamReport,
   type ExamSession,
   type Grade,
   type ObjectiveMastery,
   type ReviewCard,
 } from "@kenning/core";
+import type { MemorySnapshot } from "./memory.ts";
 import { MIGRATIONS } from "./migrations.ts";
 import type {
   ItemReport,
@@ -25,8 +37,37 @@ import type {
   StoredResponse,
 } from "./repository.ts";
 
+export interface SnapshotImportCounts {
+  packs: number;
+  responses: number;
+  mastery: number;
+  conceptMastery: number;
+  reviews: number;
+  examSessions: number;
+  reports: number;
+}
+
+const CONCEPT_MISS_WINDOW_MS = 14 * 86_400_000;
+
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function finiteOr(value: unknown, fallback: number): number {
+  if (value === null || value === undefined || value === "") return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function defaultRatingFor(score: number, attempts: number): number {
+  return attempts > 0 ? Number(ratingFromScore(score).toFixed(2)) : GLICKO_DEFAULT_RATING;
+}
+
+function defaultRdFor(attempts: number): number {
+  if (attempts <= 0) return GLICKO_DEFAULT_RD;
+  return Number(
+    Math.min(GLICKO_MAX_RD, Math.max(GLICKO_MIN_RD, GLICKO_DEFAULT_RD / Math.sqrt(1 + 0.45 * attempts))).toFixed(2),
+  );
 }
 
 export class SqliteRepository implements Repository {
@@ -48,115 +89,171 @@ export class SqliteRepository implements Repository {
   }
 
   async init(): Promise<void> {
-    await this.db.execute(
-      `CREATE TABLE IF NOT EXISTS schema_migrations (
-        version INTEGER PRIMARY KEY,
-        name TEXT NOT NULL,
-        applied_at TEXT NOT NULL
-      )`,
-    );
-    const applied = await this.db.select<{ version: number }>(
-      `SELECT version FROM schema_migrations`,
-    );
-    const appliedSet = new Set(applied.map((r) => Number(r.version)));
-
-    for (const migration of MIGRATIONS) {
-      if (appliedSet.has(migration.version)) continue;
-      for (const stmt of migration.statements) {
-        await this.db.execute(stmt);
-      }
+    return this.serialize(async () => {
       await this.db.execute(
-        `INSERT INTO schema_migrations (version, name, applied_at) VALUES ($1, $2, $3)`,
-        [migration.version, migration.name, new Date().toISOString()],
+        `CREATE TABLE IF NOT EXISTS schema_migrations (
+          version INTEGER PRIMARY KEY,
+          name TEXT NOT NULL,
+          applied_at TEXT NOT NULL
+        )`,
       );
-    }
+      const applied = await this.db.select<{ version: number }>(
+        `SELECT version FROM schema_migrations`,
+      );
+      const appliedSet = new Set(applied.map((r) => Number(r.version)));
+
+      for (const migration of MIGRATIONS) {
+        if (appliedSet.has(migration.version)) continue;
+        for (const stmt of migration.statements) {
+          const alterMatch = stmt.match(/^\s*ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)\b/i);
+          if (alterMatch) {
+            const [, table, column] = alterMatch;
+            const cols = await this.db.select<{ name: string }>(`PRAGMA table_info(${table})`);
+            if (cols.some((c) => c.name.toLowerCase() === column!.toLowerCase())) {
+              continue;
+            }
+            try {
+              await this.db.execute(stmt);
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : String(err);
+              if (!/duplicate column name/i.test(msg)) throw err;
+            }
+            continue;
+          }
+          await this.db.execute(stmt);
+        }
+        if (migration.migrate) {
+          await migration.migrate(this.db);
+        }
+        await this.db.execute(
+          `INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES ($1, $2, $3)`,
+          [migration.version, migration.name, new Date().toISOString()],
+        );
+      }
+    });
   }
 
   async upsertPack(pack: Pack): Promise<void> {
-    return this.serialize(async () => {
-      const now = new Date().toISOString();
+    return this.serialize(() => this.upsertPackUnserialized(pack, new Date().toISOString()));
+  }
+
+  private async upsertPackUnserialized(pack: Pack, installedAt: string): Promise<void> {
+    await this.db.execute(
+      `INSERT INTO course_pack (id, version, title, license, cert_name, cert_vendor, raw_json, installed_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT(id) DO UPDATE SET
+         version = excluded.version,
+         title = excluded.title,
+         license = excluded.license,
+         cert_name = excluded.cert_name,
+         cert_vendor = excluded.cert_vendor,
+         raw_json = excluded.raw_json,
+         installed_at = excluded.installed_at`,
+      [
+        pack.id,
+        pack.version,
+        pack.title,
+        pack.license,
+        pack.certification.name,
+        pack.certification.vendor,
+        JSON.stringify(pack),
+        installedAt,
+      ],
+    );
+
+    await this.db.execute(`DELETE FROM blueprint WHERE pack_id = $1`, [pack.id]);
+    await this.db.execute(`DELETE FROM domain WHERE pack_id = $1`, [pack.id]);
+    await this.db.execute(`DELETE FROM objective WHERE pack_id = $1`, [pack.id]);
+    await this.db.execute(`DELETE FROM item WHERE pack_id = $1`, [pack.id]);
+    await this.db.execute(`DELETE FROM item_objective WHERE pack_id = $1`, [pack.id]);
+
+    for (const exam of pack.exams) {
       await this.db.execute(
-        `INSERT INTO course_pack (id, version, title, license, cert_name, cert_vendor, raw_json, installed_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         ON CONFLICT(id) DO UPDATE SET
-           version = excluded.version,
-           title = excluded.title,
-           license = excluded.license,
-           cert_name = excluded.cert_name,
-           cert_vendor = excluded.cert_vendor,
-           raw_json = excluded.raw_json,
-           installed_at = excluded.installed_at`,
+        `INSERT INTO blueprint (pack_id, exam_code, title, max_questions, minutes, scale_min, scale_max, passing_score, pbq_first)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [
           pack.id,
-          pack.version,
-          pack.title,
-          pack.license,
-          pack.certification.name,
-          pack.certification.vendor,
-          JSON.stringify(pack),
-          now,
+          exam.code,
+          exam.title,
+          exam.blueprint.maxQuestions,
+          exam.blueprint.minutes,
+          exam.blueprint.scale.min,
+          exam.blueprint.scale.max,
+          exam.blueprint.passingScore,
+          exam.blueprint.pbqFirst ? 1 : 0,
         ],
       );
-
-      await this.db.execute(`DELETE FROM blueprint WHERE pack_id = $1`, [pack.id]);
-      await this.db.execute(`DELETE FROM domain WHERE pack_id = $1`, [pack.id]);
-      await this.db.execute(`DELETE FROM objective WHERE pack_id = $1`, [pack.id]);
-      await this.db.execute(`DELETE FROM item WHERE pack_id = $1`, [pack.id]);
-      await this.db.execute(`DELETE FROM item_objective WHERE pack_id = $1`, [pack.id]);
-
-      for (const exam of pack.exams) {
-        await this.db.execute(
-          `INSERT INTO blueprint (pack_id, exam_code, title, max_questions, minutes, scale_min, scale_max, passing_score, pbq_first)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-          [
+      if (exam.blueprint.domains.length > 0) {
+        await this.insertBatch(
+          "INSERT INTO domain (pack_id, exam_code, domain_id, title, weight) VALUES",
+          exam.blueprint.domains.map((domain) => [
             pack.id,
             exam.code,
-            exam.title,
-            exam.blueprint.maxQuestions,
-            exam.blueprint.minutes,
-            exam.blueprint.scale.min,
-            exam.blueprint.scale.max,
-            exam.blueprint.passingScore,
-            exam.blueprint.pbqFirst ? 1 : 0,
-          ],
+            domain.id,
+            domain.title,
+            domain.weight,
+          ]),
+          100,
         );
-        for (const domain of exam.blueprint.domains) {
-          await this.db.execute(
-            `INSERT INTO domain (pack_id, exam_code, domain_id, title, weight) VALUES ($1, $2, $3, $4, $5)`,
-            [pack.id, exam.code, domain.id, domain.title, domain.weight],
-          );
-        }
-        for (const obj of exam.objectives) {
-          await this.db.execute(
-            `INSERT INTO objective (pack_id, exam_code, objective_id, domain_id, title) VALUES ($1, $2, $3, $4, $5)`,
-            [pack.id, exam.code, obj.id, obj.domainId, obj.title],
-          );
-        }
       }
+      if (exam.objectives.length > 0) {
+        await this.insertBatch(
+          "INSERT INTO objective (pack_id, exam_code, objective_id, domain_id, title) VALUES",
+          exam.objectives.map((obj) => [pack.id, exam.code, obj.id, obj.domainId, obj.title]),
+          100,
+        );
+      }
+    }
 
+    if (pack.items.length > 0) {
+      await this.insertBatch(
+        "INSERT INTO item (pack_id, id, type, difficulty, exam_eligible, is_pbq, provenance_json, payload_json) VALUES",
+        pack.items.map((item) => [
+          pack.id,
+          item.id,
+          item.type,
+          item.difficulty,
+          EXAM_ELIGIBLE[item.type] ? 1 : 0,
+          IS_PBQ[item.type] ? 1 : 0,
+          JSON.stringify(item.provenance),
+          JSON.stringify(item),
+        ]),
+        50,
+      );
+
+      const itemObjRows: unknown[][] = [];
       for (const item of pack.items) {
-        await this.db.execute(
-          `INSERT INTO item (pack_id, id, type, difficulty, exam_eligible, is_pbq, provenance_json, payload_json)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [
-            pack.id,
-            item.id,
-            item.type,
-            item.difficulty,
-            EXAM_ELIGIBLE[item.type] ? 1 : 0,
-            IS_PBQ[item.type] ? 1 : 0,
-            JSON.stringify(item.provenance),
-            JSON.stringify(item),
-          ],
-        );
         for (const objId of item.objectives) {
-          await this.db.execute(
-            `INSERT OR IGNORE INTO item_objective (pack_id, item_id, objective_id) VALUES ($1, $2, $3)`,
-            [pack.id, item.id, objId],
-          );
+          itemObjRows.push([pack.id, item.id, objId]);
         }
       }
-    });
+      if (itemObjRows.length > 0) {
+        await this.insertBatch(
+          "INSERT OR IGNORE INTO item_objective (pack_id, item_id, objective_id) VALUES",
+          itemObjRows,
+          150,
+        );
+      }
+    }
+  }
+
+  private async insertBatch(prefixSql: string, rows: unknown[][], chunkSize: number): Promise<void> {
+    if (rows.length === 0) return;
+    const cols = rows[0]!.length;
+    for (let offset = 0; offset < rows.length; offset += chunkSize) {
+      const chunk = rows.slice(offset, offset + chunkSize);
+      const params: unknown[] = [];
+      const placeholders: string[] = [];
+      for (const row of chunk) {
+        const tuple: string[] = [];
+        for (let c = 0; c < cols; c++) {
+          params.push(row[c]);
+          tuple.push(`$${params.length}`);
+        }
+        placeholders.push(`(${tuple.join(", ")})`);
+      }
+      await this.db.execute(`${prefixSql} ${placeholders.join(", ")}`, params);
+    }
   }
 
   async deletePack(packId: string): Promise<void> {
@@ -168,9 +265,11 @@ export class SqliteRepository implements Repository {
       await this.db.execute(`DELETE FROM blueprint WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM response WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM mastery WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM concept_mastery WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM review_schedule WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM exam_session WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM item_report WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM bundled_pack_sync WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM course_pack WHERE id = $1`, [packId]);
     });
   }
@@ -218,10 +317,13 @@ export class SqliteRepository implements Repository {
       const id = input.id ?? makeId("resp");
       const createdAt = input.createdAt ?? new Date().toISOString();
       const elapsedMs = input.elapsedMs ?? 0;
+      const hintUsed = Boolean(input.hintUsed);
+      const eliminatedCount = Math.max(0, Math.floor(input.eliminatedCount ?? 0));
+      const assist = hintUsed || eliminatedCount > 0 ? { hintOpened: hintUsed, eliminatedCount } : undefined;
 
       await this.db.execute(
-        `INSERT INTO response (id, pack_id, exam_code, exam_session_id, item_id, mode, response_json, grade_json, score, correct, elapsed_ms, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        `INSERT INTO response (id, pack_id, exam_code, exam_session_id, item_id, mode, response_json, grade_json, score, correct, elapsed_ms, hint_used, eliminated_count, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
         [
           id,
           input.pack.id,
@@ -234,12 +336,61 @@ export class SqliteRepository implements Repository {
           input.grade.score,
           input.grade.correct ? 1 : 0,
           elapsedMs,
+          hintUsed ? 1 : 0,
+          eliminatedCount,
           createdAt,
         ],
       );
 
+      // Load previous FSRS card before updating so slip detection can cushion high-stability slips.
+      const existingCards = await this.db.select<ReviewRow>(
+        `SELECT * FROM review_schedule WHERE pack_id = $1 AND item_id = $2`,
+        [input.pack.id, input.item.id],
+      );
+      const prevCard = existingCards[0] ? rowToReviewCard(existingCards[0]) : null;
+      const fluency = elapsedMs > 0 ? normalizeFluency(input.item.type, elapsedMs).fluency : undefined;
+
       const exam = input.pack.exams.find((e) => e.code === input.examCode) ?? input.pack.exams[0];
+      const multiConcepts = exam ? extractMultiItemConcepts(exam, input.pack.items, 2) : new Set<string>();
+      const itemConceptKeys = [
+        ...new Set(input.item.concepts.map(normalizeConceptKey).filter((k) => multiConcepts.has(k))),
+      ];
+
+      let recentConceptMisses = 0;
+      if (exam && !input.grade.correct && itemConceptKeys.length > 0) {
+        const conceptSet = new Set(itemConceptKeys);
+        const matchingItemIds = new Set(
+          input.pack.items
+            .filter((it) => it.concepts.some((c) => conceptSet.has(normalizeConceptKey(c))))
+            .map((it) => it.id),
+        );
+        const nowMs = Date.parse(createdAt);
+        const cutoffIso = Number.isFinite(nowMs)
+          ? new Date(nowMs - CONCEPT_MISS_WINDOW_MS).toISOString()
+          : "";
+        const recentRows = await this.db.select<{ item_id: string }>(
+          `SELECT item_id FROM response
+           WHERE pack_id = $1 AND exam_code = $2 AND id != $3 AND correct = 0 AND created_at >= $4
+           ORDER BY created_at DESC LIMIT 100`,
+          [input.pack.id, exam.code, id, cutoffIso],
+        );
+        for (const row of recentRows) {
+          if (matchingItemIds.has(row.item_id)) recentConceptMisses += 1;
+        }
+      }
+      const isSlip = detectProbableSlip(
+        prevCard,
+        input.grade,
+        elapsedMs,
+        input.item.type,
+        undefined,
+        recentConceptMisses,
+        { item: input.item, response: input.response, assist },
+      );
+
+      let parentPriorRating = GLICKO_DEFAULT_RATING;
       if (exam) {
+        const objRatings: number[] = [];
         for (const ref of input.item.objectives) {
           const objId = normalizeObjectiveId(exam, ref);
           if (!objId) continue;
@@ -247,8 +398,13 @@ export class SqliteRepository implements Repository {
             score: number;
             attempts: number;
             correct_count: number;
+            rating?: number | null;
+            rd?: number | null;
+            volatility?: number | null;
+            fluency?: number | null;
+            updated_at: string;
           }>(
-            `SELECT score, attempts, correct_count FROM mastery
+            `SELECT score, attempts, correct_count, rating, rd, volatility, fluency, updated_at FROM mastery
              WHERE pack_id = $1 AND exam_code = $2 AND objective_id = $3`,
             [input.pack.id, exam.code, objId],
           );
@@ -257,30 +413,132 @@ export class SqliteRepository implements Repository {
                 score: Number(existingRows[0].score),
                 attempts: Number(existingRows[0].attempts),
                 correctCount: Number(existingRows[0].correct_count),
+                rating: existingRows[0].rating != null ? Number(existingRows[0].rating) : undefined,
+                rd: existingRows[0].rd != null ? Number(existingRows[0].rd) : undefined,
+                volatility: existingRows[0].volatility != null ? Number(existingRows[0].volatility) : undefined,
+                fluency: existingRows[0].fluency != null ? Number(existingRows[0].fluency) : undefined,
+                updatedAt: existingRows[0].updated_at,
               }
             : null;
-          const next = updateMastery(existing, input.item.difficulty, input.grade.score, input.grade.correct);
+          const next = updateMastery(existing, input.item.difficulty, input.grade.score, input.grade.correct, {
+            nowIso: createdAt,
+            prevUpdatedAt: existing?.updatedAt,
+            assist,
+            fluency,
+            isSlip,
+          });
+          objRatings.push(next.rating);
           await this.db.execute(
-            `INSERT INTO mastery (pack_id, exam_code, objective_id, score, attempts, correct_count, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)
+            `INSERT INTO mastery (pack_id, exam_code, objective_id, score, attempts, correct_count, rating, rd, volatility, fluency, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
              ON CONFLICT(pack_id, exam_code, objective_id) DO UPDATE SET
                score = excluded.score,
                attempts = excluded.attempts,
                correct_count = excluded.correct_count,
+               rating = excluded.rating,
+               rd = excluded.rd,
+               volatility = excluded.volatility,
+               fluency = excluded.fluency,
                updated_at = excluded.updated_at`,
-            [input.pack.id, exam.code, objId, next.score, next.attempts, next.correctCount, createdAt],
+            [
+              input.pack.id,
+              exam.code,
+              objId,
+              next.score,
+              next.attempts,
+              next.correctCount,
+              next.rating,
+              next.rd,
+              next.volatility,
+              next.fluency,
+              createdAt,
+            ],
+          );
+        }
+
+        if (objRatings.length > 0) {
+          parentPriorRating = objRatings.reduce((a, b) => a + b, 0) / objRatings.length;
+        }
+
+        // Update non-singleton concept mastery (>= 2 items in exam) with parent objective prior.
+        for (const concept of itemConceptKeys) {
+          const existingRows = await this.db.select<{
+            score: number;
+            attempts: number;
+            correct_count: number;
+            lapses?: number | null;
+            rating?: number | null;
+            rd?: number | null;
+            volatility?: number | null;
+            fluency?: number | null;
+            updated_at: string;
+          }>(
+            `SELECT score, attempts, correct_count, lapses, rating, rd, volatility, fluency, updated_at
+             FROM concept_mastery
+             WHERE pack_id = $1 AND exam_code = $2 AND concept = $3`,
+            [input.pack.id, exam.code, concept],
+          );
+          const existing = existingRows[0]
+            ? {
+                score: Number(existingRows[0].score),
+                attempts: Number(existingRows[0].attempts),
+                correctCount: Number(existingRows[0].correct_count),
+                lapses: existingRows[0].lapses != null ? Number(existingRows[0].lapses) : 0,
+                rating: existingRows[0].rating != null ? Number(existingRows[0].rating) : undefined,
+                rd: existingRows[0].rd != null ? Number(existingRows[0].rd) : undefined,
+                volatility: existingRows[0].volatility != null ? Number(existingRows[0].volatility) : undefined,
+                fluency: existingRows[0].fluency != null ? Number(existingRows[0].fluency) : undefined,
+                updatedAt: existingRows[0].updated_at,
+              }
+            : null;
+          const next = updateMastery(existing, input.item.difficulty, input.grade.score, input.grade.correct, {
+            nowIso: createdAt,
+            prevUpdatedAt: existing?.updatedAt,
+            assist,
+            fluency,
+            isSlip,
+            priorRating: parentPriorRating,
+          });
+          const nextLapses = (existing?.lapses ?? 0) + (!input.grade.correct && !isSlip ? 1 : 0);
+          await this.db.execute(
+            `INSERT INTO concept_mastery (pack_id, exam_code, concept, score, attempts, correct_count, lapses, rating, rd, volatility, fluency, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+             ON CONFLICT(pack_id, exam_code, concept) DO UPDATE SET
+               score = excluded.score,
+               attempts = excluded.attempts,
+               correct_count = excluded.correct_count,
+               lapses = excluded.lapses,
+               rating = excluded.rating,
+               rd = excluded.rd,
+               volatility = excluded.volatility,
+               fluency = excluded.fluency,
+               updated_at = excluded.updated_at`,
+            [
+              input.pack.id,
+              exam.code,
+              concept,
+              next.score,
+              next.attempts,
+              next.correctCount,
+              nextLapses,
+              next.rating,
+              next.rd,
+              next.volatility,
+              next.fluency,
+              createdAt,
+            ],
           );
         }
       }
 
-      // Update FSRS spaced-repetition schedule for this item.
-      const existingCards = await this.db.select<ReviewRow>(
-        `SELECT * FROM review_schedule WHERE pack_id = $1 AND item_id = $2`,
-        [input.pack.id, input.item.id],
-      );
-      const prevCard = existingCards[0] ? rowToReviewCard(existingCards[0]) : null;
-      const rating = gradeToRating(input.grade, elapsedMs, input.response);
-      const nextCard = scheduleReview(prevCard, input.pack.id, input.item.id, rating, createdAt);
+      // Update FSRS spaced-repetition schedule for this item with normalized fluency and slip guard.
+      const rating = gradeToRating(input.grade, elapsedMs, input.response, {
+        itemType: input.item.type,
+        assist,
+      });
+      const nextCard = scheduleReview(prevCard, input.pack.id, input.item.id, rating, createdAt, {
+        isSlip,
+      });
       await this.upsertReviewCard(nextCard);
 
       return {
@@ -295,6 +553,8 @@ export class SqliteRepository implements Repository {
         score: input.grade.score,
         correct: input.grade.correct,
         elapsedMs,
+        hintUsed,
+        eliminatedCount,
         createdAt,
       };
     });
@@ -331,6 +591,8 @@ export class SqliteRepository implements Repository {
       score: number;
       correct: number;
       elapsed_ms: number;
+      hint_used?: number;
+      eliminated_count?: number;
       created_at: string;
     }>(
       `SELECT * FROM response WHERE ${clauses.join(" AND ")} ORDER BY created_at DESC, rowid DESC${limitSql}`,
@@ -348,6 +610,8 @@ export class SqliteRepository implements Repository {
       score: Number(r.score),
       correct: Boolean(r.correct),
       elapsedMs: Number(r.elapsed_ms),
+      hintUsed: Boolean(r.hint_used),
+      eliminatedCount: r.eliminated_count != null ? Number(r.eliminated_count) : 0,
       createdAt: r.created_at,
     }));
   }
@@ -377,38 +641,135 @@ export class SqliteRepository implements Repository {
       score: number;
       attempts: number;
       correct_count: number;
+      rating?: number | null;
+      rd?: number | null;
+      volatility?: number | null;
+      fluency?: number | null;
       updated_at: string;
     }>(
       `SELECT * FROM mastery WHERE pack_id = $1 AND exam_code = $2 ORDER BY objective_id ASC`,
       [packId, examCode],
     );
-    return rows.map((r) => ({
-      packId: r.pack_id,
-      examCode: r.exam_code,
-      objectiveId: r.objective_id,
-      score: Number(r.score),
-      attempts: Number(r.attempts),
-      correctCount: Number(r.correct_count),
-      updatedAt: r.updated_at,
-    }));
+    return rows.map((r) => {
+      const score = Number(r.score);
+      const attempts = Number(r.attempts);
+      return {
+        packId: r.pack_id,
+        examCode: r.exam_code,
+        objectiveId: r.objective_id,
+        score,
+        attempts,
+        correctCount: Number(r.correct_count),
+        rating: finiteOr(r.rating, defaultRatingFor(score, attempts)),
+        rd: finiteOr(r.rd, defaultRdFor(attempts)),
+        volatility: finiteOr(r.volatility, GLICKO_DEFAULT_VOLATILITY),
+        fluency: finiteOr(r.fluency, 0.5),
+        updatedAt: r.updated_at,
+      };
+    });
   }
 
   async upsertMastery(mastery: ObjectiveMastery): Promise<void> {
+    const score = finiteOr(mastery.score, 0.5);
+    const attempts = Math.max(0, Math.floor(finiteOr(mastery.attempts, 0)));
+    const correctCount = Math.max(0, Math.floor(finiteOr(mastery.correctCount, 0)));
     await this.db.execute(
-      `INSERT INTO mastery (pack_id, exam_code, objective_id, score, attempts, correct_count, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO mastery (pack_id, exam_code, objective_id, score, attempts, correct_count, rating, rd, volatility, fluency, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT(pack_id, exam_code, objective_id) DO UPDATE SET
          score = excluded.score,
          attempts = excluded.attempts,
          correct_count = excluded.correct_count,
+         rating = excluded.rating,
+         rd = excluded.rd,
+         volatility = excluded.volatility,
+         fluency = excluded.fluency,
          updated_at = excluded.updated_at`,
       [
         mastery.packId,
         mastery.examCode,
         mastery.objectiveId,
-        mastery.score,
-        mastery.attempts,
-        mastery.correctCount,
+        score,
+        attempts,
+        correctCount,
+        finiteOr(mastery.rating, defaultRatingFor(score, attempts)),
+        finiteOr(mastery.rd, defaultRdFor(attempts)),
+        finiteOr(mastery.volatility, GLICKO_DEFAULT_VOLATILITY),
+        finiteOr(mastery.fluency, 0.5),
+        mastery.updatedAt,
+      ],
+    );
+  }
+
+  async getConceptMastery(packId: string, examCode: string): Promise<ConceptMastery[]> {
+    const rows = await this.db.select<{
+      pack_id: string;
+      exam_code: string;
+      concept: string;
+      score: number;
+      attempts: number;
+      correct_count: number;
+      lapses?: number | null;
+      rating?: number | null;
+      rd?: number | null;
+      volatility?: number | null;
+      fluency?: number | null;
+      updated_at: string;
+    }>(
+      `SELECT * FROM concept_mastery WHERE pack_id = $1 AND exam_code = $2 ORDER BY concept ASC`,
+      [packId, examCode],
+    );
+    return rows.map((r) => {
+      const score = Number(r.score);
+      const attempts = Number(r.attempts);
+      return {
+        packId: r.pack_id,
+        examCode: r.exam_code,
+        concept: r.concept,
+        score,
+        attempts,
+        correctCount: Number(r.correct_count),
+        lapses: r.lapses != null ? Number(r.lapses) : 0,
+        rating: finiteOr(r.rating, defaultRatingFor(score, attempts)),
+        rd: finiteOr(r.rd, defaultRdFor(attempts)),
+        volatility: finiteOr(r.volatility, GLICKO_DEFAULT_VOLATILITY),
+        fluency: finiteOr(r.fluency, 0.5),
+        updatedAt: r.updated_at,
+      };
+    });
+  }
+
+  async upsertConceptMastery(mastery: ConceptMastery): Promise<void> {
+    const concept = normalizeConceptKey(mastery.concept);
+    const score = finiteOr(mastery.score, 0.5);
+    const attempts = Math.max(0, Math.floor(finiteOr(mastery.attempts, 0)));
+    const correctCount = Math.max(0, Math.floor(finiteOr(mastery.correctCount, 0)));
+    const lapses = Math.max(0, Math.floor(finiteOr(mastery.lapses, 0)));
+    await this.db.execute(
+      `INSERT INTO concept_mastery (pack_id, exam_code, concept, score, attempts, correct_count, lapses, rating, rd, volatility, fluency, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       ON CONFLICT(pack_id, exam_code, concept) DO UPDATE SET
+         score = excluded.score,
+         attempts = excluded.attempts,
+         correct_count = excluded.correct_count,
+         lapses = excluded.lapses,
+         rating = excluded.rating,
+         rd = excluded.rd,
+         volatility = excluded.volatility,
+         fluency = excluded.fluency,
+         updated_at = excluded.updated_at`,
+      [
+        mastery.packId,
+        mastery.examCode,
+        concept,
+        score,
+        attempts,
+        correctCount,
+        lapses,
+        finiteOr(mastery.rating, defaultRatingFor(score, attempts)),
+        finiteOr(mastery.rd, defaultRdFor(attempts)),
+        finiteOr(mastery.volatility, GLICKO_DEFAULT_VOLATILITY),
+        finiteOr(mastery.fluency, 0.5),
         mastery.updatedAt,
       ],
     );
@@ -552,6 +913,291 @@ export class SqliteRepository implements Repository {
       note: r.note,
       createdAt: r.created_at,
     }));
+  }
+
+  async getBundledPackHash(packId: string): Promise<string | null> {
+    const rows = await this.db.select<{ content_hash: string }>(
+      `SELECT content_hash FROM bundled_pack_sync WHERE pack_id = $1`,
+      [packId],
+    );
+    return rows[0]?.content_hash ?? null;
+  }
+
+  async setBundledPackHash(packId: string, version: string, contentHash: string): Promise<void> {
+    await this.db.execute(
+      `INSERT INTO bundled_pack_sync (pack_id, version, content_hash, synced_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT(pack_id) DO UPDATE SET
+         version = excluded.version,
+         content_hash = excluded.content_hash,
+         synced_at = excluded.synced_at`,
+      [packId, version, contentHash, new Date().toISOString()],
+    );
+  }
+
+  async getMeta(key: string): Promise<string | null> {
+    const rows = await this.db.select<{ value: string }>(
+      `SELECT value FROM app_meta WHERE key = $1`,
+      [key],
+    );
+    return rows[0]?.value ?? null;
+  }
+
+  async setMeta(key: string, value: string): Promise<void> {
+    await this.db.execute(
+      `INSERT INTO app_meta (key, value, updated_at)
+       VALUES ($1, $2, $3)
+       ON CONFLICT(key) DO UPDATE SET
+         value = excluded.value,
+         updated_at = excluded.updated_at`,
+      [key, value, new Date().toISOString()],
+    );
+  }
+
+  async hasAnyData(): Promise<boolean> {
+    const rows = await this.db.select<{ has_data: number }>(
+      `SELECT (
+         EXISTS(SELECT 1 FROM course_pack) OR
+         EXISTS(SELECT 1 FROM response) OR
+         EXISTS(SELECT 1 FROM mastery) OR
+         EXISTS(SELECT 1 FROM concept_mastery) OR
+         EXISTS(SELECT 1 FROM review_schedule) OR
+         EXISTS(SELECT 1 FROM exam_session) OR
+         EXISTS(SELECT 1 FROM item_report)
+       ) AS has_data`,
+    );
+    return Boolean(rows[0]?.has_data);
+  }
+
+  /**
+   * Idempotently import a raw MemoryRepository snapshot (e.g. from localStorage) into SQLite
+   * without recomputing mastery or FSRS schedules. Legacy mastery entries missing Glicko-2
+   * rating/rd fields are backfilled from score/attempts so adaptive scoring does not reset.
+   */
+  async importSnapshot(snapshot: Partial<MemorySnapshot>): Promise<SnapshotImportCounts> {
+    return this.serialize(async () => {
+      const counts: SnapshotImportCounts = {
+        packs: 0,
+        responses: 0,
+        mastery: 0,
+        conceptMastery: 0,
+        reviews: 0,
+        examSessions: 0,
+        reports: 0,
+      };
+
+      const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+        Boolean(v && typeof v === "object" && !Array.isArray(v));
+      const isNonEmptyString = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+      const nowIso = new Date().toISOString();
+
+      const packEntries = isPlainObject(snapshot.packs) ? Object.values(snapshot.packs) : [];
+      for (const entry of packEntries) {
+        if (!isPlainObject(entry) || !entry.pack) continue;
+        const parsed = Pack.safeParse(entry.pack);
+        if (!parsed.success) continue;
+        const installedAt = isNonEmptyString(entry.installedAt) ? entry.installedAt : nowIso;
+        await this.upsertPackUnserialized(parsed.data, installedAt);
+        counts.packs++;
+      }
+
+      const rawResponses = Array.isArray(snapshot.responses) ? snapshot.responses : [];
+      const validResponses = rawResponses.filter(
+        (r): r is StoredResponse =>
+          isPlainObject(r) &&
+          isNonEmptyString(r.id) &&
+          isNonEmptyString(r.packId) &&
+          isNonEmptyString(r.examCode) &&
+          isNonEmptyString(r.itemId) &&
+          isNonEmptyString(r.mode) &&
+          isNonEmptyString(r.createdAt) &&
+          r.response != null &&
+          r.grade != null,
+      );
+      if (validResponses.length > 0) {
+        await this.insertBatch(
+          `INSERT OR IGNORE INTO response (id, pack_id, exam_code, exam_session_id, item_id, mode, response_json, grade_json, score, correct, elapsed_ms, hint_used, eliminated_count, created_at) VALUES`,
+          validResponses.map((r) => [
+            r.id,
+            r.packId,
+            r.examCode,
+            isNonEmptyString(r.examSessionId) ? r.examSessionId : null,
+            r.itemId,
+            r.mode,
+            JSON.stringify(r.response),
+            JSON.stringify(r.grade),
+            finiteOr(r.score, r.correct ? 1 : 0),
+            r.correct ? 1 : 0,
+            Math.max(0, Math.floor(finiteOr(r.elapsedMs, 0))),
+            r.hintUsed ? 1 : 0,
+            Math.max(0, Math.floor(finiteOr(r.eliminatedCount, 0))),
+            r.createdAt,
+          ]),
+          50,
+        );
+        counts.responses = validResponses.length;
+      }
+
+      const masteryEntries = isPlainObject(snapshot.mastery) ? Object.values(snapshot.mastery) : [];
+      for (const m of masteryEntries) {
+        if (
+          !isPlainObject(m) ||
+          !isNonEmptyString(m.packId) ||
+          !isNonEmptyString(m.examCode) ||
+          !isNonEmptyString(m.objectiveId)
+        ) {
+          continue;
+        }
+        const score = finiteOr(m.score, 0.5);
+        const attempts = Math.max(0, Math.floor(finiteOr(m.attempts, 0)));
+        const correctCount = Math.max(0, Math.floor(finiteOr(m.correctCount, 0)));
+        await this.upsertMastery({
+          packId: m.packId,
+          examCode: m.examCode,
+          objectiveId: m.objectiveId,
+          score,
+          attempts,
+          correctCount,
+          rating: finiteOr(m.rating, defaultRatingFor(score, attempts)),
+          rd: finiteOr(m.rd, defaultRdFor(attempts)),
+          volatility: finiteOr(m.volatility, GLICKO_DEFAULT_VOLATILITY),
+          fluency: finiteOr(m.fluency, 0.5),
+          updatedAt: isNonEmptyString(m.updatedAt) ? m.updatedAt : nowIso,
+        });
+        counts.mastery++;
+      }
+
+      const conceptEntries = isPlainObject(snapshot.conceptMastery) ? Object.values(snapshot.conceptMastery) : [];
+      for (const cm of conceptEntries) {
+        if (
+          !isPlainObject(cm) ||
+          !isNonEmptyString(cm.packId) ||
+          !isNonEmptyString(cm.examCode) ||
+          !isNonEmptyString(cm.concept)
+        ) {
+          continue;
+        }
+        const score = finiteOr(cm.score, 0.5);
+        const attempts = Math.max(0, Math.floor(finiteOr(cm.attempts, 0)));
+        const correctCount = Math.max(0, Math.floor(finiteOr(cm.correctCount, 0)));
+        const lapses = Math.max(0, Math.floor(finiteOr(cm.lapses, 0)));
+        await this.upsertConceptMastery({
+          packId: cm.packId,
+          examCode: cm.examCode,
+          concept: cm.concept,
+          score,
+          attempts,
+          correctCount,
+          lapses,
+          rating: finiteOr(cm.rating, defaultRatingFor(score, attempts)),
+          rd: finiteOr(cm.rd, defaultRdFor(attempts)),
+          volatility: finiteOr(cm.volatility, GLICKO_DEFAULT_VOLATILITY),
+          fluency: finiteOr(cm.fluency, 0.5),
+          updatedAt: isNonEmptyString(cm.updatedAt) ? cm.updatedAt : nowIso,
+        });
+        counts.conceptMastery++;
+      }
+
+      const reviewEntries = isPlainObject(snapshot.reviews) ? Object.values(snapshot.reviews) : [];
+      for (const card of reviewEntries) {
+        if (
+          !isPlainObject(card) ||
+          !isNonEmptyString(card.packId) ||
+          !isNonEmptyString(card.itemId) ||
+          !isNonEmptyString(card.dueAt)
+        ) {
+          continue;
+        }
+        await this.upsertReviewCard({
+          packId: card.packId,
+          itemId: card.itemId,
+          dueAt: card.dueAt,
+          stability: Math.max(0, finiteOr(card.stability, 1)),
+          difficulty: Math.max(1, finiteOr(card.difficulty, 5)),
+          reps: Math.max(0, Math.floor(finiteOr(card.reps, 0))),
+          lapses: Math.max(0, Math.floor(finiteOr(card.lapses, 0))),
+          updatedAt: isNonEmptyString(card.updatedAt) ? card.updatedAt : card.dueAt,
+        });
+        counts.reviews++;
+      }
+
+      const validStatuses = new Set<ExamSession["status"]>(["in_progress", "completed", "abandoned"]);
+      const sessionEntries = isPlainObject(snapshot.examSessions) ? Object.values(snapshot.examSessions) : [];
+      for (const session of sessionEntries) {
+        if (
+          !isPlainObject(session) ||
+          !isNonEmptyString(session.id) ||
+          !isNonEmptyString(session.packId) ||
+          !isNonEmptyString(session.examCode) ||
+          !isNonEmptyString(session.startedAt) ||
+          !validStatuses.has(session.status as ExamSession["status"])
+        ) {
+          continue;
+        }
+        await this.saveExamSession({
+          id: session.id,
+          packId: session.packId,
+          examCode: session.examCode,
+          status: session.status as ExamSession["status"],
+          strict: Boolean(session.strict),
+          durationSeconds: Math.max(0, Math.floor(finiteOr(session.durationSeconds, 0))),
+          remainingSeconds: Math.max(0, Math.floor(finiteOr(session.remainingSeconds, 0))),
+          itemIds: Array.isArray(session.itemIds) ? (session.itemIds as string[]) : [],
+          answers: isPlainObject(session.answers) ? (session.answers as ExamSession["answers"]) : {},
+          flaggedIds: Array.isArray(session.flaggedIds) ? (session.flaggedIds as string[]) : [],
+          timePerItemMs: isPlainObject(session.timePerItemMs)
+            ? (session.timePerItemMs as Record<string, number>)
+            : {},
+          currentIndex: Math.max(0, Math.floor(finiteOr(session.currentIndex, 0))),
+          report: isPlainObject(session.report) ? (session.report as unknown as ExamSession["report"]) : null,
+          startedAt: session.startedAt,
+          completedAt: isNonEmptyString(session.completedAt) ? session.completedAt : null,
+          updatedAt: isNonEmptyString(session.updatedAt) ? session.updatedAt : session.startedAt,
+        });
+        counts.examSessions++;
+      }
+
+      const rawReports = Array.isArray(snapshot.reports) ? snapshot.reports : [];
+      const validReports = rawReports.filter(
+        (r): r is ItemReport =>
+          isPlainObject(r) &&
+          isNonEmptyString(r.id) &&
+          isNonEmptyString(r.packId) &&
+          isNonEmptyString(r.itemId) &&
+          isNonEmptyString(r.reason),
+      );
+      if (validReports.length > 0) {
+        await this.insertBatch(
+          `INSERT OR IGNORE INTO item_report (id, pack_id, item_id, reason, note, created_at) VALUES`,
+          validReports.map((r) => [
+            r.id,
+            r.packId,
+            r.itemId,
+            r.reason,
+            typeof r.note === "string" ? r.note : "",
+            isNonEmptyString(r.createdAt) ? r.createdAt : nowIso,
+          ]),
+          100,
+        );
+        counts.reports = validReports.length;
+      }
+
+      if (isPlainObject(snapshot.bundledSync)) {
+        for (const [packId, entry] of Object.entries(snapshot.bundledSync)) {
+          if (
+            !isNonEmptyString(packId) ||
+            !isPlainObject(entry) ||
+            !isNonEmptyString(entry.version) ||
+            !isNonEmptyString(entry.contentHash)
+          ) {
+            continue;
+          }
+          await this.setBundledPackHash(packId, entry.version, entry.contentHash);
+        }
+      }
+
+      return counts;
+    });
   }
 }
 

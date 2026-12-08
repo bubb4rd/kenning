@@ -1,15 +1,18 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { AIConfig } from "@kenning/ai";
+import type { AIConfig, DetectedModelEntry, ProviderId } from "@kenning/ai";
 import {
   createItemVariant,
   findSiblingItem,
+  formatTutorDiagnosticContext,
   IS_PBQ,
   normalizeObjectiveId,
   TYPE_LABEL,
   type AnyResponse,
+  type AttemptAssist,
   type Grade,
   type Item,
+  type LearnerProfile,
   type ObjectiveMastery,
   type Pack,
 } from "@kenning/core";
@@ -36,7 +39,9 @@ import {
   StreakPill,
   type RetryActions,
 } from "@kenning/ui";
+import { BrandGlyph } from "./ProviderBrandLogos.tsx";
 import { TutorDrawer } from "./TutorDrawer.tsx";
+import { useActiveTimer } from "./useActiveTimer.ts";
 import { useRephrase } from "./useRephrase.ts";
 
 type LearnStage = "walkthrough" | "recall" | "applied" | "mistakes" | "done";
@@ -249,7 +254,11 @@ export function LearnView({
   pack,
   examCode,
   masteries,
+  learnerProfile = null,
+  initialObjectiveId = null,
+  onConsumeInitialObjective,
   aiConfig,
+  detectedModelsByProvider,
   repo,
   onGraded,
   onOpenSettings,
@@ -258,7 +267,11 @@ export function LearnView({
   pack: Pack;
   examCode: string;
   masteries: ObjectiveMastery[];
+  learnerProfile?: LearnerProfile | null;
+  initialObjectiveId?: string | null;
+  onConsumeInitialObjective?: () => void;
   aiConfig: AIConfig;
+  detectedModelsByProvider?: Partial<Record<ProviderId, DetectedModelEntry[]>>;
   repo: Repository;
   onGraded: () => Promise<void>;
   onOpenSettings?: () => void;
@@ -269,8 +282,11 @@ export function LearnView({
   const drawerDomainIdPrefix = useId();
   const syllabusDrawerId = useId();
 
-  // Open on the first objective not started yet; once all are, the weakest one.
+  // Open on the requested objective, or the first objective not started yet; once all are, the weakest one.
   const [objectiveId, setObjectiveId] = useState(() => {
+    if (initialObjectiveId && exam.objectives.some((o) => o.id === initialObjectiveId)) {
+      return initialObjectiveId;
+    }
     if (exam.objectives.length === 0) return "";
     const unstarted = exam.objectives.find((o) => !(masteryByObj.get(o.id)?.attempts ?? 0));
     if (unstarted) return unstarted.id;
@@ -297,8 +313,8 @@ export function LearnView({
   const [readingsOpen, setReadingsOpen] = useState(false);
   const [showAllConcepts, setShowAllConcepts] = useState(false);
 
-  const rephrase = useRephrase(aiConfig);
-  const openedAt = useRef(Date.now());
+  const rephrase = useRephrase(aiConfig, detectedModelsByProvider);
+  const activeTimer = useActiveTimer();
   const userNavigatedRef = useRef(false);
   const lessonHeadingRef = useRef<HTMLHeadingElement>(null);
   const syllabusTriggerRef = useRef<HTMLButtonElement>(null);
@@ -450,8 +466,7 @@ export function LearnView({
   // Every step transition calls this, which also drops any in-flight rephrase response.
   const clearRephraseState = rephrase.reset;
 
-  const selectObjective = (nextId: string) => {
-    userNavigatedRef.current = true;
+  const resetLesson = (nextId: string) => {
     setObjectiveId(nextId);
     setStage("walkthrough");
     setRecallIndex(0);
@@ -468,10 +483,27 @@ export function LearnView({
     setReadingsOpen(false);
     setShowAllConcepts(false);
     setSyllabusOpen(false);
-    setNavFocusToken((t) => t + 1);
     clearRephraseState();
-    openedAt.current = Date.now();
+    activeTimer.reset();
   };
+
+  const selectObjective = (nextId: string) => {
+    userNavigatedRef.current = true;
+    resetLesson(nextId);
+    setNavFocusToken((t) => t + 1);
+  };
+
+  const onConsumeRef = useRef(onConsumeInitialObjective);
+  onConsumeRef.current = onConsumeInitialObjective;
+
+  // A deep link (e.g. the Practice pivot banner) restarts the lesson on that objective.
+  useEffect(() => {
+    if (!initialObjectiveId) return;
+    if (exam.objectives.some((o) => o.id === initialObjectiveId)) {
+      resetLesson(initialObjectiveId);
+    }
+    onConsumeRef.current?.();
+  }, [initialObjectiveId, exam.objectives]); // once per deep link; resetLesson identity changes every render
 
   const toggleTakeaway = (index: number) => {
     setCheckedTakeaways((prev) => (prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index]));
@@ -487,11 +519,11 @@ export function LearnView({
     setLastAttempt(null);
     if (target === "recall") setRecallIndex(0);
     setStage(target);
-    openedAt.current = Date.now();
+    activeTimer.reset();
   };
 
-  const recordItemGrade = async (item: Item, g: Grade, response: AnyResponse) => {
-    const elapsedMs = Math.max(0, Date.now() - openedAt.current);
+  const recordItemGrade = async (item: Item, g: Grade, response: AnyResponse, assist?: AttemptAssist) => {
+    const elapsedMs = activeTimer.getElapsedMs();
     await repo.recordResponse({
       pack,
       examCode: exam.code,
@@ -500,6 +532,8 @@ export function LearnView({
       response,
       grade: g,
       elapsedMs,
+      hintUsed: assist?.hintOpened,
+      eliminatedCount: assist?.eliminatedCount,
     });
     setSessionScores((s) => [...s, g.score]);
     setLessonStreak((st) => (g.correct ? st + 1 : 0));
@@ -529,7 +563,7 @@ export function LearnView({
     setGradedCurrent(false);
     setLastGradeCorrect(false);
     setLastAttempt(null);
-    openedAt.current = Date.now();
+    activeTimer.reset();
     if (lessonMistakes.length === 0) {
       finishLesson();
       return;
@@ -574,7 +608,7 @@ export function LearnView({
     setGradedCurrent(false);
     setLastGradeCorrect(false);
     setLastAttempt(null);
-    openedAt.current = Date.now();
+    activeTimer.reset();
     if (recallItems.length > 0) {
       setRecallIndex(0);
       setStage("recall");
@@ -591,7 +625,7 @@ export function LearnView({
     setGradedCurrent(false);
     setLastGradeCorrect(false);
     setLastAttempt(null);
-    openedAt.current = Date.now();
+    activeTimer.reset();
     if (recallIndex + 1 < recallItems.length) {
       setRecallIndex(recallIndex + 1);
     } else if (appliedItem) {
@@ -606,7 +640,7 @@ export function LearnView({
     clearRephraseState();
     setGradedCurrent(false);
     setLastAttempt(null);
-    openedAt.current = Date.now();
+    activeTimer.reset();
     const current = mistakeQueue[0];
     if (!current) {
       finishLesson();
@@ -637,20 +671,37 @@ export function LearnView({
     setLastGradeCorrect(false);
   };
 
-  const handleRephrase = (target: Item) => {
-    void rephrase.request(target, () => {
-      setGradedCurrent(false);
-      setLastAttempt(null);
-      openedAt.current = Date.now();
-    });
+  const handleRephrase = (baseItem: Item, sourceItem: Item) => {
+    void rephrase.request(
+      sourceItem,
+      () => {
+        setGradedCurrent(false);
+        setLastAttempt(null);
+        activeTimer.reset();
+      },
+      baseItem.id,
+    );
   };
 
   const buildRetryActions = (target: Item): RetryActions | undefined => {
     if (!rephrase.canRephrase(target)) return undefined;
+    const currentPresented = rephrase.rewriteFor(target.id) ?? target;
+    const rephrasedBrand = rephrase.rewriteBrandFor(target.id);
     return {
-      onRephrase: () => handleRephrase(target),
+      onRephrase: () => handleRephrase(target, currentPresented),
       rephrasing: rephrase.isPending(target.id),
       rephraseError: rephrase.errorFor(target.id),
+      onCancelRephrase: rephrase.cancel,
+      rephraseModelLabel: rephrase.modelLabel ?? undefined,
+      rephraseModelId: rephrase.modelId ?? undefined,
+      rephraseProviderLabel: rephrase.providerLabel ?? undefined,
+      rephraseProviderKind: rephrase.providerKindLabel ?? undefined,
+      rephraseModelIcon: rephrase.modelBrand ? (
+        <BrandGlyph brand={rephrase.modelBrand} size={rephrase.modelBrand === "acp" ? 22 : 18} />
+      ) : undefined,
+      rephrasedModelIcon: rephrasedBrand ? (
+        <BrandGlyph brand={rephrasedBrand} size={rephrasedBrand === "acp" ? 15 : 13} />
+      ) : undefined,
     };
   };
 
@@ -1175,7 +1226,6 @@ export function LearnView({
                 <strong>{TYPE_LABEL[recallItems[recallIndex]!.type]}</strong>
               </span>
               <div className="stage-meta-actions">
-                {rephrasedOverride && <StatusBadge status="info" label="AI rephrased" />}
                 <Button variant="quiet" size="sm" onClick={() => jumpToStage("walkthrough")}>
                   Back to notes
                 </Button>
@@ -1186,7 +1236,7 @@ export function LearnView({
               item={rephrasedOverride ?? recallItems[recallIndex]!}
               streak={lessonStreak}
               retryActions={buildRetryActions(recallItems[recallIndex]!)}
-              onGraded={(g, r) => void recordItemGrade(recallItems[recallIndex]!, g, r)}
+              onGraded={(g, r, assist) => void recordItemGrade(recallItems[recallIndex]!, g, r, assist)}
               hotkeys={singleKeyShortcuts}
               onNext={advanceFromRecall}
               nextLabel={
@@ -1214,7 +1264,6 @@ export function LearnView({
                 Applied question, <strong>{TYPE_LABEL[appliedItem.type]}</strong>
               </span>
               <div className="stage-meta-actions">
-                {rephrasedOverride && <StatusBadge status="info" label="AI rephrased" />}
                 <Button variant="quiet" size="sm" onClick={() => jumpToStage("walkthrough")}>
                   Back to notes
                 </Button>
@@ -1225,7 +1274,7 @@ export function LearnView({
               item={rephrasedOverride ?? appliedItem}
               streak={lessonStreak}
               retryActions={buildRetryActions(appliedItem)}
-              onGraded={(g, r) => void recordItemGrade(appliedItem, g, r)}
+              onGraded={(g, r, assist) => void recordItemGrade(appliedItem, g, r, assist)}
               hotkeys={singleKeyShortcuts}
               onNext={enterMistakesOrFinish}
               nextLabel={
@@ -1253,7 +1302,6 @@ export function LearnView({
                   status={mistakeQueue[0].mode === "sibling" ? "info" : "learning"}
                   label={mistakeQueue[0].reason}
                 />
-                {rephrasedOverride && <StatusBadge status="info" label="AI rephrased" />}
                 {!gradedCurrent && (
                   <Button variant="quiet" size="sm" onClick={finishLesson}>
                     Skip to summary
@@ -1266,11 +1314,12 @@ export function LearnView({
               item={rephrasedOverride ?? mistakeQueue[0].presentedItem}
               streak={lessonStreak}
               retryActions={buildRetryActions(mistakeQueue[0].presentedItem)}
-              onGraded={(g, r) =>
+              onGraded={(g, r, assist) =>
                 void recordItemGrade(
                   mistakeQueue[0]!.mode === "sibling" ? mistakeQueue[0]!.presentedItem : mistakeQueue[0]!.baseItem,
                   g,
                   r,
+                  assist,
                 )
               }
               hotkeys={singleKeyShortcuts}
@@ -1282,12 +1331,13 @@ export function LearnView({
           </section>
         )}
 
-        {stepItem && onOpenSettings && (
+        {stepItem && onOpenSettings && !rephrase.isPending(stepItem.id) && (
           <TutorDrawer
             item={rephrasedOverride ?? stepItem}
             aiConfig={aiConfig}
             lastGrade={lastAttempt?.itemId === (rephrasedOverride ?? stepItem).id ? lastAttempt.grade : null}
             lastResponse={lastAttempt?.itemId === (rephrasedOverride ?? stepItem).id ? lastAttempt.response : null}
+            diagnosticContext={formatTutorDiagnosticContext(learnerProfile, stepItem, exam)}
             onOpenSettings={onOpenSettings}
           />
         )}

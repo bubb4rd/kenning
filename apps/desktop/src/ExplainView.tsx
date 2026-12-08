@@ -1,6 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { gradeExplainItBack, type AIConfig, type ExplainItBackFeedback } from "@kenning/ai";
-import { normalizeObjectiveId, updateMastery, type ObjectiveMastery, type Pack } from "@kenning/core";
+import {
+  normalizeObjectiveId,
+  updateMastery,
+  type LearnerProfile,
+  type ObjectiveMastery,
+  type Pack,
+} from "@kenning/core";
 import type { Repository } from "@kenning/storage";
 import { Button, CheckCircleIcon, CpuIcon, GearIcon, Select, StatusBadge } from "@kenning/ui";
 import { buildProvider } from "./aiRuntime.ts";
@@ -21,6 +27,9 @@ export function ExplainView({
   aiConfig,
   repo,
   masteries,
+  learnerProfile = null,
+  initialObjectiveId = null,
+  onConsumeInitialObjective,
   onMasteryChanged,
   onOpenSettings,
 }: {
@@ -29,11 +38,19 @@ export function ExplainView({
   aiConfig: AIConfig;
   repo?: Repository;
   masteries?: ObjectiveMastery[];
+  learnerProfile?: LearnerProfile | null;
+  initialObjectiveId?: string | null;
+  onConsumeInitialObjective?: () => void;
   onMasteryChanged?: () => Promise<void>;
   onOpenSettings: () => void;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
-  const [objectiveId, setObjectiveId] = useState(exam.objectives[0]!.id);
+  const [objectiveId, setObjectiveId] = useState(() => {
+    if (initialObjectiveId && exam.objectives.some((o) => o.id === initialObjectiveId)) {
+      return initialObjectiveId;
+    }
+    return exam.objectives[0]!.id;
+  });
   const [draft, setDraft] = useState("");
 
   const [checklistOpen, setChecklistOpen] = useState(false);
@@ -43,6 +60,23 @@ export function ExplainView({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiFeedback, setAiFeedback] = useState<ExplainItBackFeedback | null>(null);
+
+  const onConsumeRef = useRef(onConsumeInitialObjective);
+  onConsumeRef.current = onConsumeInitialObjective;
+
+  useEffect(() => {
+    if (!initialObjectiveId) return;
+    if (exam.objectives.some((o) => o.id === initialObjectiveId)) {
+      setObjectiveId(initialObjectiveId);
+      setDraft("");
+      setChecklistOpen(false);
+      setCheckedFacts({});
+      setSelfSaved(false);
+      setAiFeedback(null);
+      setAiError(null);
+    }
+    onConsumeRef.current?.();
+  }, [initialObjectiveId, exam.objectives]);
 
   const objective = exam.objectives.find((o) => o.id === objectiveId) ?? exam.objectives[0]!;
 
@@ -91,6 +125,10 @@ export function ExplainView({
       score: next.score,
       attempts: next.attempts,
       correctCount: next.correctCount,
+      rating: next.rating,
+      rd: next.rd,
+      volatility: next.volatility,
+      fluency: next.fluency,
       updatedAt: new Date().toISOString(),
     });
     if (onMasteryChanged) await onMasteryChanged();
@@ -108,9 +146,29 @@ export function ExplainView({
     setAiFeedback(null);
     try {
       const provider = buildProvider(aiConfig.activeProviderId, aiConfig);
+      const diagnosticFacts = [...referenceFacts];
+      if (learnerProfile) {
+        const bottlenecks = learnerProfile.bottleneckConcepts.filter((b) =>
+          b.objectiveIds.includes(objective.id),
+        );
+        if (bottlenecks.length > 0) {
+          diagnosticFacts.push(
+            `Learner recurring bottleneck concepts on this objective: ${bottlenecks
+              .slice(0, 3)
+              .map((b) => `${b.displayLabel} (${Math.round(b.score * 100)}%)`)
+              .join(", ")}. Check whether their explanation clears these up.`,
+          );
+        }
+        const spin = learnerProfile.wheelSpinning.find((w) => w.objectiveId === objective.id);
+        if (spin) {
+          diagnosticFacts.push(
+            `Learner recently missed ${spin.recentMisses}/${spin.recentAttempts} questions on ${spin.label}. Highlight any lingering misconception clearly.`,
+          );
+        }
+      }
       const fb = await gradeExplainItBack(provider, {
         topicTitle: `${objective.id} ${objective.title}`,
-        referenceFacts,
+        referenceFacts: diagnosticFacts,
         userExplanation: draft.trim(),
       });
       setAiFeedback(fb);

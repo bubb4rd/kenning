@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { Pack } from "@kenning/core";
+import { Item, Pack } from "@kenning/core";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
 import {
   AIPolicyError,
@@ -8,6 +8,7 @@ import {
   assertAcpCommandAllowed,
   assertProviderAllowed,
   canRephraseItem,
+  checkRephraseOriginality,
   createProviderAdapter,
   DEFAULT_AI_CONFIG,
   detectApiKeyProvider,
@@ -583,7 +584,7 @@ describe("runtime AI item generation and Explain-it-Back", () => {
     expect(reply.keyTakeaway).toContain("implicit deny");
   });
 
-  it("rephrases a missed item into a valid, shuffled variant stamped with AI provenance", async () => {
+  it("rephrases a missed item into a genuinely fresh, shuffled variant stamped with AI brand/model provenance", async () => {
     const pack = Pack.parse(rawSecPlus);
     const mcq = pack.items.find((i) => i.type === "mcq.single")!;
     if (mcq.type !== "mcq.single") throw new Error("missing mcq.single");
@@ -591,6 +592,13 @@ describe("runtime AI item generation and Explain-it-Back", () => {
 
     expect(canRephraseItem(mcq)).toBe(true);
     expect(canRephraseItem(fw)).toBe(false);
+
+    const freshChoiceTexts = [
+      "Enforce cryptographic verification at boot before loading kernel modules",
+      "Deploy an out-of-band console jump host segmented on a management VLAN",
+      "Require hardware-backed mutual certificate validation on every session",
+      "Rotate ephemeral session keys automatically every fifteen minutes",
+    ];
 
     const provider: AIProvider = {
       id: "openai-api",
@@ -601,27 +609,112 @@ describe("runtime AI item generation and Explain-it-Back", () => {
       generate: async ({ schema }) =>
         schema.parse({
           ...mcq,
-          stem: "A freshly worded scenario testing the exact same concept.",
+          stem: "During a regional branch outage drill, an architect evaluates how to protect credentials without relying on cached passwords. Which action addresses the underlying requirement?",
           choices: mcq.choices.map((c, idx) => ({
             ...c,
-            text: `Rephrased option ${idx + 1}: ${c.text}`,
+            text: freshChoiceTexts[idx] ?? `Distinct fresh technical action ${idx + 1}`,
           })),
         }),
     };
 
-    const rewritten = await rephraseItemForRetry(provider, mcq, 1337);
+    const rewritten = await rephraseItemForRetry(provider, mcq, 1337, {
+      brandLabel: "OpenAI",
+      modelLabel: "GPT-5.4",
+      modelId: "gpt-5.4",
+      providerLabel: "OpenAI",
+    });
     expect(rewritten.type).toBe("mcq.single");
     expect(rewritten.id).not.toBe(mcq.id);
     expect(rewritten.objectives).toEqual(mcq.objectives);
     expect(rewritten.concepts).toEqual(mcq.concepts);
     expect(rewritten.provenance.method).toBe("ai_generated");
     expect(rewritten.provenance.provider).toBe("openai-api");
+    expect(rewritten.provenance.rephrased).toBe(true);
+    expect(rewritten.provenance.brandLabel).toBe("OpenAI");
+    expect(rewritten.provenance.modelLabel).toBe("GPT-5.4");
+    expect(rewritten.provenance.modelId).toBe("gpt-5.4");
     if (rewritten.type === "mcq.single") {
-      expect(rewritten.stem).toContain("freshly worded");
+      expect(rewritten.stem).toContain("regional branch outage drill");
       const origIdx = mcq.choices.findIndex((c) => c.id === mcq.answer);
       const nextIdx = rewritten.choices.findIndex((c) => c.id === rewritten.answer);
       expect(nextIdx).not.toBe(origIdx);
+      expect(checkRephraseOriginality(mcq, rewritten)).toEqual([]);
     }
+  });
+
+  it("rejects copy-pasted question/answers and automatically retries with corrective feedback", async () => {
+    const pack = Pack.parse(rawSecPlus);
+    const mcq = pack.items.find((i) => i.type === "mcq.single")!;
+    if (mcq.type !== "mcq.single") throw new Error("missing mcq.single");
+
+    const promptsSeen: string[] = [];
+    let calls = 0;
+
+    const provider: AIProvider = {
+      id: "anthropic-api",
+      name: "Anthropic",
+      kind: "api_key",
+      capabilities: { structuredOutput: true, vision: true, maxContext: 128000, allowPbq: false },
+      detect: async () => ({ available: true, detail: "ok" }),
+      generate: async ({ prompt, schema }) => {
+        promptsSeen.push(prompt);
+        calls += 1;
+        if (calls === 1) {
+          // Lazy first draft: keeps the exact same stem and answer choices!
+          return schema.parse({ ...mcq });
+        }
+        return schema.parse({
+          ...mcq,
+          stem: "An enterprise security team audits remote contractor laptops after a phishing campaign. Which preventive measure enforces the core principle being tested?",
+          choices: mcq.choices.map((c, idx) => ({
+            ...c,
+            text: [
+              "Inspect outbound packets with a stateful perimeter proxy",
+              "Grant time-bounded minimal permissions tied to verified identity",
+              "Mirror endpoint logs to an immutable SIEM archive nightly",
+              "Disable legacy ciphers across internal load balancers",
+            ][idx]!,
+          })),
+        });
+      },
+    };
+
+    const rewritten = await rephraseItemForRetry(provider, mcq, 42, {
+      brandLabel: "Anthropic",
+      modelLabel: "Claude Sonnet 4.6",
+      modelId: "claude-sonnet-4-6",
+    });
+
+    expect(calls).toBe(2);
+    expect(promptsSeen[1]).toContain("previous rewrite was rejected");
+    expect(rewritten.provenance.rephrased).toBe(true);
+    expect(rewritten.provenance.brandLabel).toBe("Anthropic");
+    expect(rewritten.provenance.modelLabel).toBe("Claude Sonnet 4.6");
+  });
+
+  it("throws rather than serving the same answer when the AI refuses to rewrite the correct choice", async () => {
+    const pack = Pack.parse(rawSecPlus);
+    const mcq = pack.items.find((i) => i.type === "mcq.single")!;
+    if (mcq.type !== "mcq.single") throw new Error("missing mcq.single");
+
+    const provider: AIProvider = {
+      id: "google-api",
+      name: "Google Gemini",
+      kind: "api_key",
+      capabilities: { structuredOutput: true, vision: true, maxContext: 128000, allowPbq: false },
+      detect: async () => ({ available: true, detail: "ok" }),
+      generate: async ({ schema }) =>
+        schema.parse({
+          ...mcq,
+          stem: "A brand-new hospital clinic scenario asks which control applies in this environment.",
+          // Keeps the exact same correct answer text verbatim while changing only distractors!
+          choices: mcq.choices.map((c, idx) =>
+            c.id === mcq.answer ? c : { ...c, text: `Completely unrelated distractor option ${idx + 1}` },
+          ),
+        }),
+    };
+
+    await expect(rephraseItemForRetry(provider, mcq, 99)).rejects.toThrow(/too similar/i);
   });
 });
 
@@ -676,5 +769,39 @@ describe("Provider key detection, disable toggle, and connection verification", 
     expect(badAnthropic.ok).toBe(false);
     expect(badAnthropic.status).toBe("auth_error");
   });
-});
 
+  it("judges originality of non-Latin rewrites on their content instead of treating them as identical", () => {
+    const base = {
+      type: "mcq.single" as const,
+      objectives: ["1.1"],
+      concepts: [],
+      difficulty: 0.3,
+      provenance: { origin: "personal_upload" as const, method: "human" as const },
+      answer: "a",
+      explanation: "説明",
+    };
+    const originalStem = "IPアドレスを自動的に割り当てるプロトコルはどれですか？";
+    const original = Item.parse({
+      ...base,
+      id: "jp-1",
+      stem: originalStem,
+      choices: [
+        { id: "a", text: "動的ホスト構成", why: "アドレスを貸し出す" },
+        { id: "b", text: "名前解決サービス", why: "名前を解決する" },
+      ],
+    });
+    const fresh = Item.parse({
+      ...base,
+      id: "jp-1-rephrase",
+      stem: "会議室で接続したノートPCが手動設定なしで通信できた理由として最も適切なものは？",
+      choices: [
+        { id: "a", text: "ネットワーク上のサーバーが設定を貸与した", why: "自動で配布される" },
+        { id: "b", text: "ホスト名の問い合わせに応答した", why: "名前解決のみ" },
+      ],
+    });
+    expect(checkRephraseOriginality(original, fresh)).toEqual([]);
+    expect(checkRephraseOriginality(original, Item.parse({ ...fresh, stem: originalStem }))).toContain(
+      "Question stem/prompt is identical to the original item.",
+    );
+  });
+});

@@ -5,10 +5,12 @@ import {
   type DomainMasterySummary,
   type Exam,
   type ExamSession,
+  type LearnerProfile,
   type ObjectiveMastery,
   type Pack,
 } from "@kenning/core";
 import { BarStrip, Button, CheckCircleIcon, ChevronDownIcon, PlayIcon, Select } from "@kenning/ui";
+import { LearningPatternsStrip } from "./LearningPatternsStrip.tsx";
 import { countItemsByObjective, findFixFirst, MASTERY_TARGET } from "./studyPlan.ts";
 
 /** Target as a whole percent: the line on the chart. */
@@ -106,6 +108,7 @@ export function MasteryView({
   pack,
   examCode,
   masteriesByExam,
+  learnerProfile = null,
   sessions,
   onSelectExam,
   onPracticeObjective,
@@ -113,6 +116,7 @@ export function MasteryView({
   pack: Pack;
   examCode: string;
   masteriesByExam: Record<string, ObjectiveMastery[]>;
+  learnerProfile?: LearnerProfile | null;
   sessions: ExamSession[];
   onSelectExam: (examCode: string) => void;
   onPracticeObjective: (objectiveId: string) => void;
@@ -571,6 +575,8 @@ export function MasteryView({
           </div>
         )}
       </section>
+
+      <LearningPatternsStrip profile={learnerProfile} onPracticeObjective={onPracticeObjective} />
 
       {selectedDomain && (
         <div className="mastery-filter-bar">

@@ -1,7 +1,7 @@
-import { normalizeObjectiveId, primaryDomainForItem, type AnyResponse } from "./exam.ts";
+import { isResponseAnswered, normalizeObjectiveId, primaryDomainForItem, type AnyResponse } from "./exam.ts";
 import type { Grade, ResponseFor } from "./grading.ts";
 import type { Item, ItemType } from "./items.ts";
-import { objectivePriority, type ObjectiveMastery } from "./mastery.ts";
+import { normalizeConceptKey, objectivePriority, type AttemptAssist, type ObjectiveMastery } from "./mastery.ts";
 import type { Exam } from "./pack.ts";
 
 /** 1 = Again (missed), 2 = Hard (partial), 3 = Good (correct), 4 = Easy (confident/fast). */
@@ -39,6 +39,56 @@ export interface AdaptiveSelectOptions {
   seed?: number;
 }
 
+export type FluencyBand = "fluent" | "steady" | "hesitant";
+
+export interface FluencyReading {
+  /** Normalized fluency in [0, 1]; higher means faster/more automatic relative to item type. */
+  fluency: number;
+  /** Winsorized response time in ms (guards against AFK / tab-away spikes). */
+  clampedMs: number;
+  /** Effective target baseline in ms used for normalization. */
+  baselineMs: number;
+  band: FluencyBand;
+}
+
+export interface GradeToRatingOptions {
+  itemType?: ItemType;
+  userTypeMedianMs?: number;
+  assist?: AttemptAssist;
+}
+
+export interface DetectProbableSlipOptions {
+  /** Optional item + response pair so blank/unanswered submissions are never treated as slips. */
+  item?: Item;
+  response?: AnyResponse;
+  /** Explicit answered flag (alternative to passing `item` and `response`). */
+  answered?: boolean;
+  /** Hint / distractor-elimination assistance; assisted misses are never treated as slips. */
+  assist?: AttemptAssist;
+}
+
+export interface ScheduleReviewOptions {
+  /** True when the miss looks like a fast slip on a high-stability card; cushions stability drop. */
+  isSlip?: boolean;
+}
+
+/** Typical unhurried response times by item archetype (ms), used as prior before user pacing stabilizes. */
+export const ITEM_TYPE_BASELINE_MS: Record<ItemType, number> = {
+  flashcard: 8_000,
+  tf: 10_000,
+  short_answer: 18_000,
+  "mcq.single": 22_000,
+  "mcq.multi": 35_000,
+  matching: 38_000,
+  ordering: 40_000,
+  "pbq.config": 65_000,
+  "pbq.log": 75_000,
+  "pbq.topology": 70_000,
+  "pbq.firewall": 85_000,
+  "pbq.terminal": 85_000,
+  "pbq.hotspot": 55_000,
+};
+
 const MS_PER_DAY = 86_400_000;
 const MS_PER_HOUR = 3_600_000;
 
@@ -54,7 +104,77 @@ function makeRng(seed?: number): () => number {
   };
 }
 
-export function gradeToRating(grade: Grade, elapsedMs?: number, response?: AnyResponse): ReviewRating {
+/**
+ * Normalize response latency against item-type baselines blended with the learner's own
+ * rolling median for that item type. Winsorizes outliers at 2.5× baseline to neutralize AFK spikes.
+ */
+export function normalizeFluency(
+  itemType: ItemType,
+  elapsedMs: number,
+  userTypeMedianMs?: number,
+): FluencyReading {
+  const defaultBase = ITEM_TYPE_BASELINE_MS[itemType] ?? 22_000;
+  const blendedBase =
+    userTypeMedianMs !== undefined && Number.isFinite(userTypeMedianMs) && userTypeMedianMs > 1_000
+      ? Math.min(defaultBase * 1.8, Math.max(defaultBase * 0.45, defaultBase * 0.4 + userTypeMedianMs * 0.6))
+      : defaultBase;
+
+  const roundedBase = Math.round(blendedBase);
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) {
+    return { fluency: 0.55, clampedMs: 0, baselineMs: roundedBase, band: "steady" };
+  }
+
+  const maxMs = blendedBase * 2.5;
+  const clampedMs = Math.min(maxMs, Math.max(500, elapsedMs));
+  const ratio = clampedMs / blendedBase;
+  // ratio = 0.5 -> ~0.80 (fluent), ratio = 1.0 -> ~0.61 (steady), ratio = 2.0 -> ~0.35 (hesitant)
+  const fluency = Number(Math.min(0.98, Math.max(0.05, Math.exp(-0.55 * ratio) * 1.05)).toFixed(3));
+  const band: FluencyBand = fluency >= 0.72 ? "fluent" : fluency < 0.36 ? "hesitant" : "steady";
+  return { fluency, clampedMs, baselineMs: roundedBase, band };
+}
+
+/**
+ * Detect whether a wrong answer looks like a probable careless slip rather than a conceptual lapse:
+ * high existing card stability, low historical lapses, answered unusually quickly, and no recent
+ * misses on the same concept. Excludes self-rated flashcards, blank/unanswered submissions, and
+ * assisted misses (hint opened or distractors eliminated) so real misses always record a lapse.
+ */
+export function detectProbableSlip(
+  card: ReviewCard | null,
+  grade: Pick<Grade, "correct" | "score">,
+  elapsedMs: number,
+  itemType: ItemType,
+  userTypeMedianMs?: number,
+  recentConceptMisses = 0,
+  options?: DetectProbableSlipOptions,
+): boolean {
+  if (grade.correct || !card) return false;
+  if (itemType === "flashcard") return false;
+  if (options?.assist?.hintOpened || (options?.assist?.eliminatedCount ?? 0) > 0) return false;
+  if (options?.answered === false) return false;
+  if (options?.item && !isResponseAnswered(options.item, options.response)) return false;
+  if (card.stability < 4 || card.reps < 2 || card.lapses > 1) return false;
+  if (recentConceptMisses > 0) return false;
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return false;
+  const { baselineMs } = normalizeFluency(itemType, elapsedMs, userTypeMedianMs);
+  return elapsedMs < baselineMs * 0.55;
+}
+
+/** Instantaneous estimated probability of recall in [0, 1] for an FSRS card. */
+export function cardRetrievability(card: ReviewCard, nowIso = new Date().toISOString()): number {
+  const nowMs = Date.parse(nowIso);
+  const updMs = Date.parse(card.updatedAt);
+  if (!Number.isFinite(nowMs) || !Number.isFinite(updMs)) return 0.5;
+  const elapsedDays = Math.max(0, (nowMs - updMs) / MS_PER_DAY);
+  return Number(Math.exp(-elapsedDays / Math.max(0.25, card.stability)).toFixed(4));
+}
+
+export function gradeToRating(
+  grade: Grade,
+  elapsedMs?: number,
+  response?: AnyResponse,
+  options?: GradeToRatingOptions,
+): ReviewRating {
   if (grade.type === "flashcard" && response && "confidence" in response) {
     const conf = (response as ResponseFor<"flashcard">).confidence;
     if (conf === "again") return 1;
@@ -65,14 +185,33 @@ export function gradeToRating(grade: Grade, elapsedMs?: number, response?: AnyRe
   if (!grade.correct) {
     return grade.score >= 0.5 ? 2 : 1;
   }
-  if (elapsedMs !== undefined && elapsedMs > 0 && elapsedMs < 15_000) {
-    return 4;
+
+  const assist = options?.assist;
+  const eliminated = Math.max(0, Math.floor(assist?.eliminatedCount ?? 0));
+  if (eliminated >= 1) {
+    // Eliminating distractors narrows the choice space; treat as Hard so it returns sooner unassisted.
+    return 2;
   }
-  return 3;
+
+  let rating: ReviewRating = 3;
+  const hasElapsed = elapsedMs !== undefined && Number.isFinite(elapsedMs) && elapsedMs > 0;
+  if (options?.itemType && hasElapsed) {
+    const { fluency } = normalizeFluency(options.itemType, elapsedMs, options.userTypeMedianMs);
+    if (fluency >= 0.72) rating = 4;
+    else if (fluency < 0.32) rating = 2;
+    else rating = 3;
+  } else if (hasElapsed && elapsedMs < 15_000) {
+    rating = 4;
+  }
+
+  if (assist?.hintOpened && rating > 3) {
+    rating = 3;
+  }
+  return rating;
 }
 
 /**
- * Lightweight FSRS-style spaced-repetition scheduler (plan §8).
+ * Lightweight FSRS-style spaced-repetition scheduler (plan §8) with probable-slip guard.
  * Missed items become due shortly (same day / next day); repeated recalls expand intervals smoothly.
  */
 export function scheduleReview(
@@ -81,6 +220,7 @@ export function scheduleReview(
   itemId: string,
   rating: ReviewRating,
   nowIso = new Date().toISOString(),
+  options: ScheduleReviewOptions = {},
 ): ReviewCard {
   const nowMs = Date.parse(nowIso);
   let stability = current?.stability ?? 0;
@@ -97,14 +237,24 @@ export function scheduleReview(
     reps = rating === 1 ? 0 : 1;
     lapses = rating === 1 ? 1 : 0;
   } else if (rating === 1) {
-    // Lapse: shrink stability and re-queue soon
-    lapses += 1;
-    stability = Math.max(0.25, stability * 0.35);
-    difficulty = Math.min(10, difficulty + 0.8);
+    if (options.isSlip) {
+      // Probable slip on a high-stability item: verify quickly (15m) without destroying stability.
+      stability = Math.max(1.0, stability * 0.6);
+      difficulty = Math.min(10, difficulty + 0.25);
+    } else {
+      // Real lapse: shrink stability and re-queue soon
+      lapses += 1;
+      stability = Math.max(0.25, stability * 0.35);
+      difficulty = Math.min(10, difficulty + 0.8);
+    }
   } else {
     // Recall success (Hard / Good / Easy)
     reps += 1;
-    const elapsedDays = Math.max(0.1, (nowMs - Date.parse(current.updatedAt)) / MS_PER_DAY);
+    const prevMs = Date.parse(current.updatedAt);
+    const elapsedDays =
+      Number.isFinite(nowMs) && Number.isFinite(prevMs)
+        ? Math.max(0.1, (nowMs - prevMs) / MS_PER_DAY)
+        : 0.1;
     const retrievability = Math.exp(-elapsedDays / Math.max(0.25, stability));
     const difficultyFactor = Math.max(0.4, (11 - difficulty) / 6);
     const ratingMult = rating === 2 ? 0.8 : rating === 4 ? 1.45 : 1.0;
@@ -113,8 +263,9 @@ export function scheduleReview(
     difficulty = Math.min(10, Math.max(1, difficulty + (rating === 2 ? 0.35 : rating === 4 ? -0.45 : -0.1)));
   }
 
-  // Convert stability (days) to next due timestamp. Missed items (rating 1) stay due in 10 minutes.
-  const delayMs = rating === 1 ? 10 * 60_000 : Math.round(stability * MS_PER_DAY);
+  // Convert stability (days) to next due timestamp. Missed items stay due quickly (10m lapse / 15m slip check).
+  const delayMs =
+    rating === 1 ? (options.isSlip ? 15 * 60_000 : 10 * 60_000) : Math.round(stability * MS_PER_DAY);
   const dueAt = new Date(nowMs + delayMs).toISOString();
 
   return {
@@ -131,6 +282,73 @@ export function scheduleReview(
 
 export function isReviewDue(card: ReviewCard, nowIso = new Date().toISOString()): boolean {
   return Date.parse(card.dueAt) <= Date.parse(nowIso);
+}
+
+/** True when a card was scheduled for short-interval relearning (freshly missed lapse or slip check). */
+function isRelearningCard(card: ReviewCard): boolean {
+  const dueMs = Date.parse(card.dueAt);
+  const updMs = Date.parse(card.updatedAt);
+  if (Number.isFinite(dueMs) && Number.isFinite(updMs) && dueMs > updMs && dueMs - updMs <= MS_PER_HOUR) {
+    return true;
+  }
+  return card.reps === 0 && card.lapses > 0;
+}
+
+/**
+ * Order due review cards by urgency (freshly missed / relearning cards first, then lowest
+ * retrievability / most overdue) while gently de-clumping cards that share the exact same
+ * concept back-to-back so recall stays genuine.
+ */
+export function orderDueReviewCards(
+  cards: ReadonlyArray<ReviewCard>,
+  itemsById: ReadonlyMap<string, Item>,
+  nowIso = new Date().toISOString(),
+): ReviewCard[] {
+  const due = cards.filter((c) => isReviewDue(c, nowIso));
+  if (due.length <= 1) {
+    return [...due];
+  }
+
+  const remaining = due.map((card) => {
+    const item = itemsById.get(card.itemId);
+    const concepts = new Set((item?.concepts ?? []).map(normalizeConceptKey).filter(Boolean));
+    const retr = cardRetrievability(card, nowIso);
+    const relearning = isRelearningCard(card);
+    const lapseWeight = card.lapses > 0 ? 1.15 : 1.0;
+    // Relearning cards (freshly missed 10m/15m checks) stay ahead of older overdue cards even after de-clump scaling.
+    const urgency = relearning ? 2.5 + (1 - retr) * 0.4 : (1.15 - retr) * lapseWeight;
+    return { card, concepts, urgency, dueMs: Date.parse(card.dueAt) };
+  });
+
+  const ordered: ReviewCard[] = [];
+  let lastConcepts = new Set<string>();
+
+  while (remaining.length > 0) {
+    let bestIdx = 0;
+    let bestScore = -Infinity;
+    for (let i = 0; i < remaining.length; i++) {
+      const entry = remaining[i]!;
+      let overlap = false;
+      for (const c of entry.concepts) {
+        if (lastConcepts.has(c)) {
+          overlap = true;
+          break;
+        }
+      }
+      const declumpFactor = overlap && remaining.length > 1 ? 0.55 : 1.0;
+      const score = entry.urgency * declumpFactor;
+      if (score > bestScore || (score === bestScore && entry.dueMs < remaining[bestIdx]!.dueMs)) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    const [picked] = remaining.splice(bestIdx, 1);
+    if (!picked) break;
+    ordered.push(picked.card);
+    lastConcepts = picked.concepts;
+  }
+
+  return ordered;
 }
 
 /**
@@ -274,7 +492,7 @@ export function selectNextAdaptiveItem(
       objId,
       tier,
       priority,
-      reason: `Objective ${objId} (${masteryStr}) · ${domainTitleById.get(domainId) ?? `Domain ${domainId}`} (${domainPct}% weight)${statusSuffix}`,
+      reason: `${objId} (${masteryStr}) · ${domainTitleById.get(domainId) ?? `Domain ${domainId}`} (${domainPct}% weight)${statusSuffix}`,
     });
   }
 

@@ -3,14 +3,19 @@ import type { AIConfig } from "@kenning/ai";
 import {
   canProduceVariant,
   createItemVariant,
+  detectProbableSlip,
+  formatTutorDiagnosticContext,
   gradeToRating,
   isReviewDue,
   itemPrompt,
+  orderDueReviewCards,
   primaryDomainForItem,
   scheduleReview,
   TYPE_LABEL,
   type AnyResponse,
+  type AttemptAssist,
   type Grade,
+  type LearnerProfile,
   type Pack,
   type ReviewCard,
   type ReviewRating,
@@ -27,6 +32,7 @@ import {
   StreakPill,
 } from "@kenning/ui";
 import { TutorDrawer } from "./TutorDrawer.tsx";
+import { useActiveTimer } from "./useActiveTimer.ts";
 
 function formatDue(iso: string): string {
   const diffMs = Date.parse(iso) - Date.now();
@@ -74,6 +80,7 @@ export function ReviewView({
   examCode,
   repo,
   schedule,
+  learnerProfile = null,
   aiConfig,
   onOpenSettings,
   onReviewed,
@@ -84,6 +91,7 @@ export function ReviewView({
   examCode: string;
   repo: Repository;
   schedule: ReviewCard[];
+  learnerProfile?: LearnerProfile | null;
   aiConfig?: AIConfig;
   onOpenSettings?: () => void;
   onReviewed: () => Promise<void>;
@@ -102,7 +110,7 @@ export function ReviewView({
     [schedule, itemsById, exam],
   );
 
-  const dueCards = useMemo(() => examCards.filter((c) => isReviewDue(c)), [examCards]);
+  const dueCards = useMemo(() => orderDueReviewCards(examCards, itemsById), [examCards, itemsById]);
   const [activeItemId, setActiveItemId] = useState<string | null>(dueCards[0]?.itemId ?? null);
   const [gradedCurrent, setGradedCurrent] = useState(false);
   const [lastAttempt, setLastAttempt] = useState<{ itemId: string; grade: Grade; response: AnyResponse } | null>(null);
@@ -118,7 +126,6 @@ export function ReviewView({
   } | null>(null);
   const [statusAnnouncement, setStatusAnnouncement] = useState("");
   const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
-  const openedAt = useRef(Date.now());
   const completeHeadingRef = useRef<HTMLHeadingElement>(null);
   const comingUpHeadingId = useId();
 
@@ -127,6 +134,7 @@ export function ReviewView({
     (gradedCurrent ? examCards.find((c) => c.itemId === activeItemId) : dueCards[0]) ??
     null;
   const currentItem = currentCard ? itemsById.get(currentCard.itemId) : null;
+  const activeTimer = useActiveTimer(currentCard?.itemId ?? null);
 
   // Grading reschedules the card (new reps/lapses). Hold on to the counts it was shown with, so the
   // answered question and its explanation stay on screen until the learner moves on.
@@ -157,13 +165,18 @@ export function ReviewView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- presented is a fresh object each render
   }, [currentItem, presented?.reps, presented?.lapses, isVariantRequeue]);
 
-  const handleGraded = async (g: Grade, response: AnyResponse) => {
+  const tutorDiagnosticContext = useMemo(
+    () => (currentItem ? formatTutorDiagnosticContext(learnerProfile, currentItem, exam) : ""),
+    [learnerProfile, currentItem, exam],
+  );
+
+  const handleGraded = async (g: Grade, response: AnyResponse, assist?: AttemptAssist) => {
     if (!currentItem) return;
     // Pin the card before the schedule refresh, so a correct answer (no longer due) stays on screen.
     setActiveItemId(currentItem.id);
     setGradedCurrent(true);
     setLastAttempt({ itemId: currentItem.id, grade: g, response });
-    const elapsedMs = Math.max(0, Date.now() - openedAt.current);
+    const elapsedMs = activeTimer.getElapsedMs();
     const stored = await repo.recordResponse({
       pack,
       examCode: exam.code,
@@ -172,9 +185,21 @@ export function ReviewView({
       response,
       grade: g,
       elapsedMs,
+      hintUsed: assist?.hintOpened,
+      eliminatedCount: assist?.eliminatedCount,
     });
-    const rating = gradeToRating(g, elapsedMs);
-    const updatedCard = scheduleReview(currentCard, pack.id, currentItem.id, rating, stored.createdAt);
+    const userMedianMs = learnerProfile?.userTypeMediansMs[currentItem.type];
+    const rating = gradeToRating(g, elapsedMs, response, {
+      itemType: currentItem.type,
+      userTypeMedianMs: userMedianMs,
+      assist,
+    });
+    const isSlip = detectProbableSlip(currentCard, g, elapsedMs, currentItem.type, userMedianMs, 0, {
+      item: currentItem,
+      response,
+      assist,
+    });
+    const updatedCard = scheduleReview(currentCard, pack.id, currentItem.id, rating, stored.createdAt, { isSlip });
     const noticeText = formatScheduledNotice(updatedCard, rating);
 
     setLastScheduled({
@@ -200,7 +225,7 @@ export function ReviewView({
     setLastAttempt(null);
     setLastScheduled(null);
     setHasAdvanced(true);
-    openedAt.current = Date.now();
+    activeTimer.reset();
   };
 
   const forecast = useMemo(() => weekForecast(examCards), [examCards]);
@@ -289,7 +314,7 @@ export function ReviewView({
             streak={reviewStreak}
             allowRetry={false}
             autoFocusStem={hasAdvanced}
-            onGraded={(g, r) => void handleGraded(g, r)}
+            onGraded={(g, r, assist) => void handleGraded(g, r, assist)}
             hotkeys={singleKeyShortcuts}
             onNext={goNext}
             nextLabel={dueCards.length > 0 ? "Next card" : "Finish"}
@@ -300,6 +325,7 @@ export function ReviewView({
               aiConfig={aiConfig}
               lastGrade={lastAttempt?.itemId === renderedItem.id ? lastAttempt.grade : null}
               lastResponse={lastAttempt?.itemId === renderedItem.id ? lastAttempt.response : null}
+              diagnosticContext={tutorDiagnosticContext}
               onOpenSettings={onOpenSettings}
             />
           )}

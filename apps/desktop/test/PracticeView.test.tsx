@@ -2,10 +2,25 @@ import React from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AIConfig } from "@kenning/ai";
 import { Pack, type Grade, type ObjectiveMastery } from "@kenning/core";
 import { MemoryRepository } from "@kenning/storage";
 import { PracticeView } from "../src/PracticeView.tsx";
 import { TEST_AI_CONFIG } from "./fixtures.ts";
+
+const generateMock = vi.fn();
+vi.mock("../src/aiRuntime.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/aiRuntime.ts")>();
+  return {
+    ...actual,
+    buildProvider: (id: string) => ({
+      id,
+      name: id,
+      capabilities: { allowPbq: true },
+      generate: (...args: unknown[]) => generateMock(...args),
+    }),
+  };
+});
 
 function createPracticePack(): Pack {
   return Pack.parse({
@@ -415,11 +430,370 @@ describe("PracticeView", () => {
 
     expect(onConsume).toHaveBeenCalledTimes(1);
     const queue = screen.getByRole("complementary", { name: "Session queue" });
-    expect(within(queue).getByText("objective 2.1")).toBeTruthy();
+    expect(queue.querySelector(".practice-rail-scope")?.textContent).toBe("2.1");
 
     // Open Setup and click Weakest — should select objective 2.1 (35% mastery).
     await user.click(screen.getByRole("button", { name: "Setup" }));
     await user.click(screen.getByRole("button", { name: "Weakest" }));
     expect(screen.getByText("1 of 3 subtopics selected across 1 topic")).toBeTruthy();
+  });
+
+  async function reachAiRetest(generate: (req: { schema: { parse: (v: unknown) => unknown } }) => unknown) {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+    generateMock.mockReset();
+    generateMock.mockImplementation(generate);
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={{
+          ...TEST_AI_CONFIG,
+          noAiMode: false,
+          activeProviderId: "antigravity-cli",
+          models: { ...TEST_AI_CONFIG.models, "antigravity-cli": "gemini-4-neon-high" },
+        }}
+        detectedModelsByProvider={{
+          "antigravity-cli": [{ id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" }],
+        }}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByLabelText(/1\.2\s*Routing Basics/i));
+    await user.click(screen.getByRole("radio", { name: "In order" }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    // Miss Q1.1a, answer Q1.1b, then advance into the queued re-test of Q1.1a.
+    await user.click(screen.getByRole("radio", { name: /DNS/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+    await user.click(screen.getByRole("button", { name: /Next question/i }));
+    await user.click(screen.getByRole("radio", { name: /ARP/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+    await user.click(screen.getByRole("button", { name: /Next question/i }));
+    return user;
+  }
+
+  it("shows the RephraseStage while a missed-question re-test is AI-rewritten and falls back to the shuffled variant on cancel", async () => {
+    const user = await reachAiRetest(() => new Promise(() => {}));
+
+    // The re-test rewrite uses the shared loading stage, not a separate placeholder, and hides footer actions.
+    expect(generateMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Re-test, shuffled")).toBeTruthy();
+    expect(screen.getByText("Reading the core concept…")).toBeTruthy();
+    expect(screen.getByText(/Writing a fresh version of this question with Gemini 4 Neon \(High\)/)).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /DHCP/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Report an issue with this item/i })).toBeNull();
+    expect(document.querySelector("article.k-item")?.getAttribute("aria-busy")).toBe("true");
+
+    // Cancel keeps the shuffled re-test and does not fire another request.
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Reading the core concept…")).toBeNull();
+    expect(screen.getByRole("radio", { name: /DHCP/i })).toBeTruthy();
+    expect(screen.getByText("Re-test, shuffled")).toBeTruthy();
+    expect(screen.queryByText("AI Rephrased")).toBeNull();
+    expect(screen.getByRole("button", { name: /Report an issue with this item/i })).toBeTruthy();
+    expect(generateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("swaps a missed-question re-test for the AI rewrite and relabels the re-test badge", async () => {
+    await reachAiRetest(async ({ schema }: { schema: { parse: (v: unknown) => unknown } }) =>
+      schema.parse({
+        id: "n-1-draft",
+        type: "mcq.single",
+        objectives: ["1.1"],
+        concepts: ["dhcp"],
+        difficulty: 0.3,
+        provenance: { origin: "kenning_curated", method: "human" },
+        stem: "A visiting contractor plugs a laptop into a conference-room jack and it immediately receives a usable address, gateway, and resolver list without any manual setup. Which service supplied that configuration?",
+        choices: [
+          { id: "a", text: "Hostname lookup service answering name queries", why: "Name lookups do not lease addresses." },
+          { id: "b", text: "Automatic address-leasing service on the network", why: "Leases addressing parameters to new clients." },
+        ],
+        answer: "b",
+        explanation: "An address-leasing service hands new clients their IP settings automatically.",
+      }),
+    );
+
+    expect(await screen.findByText(/visiting contractor plugs a laptop/i)).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /Automatic address-leasing service/i })).toBeTruthy();
+    expect(screen.queryByText("Reading the core concept…")).toBeNull();
+    // No longer a shuffled copy, so the header badge drops "shuffled"; provenance carries the AI label.
+    expect(screen.queryByText("Re-test, shuffled")).toBeNull();
+    expect(screen.getByText("Re-test")).toBeTruthy();
+    expect(screen.getByText("AI Rephrased")).toBeTruthy();
+    expect(screen.getAllByText("Re-test of a missed question (AI rewrite)").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/shuffled variant/)).toBeNull();
+    expect(generateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the animated RephraseStage with the active model title when Rephrase (AI) is clicked and cancels cleanly", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    let resolveRewrite!: (val: unknown) => void;
+    generateMock.mockReset();
+    generateMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRewrite = resolve;
+        }),
+    );
+
+    const activeAiConfig: AIConfig = {
+      ...TEST_AI_CONFIG,
+      noAiMode: false,
+      activeProviderId: "antigravity-cli",
+      models: { ...TEST_AI_CONFIG.models, "antigravity-cli": "gemini-4-neon-high" },
+    };
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={activeAiConfig}
+        detectedModelsByProvider={{
+          "antigravity-cli": [{ id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" }],
+        }}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+        launchIntent={{ token: 2, kind: "item", itemId: "s-1" }}
+      />,
+    );
+
+    // Pick a wrong answer and check to reveal Rephrase (AI).
+    await user.click(screen.getByRole("radio", { name: /Format the disk immediately/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+
+    await user.click(screen.getByRole("button", { name: /Rephrase \(AI\)/i }));
+
+    // The question area now displays the cardless fluid stage with live model title,
+    // and hides secondary item actions (AI tutor & report issue) underneath.
+    expect(screen.getByText("Gemini 4 Neon (High)")).toBeTruthy();
+    expect(screen.queryByText("Antigravity CLI")).toBeNull();
+    expect(screen.getByText("Reading the core concept…")).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /Format the disk immediately/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ask AI tutor about this question/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Report an issue with this item/i })).toBeNull();
+
+    // Canceling returns to the graded question, restores footer actions, and ignores any late resolution.
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Reading the core concept…")).toBeNull();
+    expect(screen.getByText("Not quite · 0%")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Report an issue with this item/i })).toBeTruthy();
+    resolveRewrite({});
+  });
+
+  it("replaces both question and answers on AI rephrase completion and labels the item with brand and model/version", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    generateMock.mockReset();
+    generateMock.mockImplementation(async ({ schema }: { schema: { parse: (v: unknown) => unknown } }) =>
+      schema.parse({
+        id: "s-1-draft",
+        type: "mcq.single",
+        objectives: ["1.1"],
+        concepts: ["evidence-preservation"],
+        difficulty: 0.4,
+        provenance: pack.items[0]!.provenance,
+        stem: "An analyst responds to an active intrusion on a finance server and must keep volatile memory intact for court review. Which action preserves evidentiary integrity?",
+        choices: [
+          {
+            id: "a",
+            text: "Reimage the boot volume immediately to eradicate malware",
+            why: "Destroys volatile and disk-based forensic artifacts.",
+          },
+          {
+            id: "b",
+            text: "Capture RAM and disk images while recording custody handoffs",
+            why: "Preserves volatile evidence with a verifiable custody log.",
+          },
+        ],
+        answer: "b",
+        explanation: "Forensic capture plus custody tracking preserves admissible evidence.",
+      }),
+    );
+
+    const activeAiConfig: AIConfig = {
+      ...TEST_AI_CONFIG,
+      noAiMode: false,
+      activeProviderId: "antigravity-cli",
+      models: { ...TEST_AI_CONFIG.models, "antigravity-cli": "gemini-4-neon-high" },
+    };
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={activeAiConfig}
+        detectedModelsByProvider={{
+          "antigravity-cli": [{ id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" }],
+        }}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+        launchIntent={{ token: 3, kind: "item", itemId: "s-1" }}
+      />,
+    );
+
+    // Answer wrong on the original item, then click Rephrase (AI).
+    await user.click(screen.getByRole("radio", { name: /Format the disk immediately/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+    await user.click(screen.getByRole("button", { name: /Rephrase \(AI\)/i }));
+
+    // New rewritten question & choices replace the original, and the item is ungraded.
+    expect(await screen.findByText(/active intrusion on a finance server/i)).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /Format the disk immediately/i })).toBeNull();
+    expect(screen.getByRole("radio", { name: /Capture RAM and disk images/i })).toBeTruthy();
+    expect(screen.queryByText("Not quite · 0%")).toBeNull();
+
+    // Relabeled inside the question card header (no duplicate top-bar pill).
+    expect(screen.getAllByText(/AI Rephrased/i)).toHaveLength(1);
+    expect(screen.getByText("AI Rephrased")).toBeTruthy();
+    expect(screen.getByText("Gemini 4 Neon (High)")).toBeTruthy();
+    expect(screen.queryByText(/Google ·/)).toBeNull();
+  });
+
+  it("forwards hintOpened telemetry to storage and renders a Smart Mix adaptive track badge", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    // Default order is Smart mix (interleaved); disable variant shuffle so labels stay predictable.
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    // Smart mix attaches an adaptive track badge (e.g. ZPD focus / Concept focus / Strength boost).
+    expect(screen.getAllByText(/ZPD focus|Concept focus|Strength boost|Fluency check/i).length).toBeGreaterThan(0);
+
+    // Open Hint before answering and submit first radio option.
+    await user.click(screen.getByRole("button", { name: /^Hint$/i }));
+    const radios = screen.getAllByRole("radio");
+    await user.click(radios[0]!);
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+
+    const stored = await repo.listResponses(pack.id);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.hintUsed).toBe(true);
+  });
+
+  it("shows the wheel-spinning pivot banner after 3 consecutive misses and wires walkthrough, explain, and dismiss actions", async () => {
+    const user = userEvent.setup();
+    const basePack = createPracticePack();
+    // Add a 3rd item to objective 1.1 so 3 consecutive misses can occur in Smart Mix.
+    const pack = Pack.parse({
+      ...basePack,
+      items: [
+        ...basePack.items,
+        {
+          id: "n-1c",
+          type: "mcq.single",
+          objectives: ["1.1"],
+          concepts: ["subnet"],
+          difficulty: 0.15,
+          provenance: { origin: "kenning_curated", method: "human" },
+          stem: "Q1.1c: Which address identifies the broadcast of 192.168.1.0/24?",
+          choices: [
+            { id: "a", text: "192.168.1.255", why: "Highest host address is broadcast." },
+            { id: "b", text: "192.168.1.0", why: "Lowest address is network ID." },
+          ],
+          answer: "a",
+          explanation: "192.168.1.255 is the /24 broadcast address.",
+        },
+      ],
+    });
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+    const onOpenLearnObjective = vi.fn();
+    const onOpenExplainObjective = vi.fn();
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+        onOpenLearnObjective={onOpenLearnObjective}
+        onOpenExplainObjective={onOpenExplainObjective}
+      />,
+    );
+
+    // Focus exclusively on objective 1.1 (3 items), Smart mix ON, no variant shuffle, Auto-retest OFF.
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByLabelText(/1\.2\s*Routing Basics/i));
+    await user.click(screen.getByRole("switch", { name: /Auto-retest misses/i }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    // The status live region must already be mounted (empty) before a pivot banner appears so screen readers announce it.
+    const liveRegion = document.querySelector('[role="status"][aria-live="polite"][aria-atomic="true"]');
+    expect(liveRegion).toBeTruthy();
+    expect(liveRegion?.textContent).toBe("");
+
+    // Miss all 3 items on objective 1.1 (the second radio choice is always the wrong option when unshuffled).
+    for (let i = 0; i < 3; i++) {
+      const radios = screen.getAllByRole("radio");
+      await user.click(radios[1]!);
+      await user.click(screen.getByRole("button", { name: /Check/i }));
+      if (i < 2) {
+        await user.click(screen.getByRole("button", { name: /Next question/i }));
+      }
+    }
+
+    // Pivot banner should now populate the same live region with 3 misses in a row on 1.1.
+    expect(screen.getByText(/Stuck on 1\.1/i)).toBeTruthy();
+    expect(liveRegion?.textContent).toMatch(/Stuck on 1\.1/i);
+
+    await user.click(screen.getByRole("button", { name: "Open walkthrough" }));
+    expect(onOpenLearnObjective).toHaveBeenCalledWith("1.1");
+
+    await user.click(screen.getByRole("button", { name: "Explain it back" }));
+    expect(onOpenExplainObjective).toHaveBeenCalledWith("1.1");
+
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/Stuck on 1\.1/i)).toBeNull();
+    expect(liveRegion?.textContent).toBe("");
   });
 });

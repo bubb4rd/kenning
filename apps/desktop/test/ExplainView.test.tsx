@@ -81,4 +81,27 @@ describe("ExplainView", () => {
     const saved = await repo.getMastery(pack.id, "TST-101");
     expect(saved.some((m) => m.objectiveId === "1.1" && m.attempts === 1)).toBe(true);
   });
+
+  it("opens on initialObjectiveId, invokes onConsumeInitialObjective once, and preserves typed drafts across re-renders", async () => {
+    const user = userEvent.setup();
+    const pack = createTestPack();
+    const onConsume = vi.fn();
+
+    render(
+      <ExplainView
+        pack={pack}
+        examCode="TST-101"
+        aiConfig={TEST_AI_CONFIG}
+        initialObjectiveId="2.1"
+        onConsumeInitialObjective={onConsume}
+        onOpenSettings={() => {}}
+      />,
+    );
+
+    expect(onConsume).toHaveBeenCalledTimes(1);
+    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await user.type(textarea, "Isolate compromised hosts first.");
+    expect(textarea.value).toBe("Isolate compromised hosts first.");
+    expect(onConsume).toHaveBeenCalledTimes(1);
+  });
 });

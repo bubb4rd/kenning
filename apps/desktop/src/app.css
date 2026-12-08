@@ -6805,3 +6805,131 @@ body {
 .learn-lesson {
   max-width: 66ch;
 }
+
+/* Adaptive engine: wheel-spinning pivot banner & learning patterns strip */
+.pivot-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--accent-cobalt-border);
+  background: var(--accent-cobalt-soft);
+  color: var(--ink-primary);
+  font-size: var(--type-small);
+  animation: k-feedback-enter 260ms var(--ease-snappy) both;
+}
+
+.pivot-banner-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pivot-banner-copy svg {
+  color: var(--accent-cobalt);
+  flex: none;
+}
+
+.pivot-banner-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.patterns-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.patterns-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.patterns-strip-title {
+  margin: 0;
+  font-size: var(--type-small);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.patterns-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.pattern-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line-hairline);
+  background: var(--surface-raised);
+}
+
+.pattern-card.is-weak {
+  border-color: var(--sem-rose-border);
+  background: var(--sem-rose-soft);
+}
+
+.pattern-card.is-gap {
+  border-color: var(--accent-cobalt-border);
+  background: var(--accent-cobalt-soft);
+}
+
+.pattern-card.is-strong {
+  border-color: var(--sem-emerald-border);
+  background: var(--sem-emerald-soft);
+}
+
+.pattern-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--type-caption);
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.pattern-card.is-weak .pattern-label {
+  color: var(--sem-rose);
+}
+
+.pattern-card.is-gap .pattern-label {
+  color: var(--accent-cobalt-text);
+}
+
+.pattern-card.is-strong .pattern-label {
+  color: var(--sem-emerald);
+}
+
+.pattern-title {
+  margin: 0;
+  font-size: var(--type-small);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.pattern-detail {
+  margin: 0;
+  font-size: var(--type-caption);
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.pattern-actions {
+  margin-top: auto;
+  padding-top: 6px;
+}
