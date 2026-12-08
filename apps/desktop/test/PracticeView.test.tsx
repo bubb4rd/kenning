@@ -871,7 +871,8 @@ describe("PracticeView", () => {
     // 4. Flip back to Q1.1m via the Session queue — choices, verdicts, and explanation must be restored.
     const queue = screen.getByRole("complementary", { name: "Session queue" });
     await user.click(within(queue).getByRole("button", { name: /Q1\.1m/i }));
-    expect(screen.getByText("Select 2 answers (2/2 chosen)")).toBeTruthy();
+    expect(screen.getByText("Select all that apply.")).toBeTruthy();
+    expect(screen.queryByText(/Select 2 answers/i)).toBeNull();
     expect((screen.getByRole("checkbox", { name: /Automatic-transfer backup generator/i }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole("checkbox", { name: /UPS battery bank/i }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole("checkbox", { name: /Surge-only power strip/i }) as HTMLInputElement).checked).toBe(false);

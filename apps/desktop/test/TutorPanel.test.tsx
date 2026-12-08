@@ -5,6 +5,7 @@ import { buildExamSimulation, grade, scoreExamSession, type Item } from "@kennin
 import { createTestPack } from "./fixtures.ts";
 import { TutorActionBar, TutorExamBar } from "../src/tutor/TutorActionBar.tsx";
 import { TutorProvider } from "../src/tutor/TutorContext.tsx";
+import { TutorMessageBody } from "../src/tutor/TutorMessageBody.tsx";
 import { ToolbarTutorToggle, TutorPanel } from "../src/tutor/TutorPanel.tsx";
 import { buildTutorContextSummary } from "../src/tutor/tutorPrompts.ts";
 
@@ -362,5 +363,108 @@ describe("AI Study Tutor (TutorActionBar + Docked TutorPanel)", () => {
         models: expect.objectContaining({ "openai-api": "gpt-4.1" }),
       }),
     );
+  });
+
+  it("renders GFM Markdown tables and chat line breaks through TutorMessageBody", () => {
+    const reply = [
+      "Rule summary:",
+      "Line 1\nLine 2",
+      "",
+      "| # | Action | Port |",
+      "|---:|:---:|---:|",
+      "| 1 | **DENY** | `22` |",
+    ].join("\n");
+
+    const { container } = render(<TutorMessageBody content={reply} />);
+    const table = container.querySelector(".k-md-table-wrap > table.k-md-table");
+    expect(table).toBeTruthy();
+    expect(table?.querySelectorAll("thead th")).toHaveLength(3);
+    expect(table?.querySelector("tbody td strong")?.textContent).toBe("DENY");
+    expect(table?.querySelector("tbody td code.k-code")?.textContent).toBe("22");
+    expect(container.querySelectorAll("p br").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("uses theme-aware data-brand attributes on Tutor brand tiles instead of hardcoded light inline styles", () => {
+    const liveConfig = {
+      ...DEFAULT_AI_CONFIG,
+      activeProviderId: "openai-api" as const,
+      configuredProviders: { "openai-api": true },
+      models: { "openai-api": "gpt-4.1" },
+    };
+
+    const { container } = render(
+      <TutorProvider aiConfig={liveConfig} examActive={false} onOpenSettings={vi.fn()}>
+        <TutorActionBar item={mcq} aiConfig={liveConfig} surfaceLabel="Practice" />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Ask tutor/i }));
+    const brandTile = container.querySelector(".tp-brand-tile") as HTMLElement | null;
+    expect(brandTile).toBeTruthy();
+    expect(brandTile?.getAttribute("data-brand")).toBe("openai");
+    expect(brandTile?.style.background).toBe("");
+  });
+
+  it("treats a kill-switched active provider as inactive in TutorProvider", () => {
+    const killedConfig = {
+      ...DEFAULT_AI_CONFIG,
+      activeProviderId: "openai-api" as const,
+      configuredProviders: { "openai-api": true },
+      killSwitches: { "openai-api": "Paused by operator" },
+    };
+
+    render(
+      <TutorProvider aiConfig={killedConfig} examActive={false} onOpenSettings={vi.fn()}>
+        <TutorActionBar item={mcq} aiConfig={killedConfig} surfaceLabel="Practice" />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Ask tutor/i }));
+    expect(screen.getByRole("heading", { name: "Connect an AI provider" })).toBeTruthy();
+  });
+
+  it("does not steal focus away from the study card when switching items while TutorPanel is already open", async () => {
+    const otherItem = pack.items.find((i) => i.id !== mcq.id)!;
+    const liveConfig = {
+      ...DEFAULT_AI_CONFIG,
+      activeProviderId: "anthropic-api" as const,
+      configuredProviders: { "anthropic-api": true },
+      models: { "anthropic-api": "claude-sonnet-4-5" },
+    };
+
+    const { rerender } = render(
+      <TutorProvider aiConfig={liveConfig} examActive={false} onOpenSettings={vi.fn()}>
+        <button type="button" data-testid="study-card-control">
+          Next question
+        </button>
+        <TutorActionBar item={mcq} aiConfig={liveConfig} surfaceLabel="Practice" />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Ask tutor/i }));
+    const composer = screen.getByLabelText("Ask AI Tutor");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(composer);
+    });
+
+    const studyBtn = screen.getByTestId("study-card-control");
+    studyBtn.focus();
+    expect(document.activeElement).toBe(studyBtn);
+
+    rerender(
+      <TutorProvider aiConfig={liveConfig} examActive={false} onOpenSettings={vi.fn()}>
+        <button type="button" data-testid="study-card-control">
+          Next question
+        </button>
+        <TutorActionBar item={otherItem} aiConfig={liveConfig} surfaceLabel="Practice" />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    await new Promise((r) => setTimeout(r, 30));
+    expect(document.activeElement).toBe(studyBtn);
   });
 });

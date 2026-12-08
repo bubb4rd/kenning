@@ -12,6 +12,7 @@ import {
   ChevronUpDownIcon,
   CloseIcon,
   GearIcon,
+  InlineMarkdown,
   Kbd,
   KenningMark,
   LightbulbIcon,
@@ -31,21 +32,6 @@ import {
   getTutorMode,
   itemStemPreview,
 } from "./tutorPrompts.ts";
-
-const BRAND_TILE_BG: Record<ModelBrandId, string> = {
-  anthropic: "#F4F3EF",
-  claude: "#FAF2EE",
-  openai: "#F3F3F0",
-  codex: "#EEF2FF",
-  gemini: "#F3F6FC",
-  gemma: "#EFF5FF",
-  meta: "#EEF4FF",
-  openrouter: "#F3F3F0",
-  ollama: "#F3F3F0",
-  lmstudio: "#F2F1FD",
-  acp: "#F3F3F0",
-  qwen: "#EEF2FF",
-};
 
 function CopyGlyph({ size = 13 }: { size?: number }) {
   return (
@@ -78,11 +64,7 @@ function ModelAvatar({
   const glyph = brand ? <BrandGlyph brand={brand} size={size} /> : <KenningMark size={size} />;
   if (!framed) return glyph;
   return (
-    <span
-      className="tp-brand-tile"
-      style={brand ? { background: BRAND_TILE_BG[brand] } : undefined}
-      aria-hidden="true"
-    >
+    <span className="tp-brand-tile" data-brand={brand ?? undefined} aria-hidden="true">
       {glyph}
     </span>
   );
@@ -195,12 +177,13 @@ export function TutorPanel() {
   const composerFormRef = useRef<HTMLFormElement>(null);
   const dragStartRef = useRef<{ x: number; width: number } | null>(null);
 
-  // Focus composer when opening the panel (if chat is ready).
+  // Focus composer when opening the panel or when chat first becomes available (not on every item switch).
+  const hasContext = Boolean(activeContext);
   useEffect(() => {
-    if (!open || !canChat || !activeContext) return;
+    if (!open || !canChat || !hasContext) return;
     const raf = requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(raf);
-  }, [open, canChat, activeContext?.contextKey]);
+  }, [open, canChat, hasContext]);
 
   // Collapse detail drawer and popovers when switching study items.
   useEffect(() => {
@@ -865,7 +848,9 @@ export function TutorPanel() {
                           <AlertCircleIcon size={13} />
                           <span>Exam trap</span>
                         </span>
-                        <p>{m.examTrap}</p>
+                        <p>
+                          <InlineMarkdown content={m.examTrap} />
+                        </p>
                       </div>
                     )}
 
@@ -876,7 +861,9 @@ export function TutorPanel() {
                           <LightbulbIcon size={13} />
                           <span>Key takeaway</span>
                         </span>
-                        <p>{m.takeaway}</p>
+                        <p>
+                          <InlineMarkdown content={m.takeaway} />
+                        </p>
                       </div>
                     )}
 

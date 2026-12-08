@@ -7001,111 +7001,131 @@ body {
 .st-p-logo[data-brand="anthropic"],
 .st-model-opt-logo[data-brand="anthropic"],
 .st-mini-brand-chip[data-brand="anthropic"],
+.tp-brand-tile[data-brand="anthropic"],
 .st-p-logo[data-brand="openrouter"],
 .st-model-opt-logo[data-brand="openrouter"],
 .st-mini-brand-chip[data-brand="openrouter"],
+.tp-brand-tile[data-brand="openrouter"],
 .st-p-logo[data-brand="ollama"],
 .st-model-opt-logo[data-brand="ollama"],
 .st-mini-brand-chip[data-brand="ollama"],
+.tp-brand-tile[data-brand="ollama"],
 .st-p-logo[data-brand="acp"],
 .st-model-opt-logo[data-brand="acp"],
-.st-mini-brand-chip[data-brand="acp"] {
+.st-mini-brand-chip[data-brand="acp"],
+.tp-brand-tile[data-brand="acp"] {
   background: #f4f3ef;
 }
 
 .st-p-logo[data-brand="claude"],
 .st-model-opt-logo[data-brand="claude"],
-.st-mini-brand-chip[data-brand="claude"] {
+.st-mini-brand-chip[data-brand="claude"],
+.tp-brand-tile[data-brand="claude"] {
   background: #faf2ee;
 }
 
 .st-p-logo[data-brand="openai"],
 .st-model-opt-logo[data-brand="openai"],
-.st-mini-brand-chip[data-brand="openai"] {
+.st-mini-brand-chip[data-brand="openai"],
+.tp-brand-tile[data-brand="openai"] {
   background: #f3f3f0;
 }
 
 .st-p-logo[data-brand="codex"],
 .st-model-opt-logo[data-brand="codex"],
-.st-mini-brand-chip[data-brand="codex"] {
+.st-mini-brand-chip[data-brand="codex"],
+.tp-brand-tile[data-brand="codex"] {
   background: #eef2ff;
 }
 
 .st-p-logo[data-brand="gemini"],
 .st-model-opt-logo[data-brand="gemini"],
-.st-mini-brand-chip[data-brand="gemini"] {
+.st-mini-brand-chip[data-brand="gemini"],
+.tp-brand-tile[data-brand="gemini"] {
   background: #f3f6fc;
 }
 
 .st-p-logo[data-brand="gemma"],
 .st-model-opt-logo[data-brand="gemma"],
-.st-mini-brand-chip[data-brand="gemma"] {
+.st-mini-brand-chip[data-brand="gemma"],
+.tp-brand-tile[data-brand="gemma"] {
   background: #eff5ff;
 }
 
 .st-p-logo[data-brand="meta"],
 .st-model-opt-logo[data-brand="meta"],
-.st-mini-brand-chip[data-brand="meta"] {
+.st-mini-brand-chip[data-brand="meta"],
+.tp-brand-tile[data-brand="meta"] {
   background: #eef4ff;
 }
 
 .st-p-logo[data-brand="lmstudio"],
 .st-model-opt-logo[data-brand="lmstudio"],
-.st-mini-brand-chip[data-brand="lmstudio"] {
+.st-mini-brand-chip[data-brand="lmstudio"],
+.tp-brand-tile[data-brand="lmstudio"] {
   background: #f2f1fd;
 }
 
 .st-p-logo[data-brand="qwen"],
 .st-model-opt-logo[data-brand="qwen"],
-.st-mini-brand-chip[data-brand="qwen"] {
+.st-mini-brand-chip[data-brand="qwen"],
+.tp-brand-tile[data-brand="qwen"] {
   background: #eef3ff;
 }
 
 :root[data-theme="dark"] .st-p-logo[data-brand],
 :root[data-theme="dark"] .st-model-opt-logo[data-brand],
-:root[data-theme="dark"] .st-mini-brand-chip[data-brand] {
+:root[data-theme="dark"] .st-mini-brand-chip[data-brand],
+:root[data-theme="dark"] .tp-brand-tile[data-brand] {
   background: var(--bg-subtle);
 }
 
 :root[data-theme="dark"] .st-p-logo[data-brand="claude"],
 :root[data-theme="dark"] .st-model-opt-logo[data-brand="claude"],
-:root[data-theme="dark"] .st-mini-brand-chip[data-brand="claude"] {
+:root[data-theme="dark"] .st-mini-brand-chip[data-brand="claude"],
+:root[data-theme="dark"] .tp-brand-tile[data-brand="claude"] {
   background: rgba(217, 119, 87, 0.14);
 }
 
 :root[data-theme="dark"] .st-p-logo[data-brand="codex"],
 :root[data-theme="dark"] .st-model-opt-logo[data-brand="codex"],
-:root[data-theme="dark"] .st-mini-brand-chip[data-brand="codex"] {
+:root[data-theme="dark"] .st-mini-brand-chip[data-brand="codex"],
+:root[data-theme="dark"] .tp-brand-tile[data-brand="codex"] {
   background: rgba(122, 157, 255, 0.14);
 }
 
 :root[data-theme="dark"] .st-p-logo[data-brand="gemini"],
 :root[data-theme="dark"] .st-model-opt-logo[data-brand="gemini"],
-:root[data-theme="dark"] .st-mini-brand-chip[data-brand="gemini"] {
+:root[data-theme="dark"] .st-mini-brand-chip[data-brand="gemini"],
+:root[data-theme="dark"] .tp-brand-tile[data-brand="gemini"] {
   background: rgba(49, 134, 255, 0.14);
 }
 
 :root[data-theme="dark"] .st-p-logo[data-brand="gemma"],
 :root[data-theme="dark"] .st-model-opt-logo[data-brand="gemma"],
-:root[data-theme="dark"] .st-mini-brand-chip[data-brand="gemma"] {
+:root[data-theme="dark"] .st-mini-brand-chip[data-brand="gemma"],
+:root[data-theme="dark"] .tp-brand-tile[data-brand="gemma"] {
   background: rgba(68, 110, 255, 0.14);
 }
 
 :root[data-theme="dark"] .st-p-logo[data-brand="meta"],
 :root[data-theme="dark"] .st-model-opt-logo[data-brand="meta"],
-:root[data-theme="dark"] .st-mini-brand-chip[data-brand="meta"] {
+:root[data-theme="dark"] .st-mini-brand-chip[data-brand="meta"],
+:root[data-theme="dark"] .tp-brand-tile[data-brand="meta"] {
   background: rgba(0, 130, 251, 0.14);
 }
 
 :root[data-theme="dark"] .st-p-logo[data-brand="lmstudio"],
 :root[data-theme="dark"] .st-model-opt-logo[data-brand="lmstudio"],
-:root[data-theme="dark"] .st-mini-brand-chip[data-brand="lmstudio"] {
+:root[data-theme="dark"] .st-mini-brand-chip[data-brand="lmstudio"],
+:root[data-theme="dark"] .tp-brand-tile[data-brand="lmstudio"] {
   background: rgba(180, 177, 255, 0.14);
 }
 
 :root[data-theme="dark"] .st-p-logo[data-brand="qwen"],
 :root[data-theme="dark"] .st-model-opt-logo[data-brand="qwen"],
-:root[data-theme="dark"] .st-mini-brand-chip[data-brand="qwen"] {
+:root[data-theme="dark"] .st-mini-brand-chip[data-brand="qwen"],
+:root[data-theme="dark"] .tp-brand-tile[data-brand="qwen"] {
   background: rgba(122, 162, 255, 0.14);
 }
 

@@ -84,7 +84,7 @@ export function TutorActionBar({
     if (!registerItemContext) return;
     registerItemContext(itemCtx);
     return () => {
-      registerItemContext(null);
+      registerItemContext(null, itemCtx.contextKey);
     };
   }, [registerItemContext, itemCtx]);
 
@@ -216,7 +216,7 @@ export function TutorExamBar({
     if (!registerExamContext) return;
     registerExamContext(examCtx);
     return () => {
-      registerExamContext(null);
+      registerExamContext(null, examCtx.contextKey);
     };
   }, [registerExamContext, examCtx]);
 

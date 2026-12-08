@@ -124,8 +124,8 @@ export interface TutorContextValue {
   setActiveScope: (scope: TutorScope) => void;
   activeContext: TutorStudyContext | null;
 
-  registerItemContext: (ctx: TutorItemContext | null) => void;
-  registerExamContext: (ctx: TutorExamContext | null) => void;
+  registerItemContext: (ctx: TutorItemContext | null, matchKey?: string) => void;
+  registerExamContext: (ctx: TutorExamContext | null, matchKey?: string) => void;
 
   highlightedChoiceIndex: number | null;
   setHighlightedChoiceIndex: (idx: number | null) => void;
@@ -207,11 +207,13 @@ export function TutorProvider({
   const busyRef = useRef(busyByKey);
   busyRef.current = busyByKey;
   const msgSeqRef = useRef(0);
+  const threadGenRef = useRef<Record<string, number>>({});
 
   const providerId: ProviderId | null =
     !aiConfig.noAiMode &&
     aiConfig.activeProviderId &&
-    !aiConfig.disabledProviders?.[aiConfig.activeProviderId]
+    !aiConfig.disabledProviders?.[aiConfig.activeProviderId] &&
+    !aiConfig.killSwitches?.[aiConfig.activeProviderId]
       ? aiConfig.activeProviderId
       : null;
 
@@ -384,12 +386,20 @@ export function TutorProvider({
     }
   }, []);
 
-  const registerItemContext = useCallback((ctx: TutorItemContext | null) => {
-    setItemContext(ctx);
+  const registerItemContext = useCallback((ctx: TutorItemContext | null, matchKey?: string) => {
+    setItemContext((prev) => {
+      if (ctx !== null) return ctx;
+      if (matchKey !== undefined && prev?.contextKey !== matchKey) return prev;
+      return null;
+    });
   }, []);
 
-  const registerExamContext = useCallback((ctx: TutorExamContext | null) => {
-    setExamContext(ctx);
+  const registerExamContext = useCallback((ctx: TutorExamContext | null, matchKey?: string) => {
+    setExamContext((prev) => {
+      if (ctx !== null) return ctx;
+      if (matchKey !== undefined && prev?.contextKey !== matchKey) return prev;
+      return null;
+    });
   }, []);
 
   // Resolve the active study context based on scope and availability.
@@ -457,6 +467,8 @@ export function TutorProvider({
       nextHistoryWithUser: TutorMessage[],
     ) => {
       const key = targetCtx.contextKey;
+      const gen = (threadGenRef.current[key] ?? 0) + 1;
+      threadGenRef.current[key] = gen;
       setThreads((prev) => ({ ...prev, [key]: nextHistoryWithUser }));
       setErrorByKey((prev) => ({ ...prev, [key]: null }));
       setBusyByKey((prev) => ({ ...prev, [key]: true }));
@@ -496,6 +508,8 @@ export function TutorProvider({
           followUps = reply.followUps ?? buildDefaultFollowUps(targetCtx);
         }
 
+        if (threadGenRef.current[key] !== gen) return;
+
         const tutorMsg: TutorMessage = {
           id: `t-${++msgSeqRef.current}`,
           role: "tutor",
@@ -516,13 +530,16 @@ export function TutorProvider({
           [key]: [...nextHistoryWithUser, tutorMsg],
         }));
       } catch (err) {
+        if (threadGenRef.current[key] !== gen) return;
         setThreads((prev) => ({ ...prev, [key]: priorHistory }));
         setErrorByKey((prev) => ({
           ...prev,
           [key]: err instanceof Error ? err.message : String(err),
         }));
       } finally {
-        setBusyByKey((prev) => ({ ...prev, [key]: false }));
+        if (threadGenRef.current[key] === gen) {
+          setBusyByKey((prev) => ({ ...prev, [key]: false }));
+        }
       }
     },
     [aiConfig, providerId, providerLabel, providerBrand],
@@ -586,12 +603,14 @@ export function TutorProvider({
 
   const clearThread = useCallback(() => {
     if (!activeKey) return;
+    threadGenRef.current[activeKey] = (threadGenRef.current[activeKey] ?? 0) + 1;
     setThreads((prev) => {
       const copy = { ...prev };
       delete copy[activeKey];
       return copy;
     });
     setErrorByKey((prev) => ({ ...prev, [activeKey]: null }));
+    setBusyByKey((prev) => ({ ...prev, [activeKey]: false }));
   }, [activeKey]);
 
   const enablePreviewMode = useCallback(() => {

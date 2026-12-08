@@ -554,7 +554,8 @@ describe("ItemView bodies", () => {
     );
 
     // Choices are pre-checked, locked, and marked with verdicts and per-choice explanations.
-    expect(screen.getByText("Select 2 answers (2/2 chosen)")).toBeTruthy();
+    expect(screen.getByText("Select all that apply.")).toBeTruthy();
+    expect(screen.queryByText(/Select 2 answers/i)).toBeNull();
     expect((screen.getByRole("checkbox", { name: /Automatic-transfer backup generator/i }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole("checkbox", { name: /UPS battery bank/i }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole("checkbox", { name: /Surge-only power strip/i }) as HTMLInputElement).checked).toBe(false);

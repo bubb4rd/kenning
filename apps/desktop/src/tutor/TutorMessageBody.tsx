@@ -12,5 +12,5 @@ export function TutorMessageBody({
   content: string;
   className?: string;
 }) {
-  return <Markdown content={content} baseHeadingLevel={4} className={className} />;
+  return <Markdown content={content} baseHeadingLevel={4} breaks className={className} />;
 }
