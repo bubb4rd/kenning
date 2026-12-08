@@ -13,7 +13,7 @@ import {
 
 export interface CliBridgeRunner {
   detect(provider: "claude-cli" | "codex-cli"): Promise<ProviderStatus>;
-  run(provider: "claude-cli" | "codex-cli", prompt: string, jsonSchema: string): Promise<string>;
+  run(provider: "claude-cli" | "codex-cli", prompt: string, jsonSchema: string, model?: string): Promise<string>;
 }
 
 export interface AcpClientRunner {
@@ -247,7 +247,13 @@ export function createProviderAdapter(
         }
         return generateWithRetry(req, async (prompt, jsonSchema) => {
           const { $schema: _ignored, ...cleanSchema } = jsonSchema;
-          const stdout = await deps.cliBridge!.run(bridgeId, `${req.system}\n\n${prompt}`, JSON.stringify(cleanSchema));
+          const cliModel = model && model !== "default" ? model : undefined;
+          const stdout = await deps.cliBridge!.run(
+            bridgeId,
+            `${req.system}\n\n${prompt}`,
+            JSON.stringify(cleanSchema),
+            cliModel,
+          );
           try {
             const parsed = JSON.parse(stdout) as { structured_output?: unknown; result?: string };
             if (parsed.structured_output !== undefined) return parsed.structured_output;

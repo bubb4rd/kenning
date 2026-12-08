@@ -235,8 +235,11 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     portalUrl: "https://claude.ai/code",
     kindLabel: "Signed-in CLI",
     kind: "cli_bridge",
-    defaultModel: "default",
+    defaultModel: "sonnet",
     presetModels: [
+      { id: "sonnet", label: "Claude Sonnet", meta: "Anthropic, Balanced", brand: "claude" },
+      { id: "opus", label: "Claude Opus", meta: "Anthropic, Reasoning", brand: "claude" },
+      { id: "haiku", label: "Claude Haiku", meta: "Anthropic, Fast", brand: "claude" },
       { id: "default", label: "Claude CLI default", meta: "Anthropic, Managed by claude", brand: "claude" },
     ],
     requiresOptIn: true,
@@ -256,6 +259,9 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     defaultModel: "default",
     presetModels: [
       { id: "default", label: "Codex CLI default", meta: "OpenAI, Managed by codex", brand: "codex" },
+      { id: "gpt-5.3-codex", label: "GPT-5.3 Codex", meta: "OpenAI, Reasoning", brand: "codex" },
+      { id: "gpt-5.2-codex", label: "GPT-5.2 Codex", meta: "OpenAI, Balanced", brand: "codex" },
+      { id: "o4-mini", label: "o4-mini", meta: "OpenAI, Fast", brand: "openai" },
     ],
     requiresOptIn: true,
     description:
