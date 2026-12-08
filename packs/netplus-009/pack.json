@@ -603,17 +603,17 @@
         },
         {
           "id": "b",
-          "text": "Single-mode fiber (OS2) with 10GBASE-LR SFP+ transceivers",
+          "text": "Single-mode fiber (OS2) with 10GBASE-LR optics",
           "why": "Correct. Single-mode fiber with 1310 nm 10GBASE-LR optics supports distances up to 10 km."
         },
         {
           "id": "c",
-          "text": "Cat 6A UTP copper cable",
+          "text": "Cat 6A unshielded twisted-pair copper cable",
           "why": "Twisted-pair copper Ethernet is limited to 100 meters."
         },
         {
           "id": "d",
-          "text": "Direct Attach Copper (DAC) twinax",
+          "text": "Direct Attach Copper (DAC) twinax assembly",
           "why": "Passive DAC cables are for intra-rack connections under ~5–7 meters."
         }
       ],
@@ -1231,12 +1231,12 @@
       "choices": [
         {
           "id": "a",
-          "text": "Predictable, uniform hop count and low latency between any two leaf switches without STP-blocked uplinks",
+          "text": "Predictable hop count and low latency across active uplinks",
           "why": "Correct. Every leaf-to-leaf flow traverses exactly one spine hop (leaf → spine → leaf) over Layer 3 ECMP paths."
         },
         {
           "id": "b",
-          "text": "Leaf switches connect directly to all other leaf switches in a full mesh",
+          "text": "Leaf switches connect directly to every other leaf in a full mesh",
           "why": "In spine-leaf, leaves never connect directly to other leaves, and spines never connect to other spines."
         },
         {
@@ -1246,7 +1246,7 @@
         },
         {
           "id": "d",
-          "text": "Replacement of fiber uplinks with half-duplex hubs",
+          "text": "Replacement of fiber uplinks with legacy half-duplex repeater hubs",
           "why": "Modern spine-leaf fabrics use high-speed full-duplex 40G/100G/400G fiber uplinks."
         }
       ],
@@ -1395,12 +1395,12 @@
         },
         {
           "id": "b",
-          "text": "The host is configured for IPv4 multicast streaming",
+          "text": "The host is configured for IPv4 multicast media streaming",
           "why": "IPv4 multicast uses `224.0.0.0/4`."
         },
         {
           "id": "c",
-          "text": "The host failed to receive a DHCP lease and fell back to an APIPA link-local address",
+          "text": "DHCP failed and the host fell back to an APIPA address",
           "why": "Correct. `169.254.0.0/16` is Automatic Private IP Addressing (APIPA), assigned by the OS when no DHCP server responds."
         },
         {
@@ -2026,17 +2026,17 @@
         },
         {
           "id": "b",
-          "text": "Only Level 4 messages, excluding Critical and Emergency",
+          "text": "Only Level 4 messages, excluding Critical and Emergency alerts",
           "why": "Syslog thresholds are inclusive of all higher-severity (lower-numbered) levels."
         },
         {
           "id": "c",
-          "text": "Levels 0 through 4 (Emergency, Alert, Critical, Error, and Warning)",
+          "text": "Levels 0 through 4 (Emergency through Warning)",
           "why": "Correct. In syslog, lower numeric values indicate higher severity (0 = Emergency down to 7 = Debug)."
         },
         {
           "id": "d",
-          "text": "Only Level 7 Debug traces",
+          "text": "Only Level 7 Debug trace and diagnostic events",
           "why": "Debug (7) is the lowest-severity, noisiest level."
         }
       ],
