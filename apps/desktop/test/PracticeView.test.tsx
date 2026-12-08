@@ -676,6 +676,45 @@ describe("PracticeView", () => {
     expect(screen.queryByText(/Google ·/)).toBeNull();
   });
 
+  it("surfaces plain string rejections from Tauri/CLI bridges instead of masking them behind a generic rephrase error", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    generateMock.mockReset();
+    generateMock.mockRejectedValueOnce("Codex CLI error: model unavailable");
+
+    const activeAiConfig: AIConfig = {
+      ...TEST_AI_CONFIG,
+      noAiMode: false,
+      activeProviderId: "codex-cli",
+      models: { ...TEST_AI_CONFIG.models, "codex-cli": "gpt-6-luna" },
+    };
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={activeAiConfig}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+        launchIntent={{ token: 4, kind: "item", itemId: "s-1" }}
+      />,
+    );
+
+    await user.click(screen.getByRole("radio", { name: /Format the disk immediately/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+    await user.click(screen.getByRole("button", { name: /Rephrase \(AI\)/i }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Codex CLI error: model unavailable");
+  });
+
   it("forwards hintOpened telemetry to storage and renders a Smart Mix adaptive track badge", async () => {
     const user = userEvent.setup();
     const pack = createPracticePack();

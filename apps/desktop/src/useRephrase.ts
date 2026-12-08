@@ -179,7 +179,12 @@ export function useRephrase(
         onApplied?.(rewritten);
       } catch (err) {
         if (tokenRef.current !== token) return;
-        const message = err instanceof Error ? err.message : "Could not rephrase this item.";
+        const message =
+          err instanceof Error
+            ? err.message
+            : typeof err === "string" && err.trim()
+              ? err.trim()
+              : "Could not rephrase this item.";
         setState((prev) => ({ ...prev, pendingId: null, error: { baseId: trackId, message } }));
       }
     },
