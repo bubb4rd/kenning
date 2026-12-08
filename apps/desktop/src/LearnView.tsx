@@ -302,10 +302,11 @@ export function LearnView({
   const userNavigatedRef = useRef(false);
   const lessonHeadingRef = useRef<HTMLHeadingElement>(null);
   const syllabusTriggerRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const drawerBodyRef = useRef<HTMLDivElement>(null);
 
-  // Scroll the current objective into view and bind Escape whenever the Syllabus drawer opens.
+  // Scroll the current objective into view and bind Escape + Tab trap whenever the Syllabus drawer opens.
   useEffect(() => {
     if (!syllabusOpen) return;
     drawerCloseRef.current?.focus({ preventScroll: true });
@@ -319,8 +320,34 @@ export function LearnView({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation();
         setSyllabusOpen(false);
         syllabusTriggerRef.current?.focus();
+        return;
+      }
+      if (e.key === "Tab" && drawerRef.current) {
+        const focusables = Array.from(
+          drawerRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        const active = document.activeElement as HTMLElement | null;
+        if (!active || !drawerRef.current.contains(active)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        } else if (e.shiftKey && active === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -718,6 +745,7 @@ export function LearnView({
               onClick={closeSyllabus}
             />
             <aside
+              ref={drawerRef}
               id={syllabusDrawerId}
               className="learn-syllabus-drawer"
               role="dialog"
@@ -982,7 +1010,7 @@ export function LearnView({
                       ariaLabel={ringAriaLabel}
                     />
                     <h1 ref={lessonHeadingRef} tabIndex={-1} className="learn-lesson-title">
-                      <span className="learn-obj-code tabular">{objective.id}</span>
+                      <span className="learn-obj-code tabular">{objective.id}</span>{" "}
                       {objective.title}
                     </h1>
                   </div>
@@ -1138,7 +1166,7 @@ export function LearnView({
         {stage === "recall" && recallItems[recallIndex] && (
           <section className="stage-active">
             <h1 ref={lessonHeadingRef} tabIndex={-1} className="learn-stage-heading">
-              <span className="learn-obj-code tabular">{objective.id}</span>
+              <span className="learn-obj-code tabular">{objective.id}</span>{" "}
               {objective.title}
             </h1>
             <div className="stage-meta-bar">
@@ -1178,7 +1206,7 @@ export function LearnView({
         {stage === "applied" && appliedItem && (
           <section className="stage-active">
             <h1 ref={lessonHeadingRef} tabIndex={-1} className="learn-stage-heading">
-              <span className="learn-obj-code tabular">{objective.id}</span>
+              <span className="learn-obj-code tabular">{objective.id}</span>{" "}
               {objective.title}
             </h1>
             <div className="stage-meta-bar">
@@ -1213,7 +1241,7 @@ export function LearnView({
         {stage === "mistakes" && mistakeQueue[0] && (
           <section className="stage-active">
             <h1 ref={lessonHeadingRef} tabIndex={-1} className="learn-stage-heading">
-              <span className="learn-obj-code tabular">{objective.id}</span>
+              <span className="learn-obj-code tabular">{objective.id}</span>{" "}
               {objective.title}
             </h1>
             <div className="stage-meta-bar stage-meta-mistakes">
@@ -1288,7 +1316,7 @@ export function LearnView({
                   <span>Lesson complete</span>
                 </span>
                 <h1 ref={lessonHeadingRef} tabIndex={-1} className="learn-lesson-title">
-                  <span className="learn-obj-code tabular">{objective.id}</span>
+                  <span className="learn-obj-code tabular">{objective.id}</span>{" "}
                   {objective.title}
                 </h1>
               </div>

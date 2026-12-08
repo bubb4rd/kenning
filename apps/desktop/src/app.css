@@ -1879,7 +1879,6 @@ body {
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
-  overflow: hidden;
 }
 
 .learn-step-nav-btn {
@@ -1898,6 +1897,19 @@ body {
   transition:
     background-color var(--dur-fast) var(--ease-studio),
     color var(--dur-fast) var(--ease-studio);
+}
+
+.learn-step-nav-btn:first-child {
+  border-radius: calc(var(--radius-md) - 1px) 0 0 calc(var(--radius-md) - 1px);
+}
+
+.learn-step-nav-btn:last-child {
+  border-radius: 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0;
+}
+
+.learn-step-nav-btn:focus-visible {
+  position: relative;
+  z-index: 1;
 }
 
 .learn-step-nav-btn + .learn-step-nav-btn {
@@ -2152,7 +2164,7 @@ body {
 .learn-obj-code {
   color: var(--ink-secondary);
   font-weight: 500;
-  margin-right: 7px;
+  margin-right: 2px;
 }
 
 .learn-skip-btn {

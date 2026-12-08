@@ -42,7 +42,7 @@ describe("LearnView", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { level: 1, name: /1\.1.*IP Addressing & Routing/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "1.1 IP Addressing & Routing" })).toBeTruthy();
 
     const trigger = screen.getByRole("button", { name: /Syllabus/i });
     fireEvent.click(trigger);
@@ -50,15 +50,26 @@ describe("LearnView", () => {
     const dialog = screen.getByRole("dialog", { name: "Course syllabus" });
     expect(dialog).toBeTruthy();
 
+    // Tab and Shift+Tab wrap inside the modal drawer
+    const closeBtn = within(dialog).getByRole("button", { name: "Close syllabus" });
+    const drawerButtons = within(dialog).getAllByRole("button");
+    const lastDrawerBtn = drawerButtons[drawerButtons.length - 1]!;
+    expect(document.activeElement).toBe(closeBtn);
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(lastDrawerBtn);
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(closeBtn);
+
     fireEvent.click(within(dialog).getByRole("button", { name: /2\.1.*Incident Containment/ }));
     expect(screen.queryByRole("dialog", { name: "Course syllabus" })).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: /2\.1.*Incident Containment/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "2.1 Incident Containment" })).toBeTruthy();
 
-    // Reopen and close via Escape
+    // Reopen and close via Escape — focus returns to the Syllabus trigger
     fireEvent.click(trigger);
     expect(screen.getByRole("dialog", { name: "Course syllabus" })).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Course syllabus" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it("supports adjacent objective stepping and interactive takeaway check-off", () => {
