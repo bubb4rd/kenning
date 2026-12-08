@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkItem, checkPack, Pack, type ItemOf } from "../src/index.ts";
+import { checkItem, checkPack, Pack, placeholderLeaksAnswer, safePlaceholder, type ItemOf } from "../src/index.ts";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
 
 const secPack = Pack.parse(rawSecPlus);
@@ -156,5 +156,38 @@ describe("checkItem PBQ solvability, empty-submission, and mutation checks", () 
     const badSa = structuredClone(sa);
     badSa.accepted = [""];
     expect(checkItem(badSa).some((i) => i.ruleId === "pbq/ref-fails-grader")).toBe(true);
+  });
+
+  it("flags placeholders that leak accepted answers across short_answer, pbq.log, and pbq.terminal", () => {
+    const sa = structuredClone(secPack.items.find((i) => i.type === "short_answer") as ItemOf<"short_answer">);
+    sa.placeholder = `e.g. ${sa.accepted[0]}`;
+    expect(checkItem(sa).some((i) => i.ruleId === "placeholder/leaks-answer")).toBe(true);
+
+    const logItem = structuredClone(secPack.items.find((i) => i.id === "log-d2-ssh-bruteforce") as ItemOf<"pbq.log">);
+    logItem.questions[0]!.placeholder = `e.g. ${logItem.questions[0]!.accepted[0]}`;
+    expect(checkItem(logItem).some((i) => i.ruleId === "placeholder/leaks-answer")).toBe(true);
+
+    const termItem = structuredClone(
+      secPack.items.find((i) => i.id === "term-d4-incident-triage") as ItemOf<"pbq.terminal">,
+    );
+    termItem.questions[0]!.placeholder = `e.g. ${termItem.questions[0]!.accepted[0]}`;
+    expect(checkItem(termItem).some((i) => i.ruleId === "placeholder/leaks-answer")).toBe(true);
+
+    // Helper behavior
+    expect(placeholderLeaksAnswer("e.g. 203.0.113.44:8443", ["203.0.113.44:8443", "203.0.113.44"])).toBe(true);
+    expect(placeholderLeaksAnswer("e.g. 203.0.113.44", ["203.0.113.44:8443"])).toBe(true);
+    expect(placeholderLeaksAnswer("Enter port (e.g. 636)", ["636"])).toBe(true);
+    expect(placeholderLeaksAnswer("e.g. 127.0.0.1:8080", ["203.0.113.44:8443", "203.0.113.44"])).toBe(false);
+    expect(placeholderLeaksAnswer("Enter meters", ["100", "100m", "100 meters"])).toBe(false);
+
+    expect(safePlaceholder("e.g. 203.0.113.44:8443", ["203.0.113.44:8443"], "Enter value…")).toBe(
+      "e.g. 127.0.0.1:8080",
+    );
+    expect(safePlaceholder("e.g. 198.51.100.91", ["198.51.100.91"], "Enter value…")).toBe("e.g. 127.0.0.1");
+    expect(safePlaceholder("e.g. 127.0.0.1", ["127.0.0.1"], "Enter value…")).toBe("e.g. 192.0.2.1");
+    expect(safePlaceholder("e.g. 636", ["636"], "Type your answer…")).toBe("Type your answer…");
+    expect(safePlaceholder("e.g. 127.0.0.1:8080", ["203.0.113.44:8443"], "Enter value…")).toBe(
+      "e.g. 127.0.0.1:8080",
+    );
   });
 });

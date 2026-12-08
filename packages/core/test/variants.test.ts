@@ -79,6 +79,9 @@ describe("parameterized No-AI variations engine", () => {
     // Every command output referencing the C2 indicator must stay consistent
     expect(irVar.commands.every((c) => c.output.includes(newC2))).toBe(true);
     expect(irVar.explanation).toContain(newC2);
+    // Placeholder must stay a neutral localhost format hint and never mirror the re-rolled C2 answer
+    expect(irVar.questions[0]!.placeholder).toBe("e.g. 127.0.0.1:8080");
+    expect(irVar.questions[0]!.placeholder).not.toContain(newC2);
     expect(checkItem(irVar)).toEqual([]);
   });
 

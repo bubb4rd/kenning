@@ -5,6 +5,7 @@ import {
   grade as gradeItem,
   isResponseAnswered,
   runTerminalCommand,
+  safePlaceholder,
   TYPE_LABEL,
   type AnyResponse,
   type FirewallRule,
@@ -1098,7 +1099,7 @@ function ShortAnswerBody({ item, mode, value, onChange, grade, submit }: BodyPro
           aria-invalid={grade && !grade.correct ? true : undefined}
           value={text}
           disabled={locked}
-          placeholder={item.placeholder ?? "Type your answer…"}
+          placeholder={safePlaceholder(item.placeholder, item.accepted, "Type your answer…")}
           className={grade ? (grade.correct ? "k-opt-right" : "k-opt-wrong") : undefined}
           onChange={(e) => onChange({ text: e.target.value })}
         />
@@ -1424,7 +1425,7 @@ function LogBody({ item, mode, value, onChange, grade, submit }: BodyProps<"pbq.
                     value={answers[q.id] ?? ""}
                     disabled={locked}
                     aria-invalid={grade && !ok ? true : undefined}
-                    placeholder={q.placeholder ?? "Enter value…"}
+                    placeholder={safePlaceholder(q.placeholder, q.accepted, "Enter value…")}
                     onChange={(e) => onChange({ answers: { ...answers, [q.id]: e.target.value } })}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !locked && mode === "practice" && complete) {
@@ -1730,7 +1731,7 @@ function TerminalBody({ item, mode, value, onChange, grade, submit }: BodyProps<
                     value={answers[q.id] ?? ""}
                     disabled={locked}
                     aria-invalid={grade && !ok ? true : undefined}
-                    placeholder={q.placeholder ?? "Enter value…"}
+                    placeholder={safePlaceholder(q.placeholder, q.accepted, "Enter value…")}
                     onChange={(e) => onChange({ history, answers: { ...answers, [q.id]: e.target.value } })}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !locked && mode === "practice" && complete) {

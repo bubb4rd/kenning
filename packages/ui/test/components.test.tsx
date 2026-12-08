@@ -308,6 +308,35 @@ describe("ItemView bodies", () => {
     fireEvent.keyDown(pinA, { key: " " });
     expect(pinA.getAttribute("class")).toContain("k-pin-active");
   });
+
+  it("redacts leaking placeholders at render time so free-text inputs never reveal the answer", () => {
+    const termItem = Item.parse({
+      id: "term-leak-guard",
+      type: "pbq.terminal",
+      objectives: ["4.8"],
+      difficulty: 0.6,
+      provenance: PROVENANCE,
+      scenario: "Inspect the outbound socket to find the C2 endpoint.",
+      promptLabel: "ir@host:~$",
+      commands: [{ match: "ss -tunp", output: "tcp ESTAB 10.0.0.5:50000 203.0.113.89:8443" }],
+      requiredCommands: ["ss -tunp"],
+      questions: [
+        {
+          id: "c2",
+          prompt: "Remote C2 IP address and port",
+          accepted: ["203.0.113.89:8443"],
+          placeholder: "e.g. 203.0.113.89:8443",
+          why: "ss -tunp shows 203.0.113.89:8443.",
+        },
+      ],
+      explanation: "Identify the outbound C2 endpoint.",
+    });
+
+    render(<ItemView item={termItem} />);
+    const c2Input = screen.getByLabelText("Remote C2 IP address and port") as HTMLInputElement;
+    expect(c2Input.placeholder).toBe("e.g. 127.0.0.1:8080");
+    expect(c2Input.placeholder).not.toContain("203.0.113.89");
+  });
 });
 
 describe("Emblem & emblemForPack", () => {

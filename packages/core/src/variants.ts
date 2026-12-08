@@ -74,7 +74,6 @@ function collectItemStrings(item: Item): string[] {
       break;
     case "short_answer":
       out.push(item.prompt, ...item.accepted);
-      if (item.placeholder) out.push(item.placeholder);
       break;
     case "matching":
       out.push(item.prompt);
@@ -105,7 +104,6 @@ function collectItemStrings(item: Item): string[] {
       for (const q of item.questions) {
         out.push(q.prompt, q.why, ...q.accepted);
         if (q.options) out.push(...q.options);
-        if (q.placeholder) out.push(q.placeholder);
       }
       break;
     case "pbq.topology":
@@ -128,7 +126,6 @@ function collectItemStrings(item: Item): string[] {
       for (const q of item.questions) {
         out.push(q.prompt, q.why, ...q.accepted);
         if (q.options) out.push(...q.options);
-        if (q.placeholder) out.push(q.placeholder);
       }
       break;
     case "pbq.hotspot":
@@ -162,7 +159,6 @@ function mapItemStrings<T extends Item>(item: T, fn: (s: string) => string): T {
         explanation,
         prompt: fn(item.prompt),
         accepted: item.accepted.map(fn),
-        placeholder: item.placeholder !== undefined ? fn(item.placeholder) : undefined,
       };
     case "matching":
       return {
@@ -221,7 +217,6 @@ function mapItemStrings<T extends Item>(item: T, fn: (s: string) => string): T {
           why: fn(q.why),
           accepted: q.accepted.map(fn),
           options: q.options ? q.options.map(fn) : undefined,
-          placeholder: q.placeholder !== undefined ? fn(q.placeholder) : undefined,
         })),
       };
     case "pbq.topology":
@@ -257,7 +252,6 @@ function mapItemStrings<T extends Item>(item: T, fn: (s: string) => string): T {
           why: fn(q.why),
           accepted: q.accepted.map(fn),
           options: q.options ? q.options.map(fn) : undefined,
-          placeholder: q.placeholder !== undefined ? fn(q.placeholder) : undefined,
         })),
       };
     case "pbq.hotspot":
