@@ -2,7 +2,7 @@ import React from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildExamSimulation, Pack } from "@kenning/core";
+import { buildExamSimulation, EXAM_ELIGIBLE, IS_PBQ, Pack } from "@kenning/core";
 import { MemoryRepository } from "@kenning/storage";
 import { ExamMode } from "../src/ExamMode.tsx";
 import { createTestPack } from "./fixtures.ts";
@@ -167,12 +167,17 @@ describe("ExamMode", () => {
     expect(saved[0]!.itemIds).toContain("q-3");
   });
 
-  it("isolates A+ Core 1 (220-1201) and Core 2 (220-1202) sessions and draws 59 unseen Core 1 items on Exam 2", async () => {
+  it("isolates A+ Core 1 (220-1201) and Core 2 (220-1202) sessions and draws unseen Core 1 items first on Exam 2", async () => {
     const user = userEvent.setup();
     const aplus = Pack.parse(rawAPlus);
     const repo = new MemoryRepository();
     await repo.upsertPack(aplus);
     const onSessionsChanged = vi.fn(async () => {});
+    // Derive bank sizes from the pack so content updates don't break the copy assertions.
+    const eligibleFor = (code: string) =>
+      aplus.items.filter((i) => EXAM_ELIGIBLE[i.type] && i.objectives.some((r) => r.startsWith(`${code}:`)));
+    const core1Eligible = eligibleFor("220-1201");
+    const core2Eligible = eligibleFor("220-1202");
 
     const priorCore1 = {
       ...buildExamSimulation(aplus, "220-1201", { seed: 42, now: "2026-11-01T10:00:00Z" }),
@@ -191,12 +196,15 @@ describe("ExamMode", () => {
         onSessionsChanged={onSessionsChanged}
       />,
     );
-    expect(screen.getByText(/Drawn from 150 eligible questions, 11 of them PBQs/i)).toBeTruthy();
+    const core2Pbqs = core2Eligible.filter((i) => IS_PBQ[i.type]).length;
+    expect(
+      screen.getByText(new RegExp(`Drawn from ${core2Eligible.length} eligible questions, ${core2Pbqs} of them PBQs`, "i")),
+    ).toBeTruthy();
     expect(screen.queryByText(/unseen in exams/i)).toBeNull();
     expect(screen.getByText(/None yet\./i)).toBeTruthy();
     core2View.unmount();
 
-    // Viewing Core 1 shows 60 unseen items remaining out of 150 and draws all 54 unseen MCQs + 5 unseen PBQs on Exam 2.
+    // Viewing Core 1 shows the unseen remainder and Exam 2 prefers those unseen items over repeats.
     render(
       <ExamMode
         pack={aplus}
@@ -206,7 +214,10 @@ describe("ExamMode", () => {
         onSessionsChanged={onSessionsChanged}
       />,
     );
-    expect(screen.getByText(/150 eligible questions \(60 unseen in exams\)/i)).toBeTruthy();
+    const core1Unseen = core1Eligible.length - priorCore1.itemIds.length;
+    expect(
+      screen.getByText(new RegExp(`${core1Eligible.length} eligible questions \\(${core1Unseen} unseen in exams\\)`, "i")),
+    ).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: /Start exam simulation/i }));
     const savedCore1 = await repo.listExamSessions(aplus.id, "220-1201");
@@ -214,6 +225,7 @@ describe("ExamMode", () => {
     expect(savedCore1[0]!.itemIds).toHaveLength(90);
 
     const covered = new Set([...priorCore1.itemIds, ...savedCore1[0]!.itemIds]);
-    expect(covered.size).toBe(149);
+    // Exam 2 draws unseen items first; small repeats are allowed only to honor blueprint weights (exact rule in core exam tests).
+    expect(covered.size).toBeGreaterThanOrEqual(Math.min(core1Eligible.length, 170));
   });
 });

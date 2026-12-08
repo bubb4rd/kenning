@@ -262,9 +262,11 @@ describe("FSRS scheduler and adaptive selector", () => {
     const aplus = Pack.parse(rawAPlus);
     const now = "2026-11-26T12:00:00Z";
 
+    const countFor = (code: string) =>
+      aplus.items.filter((i) => i.objectives.some((ref) => ref.startsWith(`${code}:`))).length;
     const expectations: Array<{ code: string; expectedCount: number; topDomains: string[] }> = [
-      { code: "220-1201", expectedCount: 152, topDomains: ["5"] },
-      { code: "220-1202", expectedCount: 153, topDomains: ["1", "2"] },
+      { code: "220-1201", expectedCount: countFor("220-1201"), topDomains: ["5"] },
+      { code: "220-1202", expectedCount: countFor("220-1202"), topDomains: ["1", "2"] },
     ];
 
     for (const { code, expectedCount, topDomains } of expectations) {
@@ -278,7 +280,7 @@ describe("FSRS scheduler and adaptive selector", () => {
       let currentId: string | undefined;
 
       for (let rep = 0; rep < expectedCount; rep++) {
-        // Pass the entire 305-item multi-exam A+ pack to verify cross-core isolation too.
+        // Pass the entire multi-exam A+ pack to verify cross-core isolation too.
         const pick = selectNextAdaptiveItem(exam, aplus.items, [], recent, now, {
           latestGrades,
           currentItemId: currentId,

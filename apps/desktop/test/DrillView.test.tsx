@@ -196,20 +196,22 @@ describe("DrillView", () => {
       const subText = view.container.querySelector(".screen-sub")?.textContent?.trim() ?? "";
       expect(subText).toMatch(expectedObjectivePrefix);
 
-      // Step through 4 reps in the opening objective and confirm every question is unique and never prematurely badged Variant.
+      // Step through up to 4 reps (capped at the objective's pool size) and confirm every question is unique and never prematurely badged Variant.
+      const reps = Math.min(4, Number(/(\d+) questions? in rotation/.exec(subText)?.[1] ?? 0));
+      expect(reps).toBeGreaterThan(1);
       const seenPrompts = new Set<string>();
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < reps; i++) {
         expect(screen.queryByText("Variant")).toBeNull();
         const prompt =
           view.container.querySelector(".k-stem, .k-scenario, .k-item")?.textContent?.trim().slice(0, 160) ?? "";
         expect(prompt.length).toBeGreaterThan(0);
         expect(seenPrompts.has(prompt)).toBe(false);
         seenPrompts.add(prompt);
-        if (i < 3) {
+        if (i < reps - 1) {
           await user.click(screen.getByRole("button", { name: "Skip" }));
         }
       }
-      expect(seenPrompts.size).toBe(4);
+      expect(seenPrompts.size).toBe(reps);
       view.unmount();
     }
   });

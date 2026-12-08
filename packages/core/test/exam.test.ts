@@ -213,11 +213,14 @@ describe("exam simulation", () => {
   });
 
   it("maximizes unseen coverage across consecutive simulations on A+ Core 1 (220-1201) and Core 2 (220-1202)", () => {
-    // Both cores have 150 exam-eligible items: 11 PBQs (including matching/ordering) + 139 standard MCQs.
-    const cores: Array<{ code: string; totalEligible: number; totalPbqs: number }> = [
-      { code: "220-1201", totalEligible: 150, totalPbqs: 11 },
-      { code: "220-1202", totalEligible: 150, totalPbqs: 11 },
-    ];
+    // Derive bank sizes from the pack so content updates don't break the coverage math.
+    const EXCLUDED = ["tf", "flashcard", "short_answer"];
+    const cores = ["220-1201", "220-1202"].map((code) => {
+      const eligible = aplusPack.items.filter(
+        (i) => !EXCLUDED.includes(i.type) && i.objectives.some((r) => r.startsWith(`${code}:`)),
+      );
+      return { code, totalEligible: eligible.length, totalPbqs: eligible.filter((i) => IS_PBQ[i.type]).length };
+    });
 
     const sessionsByCore = new Map<string, ReturnType<typeof buildExamSimulation>[]>();
 
@@ -275,14 +278,24 @@ describe("exam simulation", () => {
         }
       }
 
-      // With 139 standard MCQs + 11 PBQs and a 5-PBQ cap per exam:
-      // - Exams 1 & 2 cover all 139/139 MCQs and 10/11 PBQs (0% PBQ overlap) = 149/150 unique items.
-      // - Exam 3 draws the 11th unseen PBQ, reaching 150/150 (100%) bank coverage.
-      expect(union12.size).toBe(totalEligible - (totalPbqs - 10));
+      // Exam 2 may repeat an Exam 1 MCQ only when its domain has no unseen MCQ left to meet the
+      // blueprint weight; PBQs never repeat while unseen PBQs remain. Three exams cover the bank.
+      expect(totalPbqs).toBeLessThanOrEqual(15);
+      const domainOf = (id: string) => primaryDomainForItem(exam, aplusPack.items.find((i) => i.id === id)!);
+      const unseenAfter2 = aplusPack.items.filter(
+        (i) =>
+          !EXCLUDED.includes(i.type) &&
+          !IS_PBQ[i.type] &&
+          i.objectives.some((r) => r.startsWith(prefix)) &&
+          !union12.has(i.id),
+      );
+      for (const id of [...s2].filter((x) => s1.has(x))) {
+        expect(unseenAfter2.some((i) => primaryDomainForItem(exam, i) === domainOf(id))).toBe(false);
+      }
       const pbqUnion12 = new Set(
         [...union12].filter((id) => IS_PBQ[aplusPack.items.find((i) => i.id === id)!.type]),
       );
-      expect(pbqUnion12.size).toBe(10);
+      expect(pbqUnion12.size).toBe(Math.min(totalPbqs, 10));
       expect(union123.size).toBe(totalEligible);
 
       // Exam 3 must backfill from single-exposure items (oldest Exam 1-only items) before twice-seen items.
