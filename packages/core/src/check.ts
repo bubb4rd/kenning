@@ -1,8 +1,9 @@
 import { compileRules, evaluatePacket, type FirewallRule } from "./firewall.ts";
 import { grade } from "./grading.ts";
-import type { Item } from "./items.ts";
+import { Item } from "./items.ts";
 import type { Pack } from "./pack.ts";
 import { runTerminalCommand } from "./terminal.ts";
+import { applyVariantParameterSet } from "./variants.ts";
 
 export type IssueSeverity = "error" | "warning";
 
@@ -292,6 +293,35 @@ export function checkItem(item: Item): Issue[] {
 
     default:
       break;
+  }
+
+  if (item.variantParams && item.variantParams.length > 0) {
+    const baseWithoutParams = JSON.stringify({ ...item, variantParams: undefined });
+    item.variantParams.forEach((params, idx) => {
+      const candidate = applyVariantParameterSet(item, params);
+      if (JSON.stringify(candidate) === baseWithoutParams) {
+        add(
+          "variant/no-effect",
+          `variantParams[${idx}] did not match or change any text in the item`,
+          "warning",
+        );
+        return;
+      }
+      const parsed = Item.safeParse(candidate);
+      if (!parsed.success) {
+        add(
+          "variant/schema-invalid",
+          `variantParams[${idx}] produced an invalid item: ${parsed.error.issues[0]?.message ?? "schema error"}`,
+        );
+        return;
+      }
+      const subIssues = checkItem(parsed.data);
+      for (const sub of subIssues) {
+        if (sub.severity === "error") {
+          add("variant/check-failed", `variantParams[${idx}]: ${sub.message}`);
+        }
+      }
+    });
   }
 
   return issues;
