@@ -163,8 +163,8 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
               const rowKey = keys[i] ?? `fw-fallback-${i}`;
               return (
                 <tr key={rowKey}>
-                  <td className="tabular k-muted-text">{i + 1}</td>
-                  <td>
+                  <td className="tabular k-muted-text k-fw-num">{i + 1}</td>
+                  <td data-label="Action" className="k-fw-action">
                     <Select
                       variant="inline"
                       aria-label={`Rule ${i + 1} action`}
@@ -176,8 +176,9 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
                   </td>
                   {(["src", "dst", "port"] as const).map((f) => {
                     const err = errorFor(i, f);
+                    const fieldLabel = f === "src" ? "Source" : f === "dst" ? "Destination" : "Port";
                     return (
-                      <td key={f}>
+                      <td key={f} data-label={fieldLabel} className={`k-fw-${f}`}>
                         <input
                           aria-label={`Rule ${i + 1} ${FIELD_NAME[f]}`}
                           aria-invalid={err ? true : undefined}
@@ -192,7 +193,7 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
                       </td>
                     );
                   })}
-                  <td>
+                  <td data-label="Protocol" className="k-fw-proto">
                     <Select
                       variant="inline"
                       aria-label={`Rule ${i + 1} protocol`}
@@ -202,7 +203,7 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
                       onChange={(proto) => set(i, { proto })}
                     />
                   </td>
-                  <td className="k-row-actions">
+                  <td className="k-row-actions k-fw-actions">
                     <button
                       ref={(el) => {
                         if (el) upBtnsRef.current.set(rowKey, el);

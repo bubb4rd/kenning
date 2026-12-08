@@ -120,15 +120,16 @@ export const PROVIDER_TO_BRAND: Record<ProviderId, ModelBrandId> = {
   lmstudio: "lmstudio",
   "claude-cli": "claude",
   "codex-cli": "codex",
+  "antigravity-cli": "gemini",
   "acp-agent": "acp",
 };
 
 export function inferModelBrand(slug: string, fallbackProviderId: ProviderId): ModelBrandId {
   const s = slug.toLowerCase();
-  if (s.includes("claude") || s === "sonnet" || s === "opus" || s === "haiku") return "claude";
+  if (s.includes("claude") || s === "sonnet" || s === "opus" || s === "haiku" || s === "fable") return "claude";
   if (s.includes("codex")) return "codex";
   if (s.includes("gpt") || s.includes("openai") || /^o[134]/.test(s)) return "openai";
-  if (s.includes("gemini")) return "gemini";
+  if (s.includes("gemini") || s.includes("antigravity")) return "gemini";
   if (s.includes("gemma")) return "gemma";
   if (s.includes("llama") || s.includes("meta") || s.includes("muse")) return "meta";
   if (s.includes("qwen")) return "qwen";

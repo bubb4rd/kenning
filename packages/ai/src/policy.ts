@@ -2,6 +2,8 @@ import type { z } from "zod";
 
 export type ProviderKind = "api_key" | "local" | "cli_bridge" | "acp";
 
+export type CliBridgeProviderId = "claude-cli" | "codex-cli" | "antigravity-cli";
+
 export type ProviderId =
   | "anthropic-api"
   | "openai-api"
@@ -10,8 +12,7 @@ export type ProviderId =
   | "openrouter-api"
   | "ollama"
   | "lmstudio"
-  | "claude-cli"
-  | "codex-cli"
+  | CliBridgeProviderId
   | "acp-agent";
 
 export interface ProviderCapabilities {
@@ -22,10 +23,20 @@ export interface ProviderCapabilities {
   allowPbq: boolean;
 }
 
+export interface DetectedModelEntry {
+  id: string;
+  label?: string;
+  meta?: string;
+  /** Optional CLI aliases (e.g. "sonnet", "opus", "default") that resolve to this versioned model. */
+  aliases?: string[];
+}
+
 export interface ProviderStatus {
   available: boolean;
   detail: string;
   models?: string[];
+  /** Richer detected model metadata with versioned display labels and CLI alias mappings. */
+  detectedModels?: DetectedModelEntry[];
 }
 
 export interface GenerateRequest<T> {
@@ -95,8 +106,8 @@ export interface ProviderCatalogEntry {
 
 /**
  * Provider policy catalog (plan §10a).
- * - Subscription bridges exist ONLY for Claude (`claude -p`) and Codex (`codex app-server`).
- * - Google (Gemini) and Meta (Muse) are API-key / local only (no subscription bridges).
+ * - Opt-in signed-in CLI bridges exist for Claude (`claude -p`), Codex (`codex exec`), and Antigravity (`agy -p`).
+ * - Meta (Muse) is API-key / local only (no subscription bridge).
  */
 export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
   {
@@ -150,7 +161,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
       { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", meta: "Google, Fast default", brand: "gemini" },
       { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", meta: "Google, Deep reasoning", brand: "gemini" },
     ],
-    description: "Gemini models via Google AI Studio API key. No subscription bridge.",
+    description: "Gemini models via your own Google AI Studio API key stored in the OS keychain.",
     notice:
       "Free-tier Gemini API keys may allow Google to use prompts to improve products and human reviewers may inspect them. Use a paid API tier for private uploaded notes.",
   },
@@ -235,12 +246,11 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     portalUrl: "https://claude.ai/code",
     kindLabel: "Signed-in CLI",
     kind: "cli_bridge",
-    defaultModel: "sonnet",
+    defaultModel: "claude-sonnet-4-6",
     presetModels: [
-      { id: "sonnet", label: "Claude Sonnet", meta: "Anthropic, Balanced", brand: "claude" },
-      { id: "opus", label: "Claude Opus", meta: "Anthropic, Reasoning", brand: "claude" },
-      { id: "haiku", label: "Claude Haiku", meta: "Anthropic, Fast", brand: "claude" },
-      { id: "default", label: "Claude CLI default", meta: "Anthropic, Managed by claude", brand: "claude" },
+      { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", meta: "Anthropic, Balanced", brand: "claude" },
+      { id: "claude-opus-4-6", label: "Claude Opus 4.6", meta: "Anthropic, Reasoning", brand: "claude" },
+      { id: "claude-haiku-4-5", label: "Claude Haiku 4.5", meta: "Anthropic, Fast", brand: "claude" },
     ],
     requiresOptIn: true,
     description:
@@ -256,9 +266,8 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     portalUrl: "https://openai.com/codex",
     kindLabel: "Signed-in CLI",
     kind: "cli_bridge",
-    defaultModel: "default",
+    defaultModel: "gpt-5.3-codex",
     presetModels: [
-      { id: "default", label: "Codex CLI default", meta: "OpenAI, Managed by codex", brand: "codex" },
       { id: "gpt-5.3-codex", label: "GPT-5.3 Codex", meta: "OpenAI, Reasoning", brand: "codex" },
       { id: "gpt-5.2-codex", label: "GPT-5.2 Codex", meta: "OpenAI, Balanced", brand: "codex" },
       { id: "o4-mini", label: "o4-mini", meta: "OpenAI, Fast", brand: "openai" },
@@ -267,6 +276,26 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     description:
       "Launches your installed, signed-in Codex CLI in an empty temp directory with tools disabled. Open-source (MIT) local project.",
     notice: "This uses your ChatGPT/Codex plan limits. Usage terms are between you and OpenAI.",
+  },
+  {
+    id: "antigravity-cli",
+    name: "Antigravity CLI Bridge (Google / Gemini)",
+    shortName: "Antigravity CLI",
+    vendor: "Google",
+    portalLabel: "antigravity.google",
+    portalUrl: "https://antigravity.google",
+    kindLabel: "Signed-in CLI",
+    kind: "cli_bridge",
+    defaultModel: "gemini-4-neon-high",
+    presetModels: [
+      { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)", meta: "Google, Reasoning", brand: "gemini" },
+      { id: "gemini-4-carbon-medium", label: "Gemini 4 Carbon (Medium)", meta: "Google, Balanced", brand: "gemini" },
+      { id: "gemini-4-hydrogen-high", label: "Gemini 4 Hydrogen (High)", meta: "Google, Fast", brand: "gemini" },
+    ],
+    requiresOptIn: true,
+    description:
+      "Launches your installed, signed-in Antigravity (`agy -p`) binary in an empty temp directory with sandbox restrictions enabled. Kenning never sees, stores, or refreshes tokens.",
+    notice: "This uses your Google / Antigravity plan limits. Usage terms are between you and Google.",
   },
   {
     id: "acp-agent",
@@ -285,11 +314,11 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     description:
       "Spawns your own ACP-compatible agent binary (for example: opencode acp or goose acp) over stdio in an empty temp directory with zero filesystem or terminal capabilities advertised.",
     notice:
-      "Uses your configured agent's billing and terms. Gemini CLI over ACP is excluded — use Google Gemini (API Key) instead.",
+      "Uses your configured agent's billing and terms. Gemini CLI over ACP is excluded — use Google Gemini (API Key) or Antigravity CLI instead.",
   },
 ];
 
-export type OptInBridgeId = "claude-cli" | "codex-cli" | "acp-agent";
+export type OptInBridgeId = CliBridgeProviderId | "acp-agent";
 
 export interface AIConfig {
   /** Global No-AI mode: blocks all AI calls everywhere in the app (plan §10b). */
@@ -399,7 +428,12 @@ export function assertProviderAllowed(providerId: ProviderId, config: AIConfig):
   if (killedReason) {
     throw new AIPolicyError(`Provider "${providerId}" is currently disabled: ${killedReason}`);
   }
-  if (providerId === "claude-cli" || providerId === "codex-cli" || providerId === "acp-agent") {
+  if (
+    providerId === "claude-cli" ||
+    providerId === "codex-cli" ||
+    providerId === "antigravity-cli" ||
+    providerId === "acp-agent"
+  ) {
     if (!config.bridgeOptIn[providerId]) {
       throw new AIPolicyError(
         `Provider "${providerId}" requires explicit opt-in acknowledgment in Settings before running.`,
@@ -407,3 +441,111 @@ export function assertProviderAllowed(providerId: ProviderId, config: AIConfig):
     }
   }
 }
+
+/**
+ * Resolves a model ID or CLI alias (such as "sonnet", "opus", or "default")
+ * against live detected models for a provider.
+ */
+export function resolveDetectedModel(
+  modelId: string,
+  detectedModels?: DetectedModelEntry[],
+): DetectedModelEntry | undefined {
+  if (!detectedModels || detectedModels.length === 0) return undefined;
+  const trimmed = modelId.trim();
+  if (!trimmed) return undefined;
+  const exact = detectedModels.find((m) => m.id === trimmed);
+  if (exact) return exact;
+  const lower = trimmed.toLowerCase();
+  return detectedModels.find((m) => m.aliases?.some((a) => a.toLowerCase() === lower));
+}
+
+const EFFORT_LABELS: Record<string, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "XHigh",
+  max: "Max",
+};
+
+/**
+ * Formats a raw model slug into a readable display name that preserves version numbers
+ * (e.g. "claude-sonnet-5-5" -> "Claude Sonnet 5.5", "astra-6.2" -> "Astra 6.2").
+ */
+export function humanizeModelSlug(slug: string): string {
+  const trimmed = slug.trim();
+  if (!trimmed) return trimmed;
+  if (!trimmed.includes("/") && trimmed.includes(":")) return trimmed;
+
+  const base = trimmed.includes("/") ? trimmed.slice(trimmed.indexOf("/") + 1) : trimmed;
+  let cleaned = base.replace(/-\d{8}$/, "");
+
+  let effortLabel: string | null = null;
+  const effortMatch = cleaned.match(/^(.*)-(low|medium|high|xhigh|max)$/i);
+  if (effortMatch && effortMatch[1]) {
+    cleaned = effortMatch[1];
+    effortLabel = EFFORT_LABELS[effortMatch[2]!.toLowerCase()] ?? effortMatch[2]!;
+  }
+
+  // Collapse hyphenated minor version numbers like sonnet-5-5 -> sonnet-5.5 or astra-6-2 -> astra-6.2
+  cleaned = cleaned.replace(/([a-zA-Z])-(\d+)-(\d+)(?=-|$)/g, "$1-$2.$3");
+
+  const parts = cleaned.split("-").filter(Boolean);
+  if (parts.length === 0) return trimmed;
+
+  const out: string[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const token = parts[i]!;
+    const lower = token.toLowerCase();
+
+    if (lower === "gpt" && parts[i + 1] && /^\d/.test(parts[i + 1]!)) {
+      out.push(`GPT-${parts[i + 1]}`);
+      i++;
+      continue;
+    }
+    if (/^o\d+$/i.test(token) && parts[i + 1] && /^(mini|pro|preview)$/i.test(parts[i + 1]!)) {
+      out.push(`${lower}-${parts[i + 1]!.toLowerCase()}`);
+      i++;
+      continue;
+    }
+
+    if (lower === "gpt") out.push("GPT");
+    else if (lower === "ai") out.push("AI");
+    else if (lower === "xl") out.push("XL");
+    else if (lower === "mini" || lower === "nano") out.push(lower);
+    else if (/^\d+(\.\d+)*$/.test(token)) out.push(token);
+    else out.push(token[0]!.toUpperCase() + token.slice(1));
+  }
+
+  const label = out.join(" ");
+  return effortLabel ? `${label} (${effortLabel})` : label;
+}
+
+/**
+ * Returns the user-facing display label for a model ID, preferring live detected
+ * versioned labels, then catalog presets, then a humanized versioned slug.
+ */
+export function formatModelLabel(
+  modelId: string,
+  entry?: ProviderCatalogEntry,
+  detectedModels?: DetectedModelEntry[],
+): string {
+  const trimmed = modelId.trim();
+  if (!trimmed) return "";
+
+  const detected = resolveDetectedModel(trimmed, detectedModels);
+  if (detected?.label?.trim()) return detected.label.trim();
+
+  const preset = entry?.presetModels.find((m) => m.id === trimmed);
+  if (preset) return preset.label;
+
+  // Preserve exact local model tags (e.g. "gemma3:4b", "llama3.2:latest") for Ollama / LM Studio.
+  if (entry?.kind === "local") return trimmed;
+
+  if (trimmed === "default" && entry) {
+    const fallbackPreset = entry.presetModels.find((m) => m.id === entry.defaultModel);
+    if (fallbackPreset) return fallbackPreset.label;
+  }
+
+  return humanizeModelSlug(detected?.id ?? trimmed);
+}
+

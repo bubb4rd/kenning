@@ -6,14 +6,15 @@ import {
   PROVIDER_CATALOG,
   type AIConfig,
   type AIProvider,
+  type CliBridgeProviderId,
   type GenerateRequest,
   type ProviderId,
   type ProviderStatus,
 } from "./policy.ts";
 
 export interface CliBridgeRunner {
-  detect(provider: "claude-cli" | "codex-cli"): Promise<ProviderStatus>;
-  run(provider: "claude-cli" | "codex-cli", prompt: string, jsonSchema: string, model?: string): Promise<string>;
+  detect(provider: CliBridgeProviderId): Promise<ProviderStatus>;
+  run(provider: CliBridgeProviderId, prompt: string, jsonSchema: string, model?: string): Promise<string>;
 }
 
 export interface AcpClientRunner {
@@ -228,7 +229,7 @@ export function createProviderAdapter(
   }
 
   if (entry.kind === "cli_bridge") {
-    const bridgeId = providerId as "claude-cli" | "codex-cli";
+    const bridgeId = providerId as CliBridgeProviderId;
     return {
       id: providerId,
       name: entry.name,
@@ -255,9 +256,14 @@ export function createProviderAdapter(
             cliModel,
           );
           try {
-            const parsed = JSON.parse(stdout) as { structured_output?: unknown; result?: string };
+            const parsed = JSON.parse(stdout) as {
+              structured_output?: unknown;
+              result?: string;
+              response?: string;
+            };
             if (parsed.structured_output !== undefined) return parsed.structured_output;
             if (typeof parsed.result === "string") return extractJsonObject(parsed.result);
+            if (typeof parsed.response === "string") return extractJsonObject(parsed.response);
             return parsed;
           } catch {
             return extractJsonObject(stdout);

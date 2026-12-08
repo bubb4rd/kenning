@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   detectApiKeyProvider,
+  formatModelLabel,
   PROVIDER_CATALOG,
+  resolveDetectedModel,
   type AIConfig,
+  type DetectedModelEntry,
   type ModelBrandId,
+  type OptInBridgeId,
   type ProviderCatalogEntry,
   type ProviderId,
   type ProviderKind,
@@ -32,6 +36,8 @@ import {
   buildProvider,
   deleteApiKey,
   isTauriRuntime,
+  loadDetectedModelsCache,
+  saveDetectedModelsCache,
   storeApiKey,
   verifyProviderConnection,
 } from "./aiRuntime.ts";
@@ -67,9 +73,9 @@ interface InlineFeedback {
   text: string;
 }
 
-const BRIDGE_IDS = new Set<ProviderId>(["claude-cli", "codex-cli", "acp-agent"]);
+const BRIDGE_IDS = new Set<ProviderId>(["claude-cli", "codex-cli", "antigravity-cli", "acp-agent"]);
 
-function isBridgeId(id: ProviderId): id is "claude-cli" | "codex-cli" | "acp-agent" {
+function isBridgeId(id: ProviderId): id is OptInBridgeId {
   return BRIDGE_IDS.has(id);
 }
 
@@ -128,15 +134,37 @@ function KeyIcon() {
   );
 }
 
+function getEffectiveDetectedModels(
+  status?: ProviderStatus,
+  cachedDetected?: DetectedModelEntry[],
+): DetectedModelEntry[] | undefined {
+  if (status?.detectedModels && status.detectedModels.length > 0) return status.detectedModels;
+  if (cachedDetected && cachedDetected.length > 0) return cachedDetected;
+  return undefined;
+}
+
 function getProviderModels(
   entry: ProviderCatalogEntry,
   config: AIConfig,
   status?: ProviderStatus,
+  cachedDetected?: DetectedModelEntry[],
 ): ProviderModelItem[] {
   const map = new Map<string, ProviderModelItem>();
+  const detectedModels = getEffectiveDetectedModels(status, cachedDetected);
 
-  // 1. Live detected server models (e.g. Ollama / LM Studio) take top billing for local providers.
-  if (entry.kind === "local" && status?.models && status.models.length > 0) {
+  // 1. Live detected models with versioned display names (e.g. Claude CLI, Codex CLI, Antigravity CLI).
+  if (detectedModels && detectedModels.length > 0) {
+    for (const dm of detectedModels) {
+      const label = dm.label?.trim() || formatModelLabel(dm.id, entry);
+      map.set(dm.id, {
+        id: dm.id,
+        label,
+        meta: dm.meta?.trim() || `${entry.vendor}, Detected`,
+        brand: inferModelBrand(dm.id, entry.id),
+      });
+    }
+  } else if (entry.kind === "local" && status?.models && status.models.length > 0) {
+    // 1b. Live detected local server models (e.g. Ollama / LM Studio).
     for (const slug of status.models) {
       map.set(slug, {
         id: slug,
@@ -147,8 +175,8 @@ function getProviderModels(
     }
   }
 
-  // 2. Curated preset models (skipped for local when live models were detected, unless selected).
-  if (entry.kind !== "local" || map.size === 0) {
+  // 2. Curated versioned preset models when no live models were detected.
+  if (map.size === 0) {
     for (const m of entry.presetModels) {
       if (!map.has(m.id)) {
         map.set(m.id, { id: m.id, label: m.label, meta: m.meta, brand: m.brand });
@@ -156,29 +184,34 @@ function getProviderModels(
     }
   }
 
-  // 3. User-added custom model IDs.
+  // 3. User-added custom model IDs (rendered with readable version numbers while preserving the slug).
   for (const customId of config.customModels?.[entry.id] ?? []) {
     const trimmed = customId.trim();
     if (trimmed && !map.has(trimmed)) {
+      const label = formatModelLabel(trimmed, entry, detectedModels);
       map.set(trimmed, {
         id: trimmed,
-        label: trimmed,
-        meta: "Custom model ID",
+        label,
+        meta: label !== trimmed ? `Custom · ${trimmed}` : "Custom model ID",
         brand: inferModelBrand(trimmed, entry.id),
         custom: true,
       });
     }
   }
 
-  // 4. Keep any previously saved model visible even if no longer reported.
+  // 4. Keep any previously saved model visible unless it is a CLI alias resolved to a live versioned model.
   const saved = config.models[entry.id]?.trim();
   if (saved && !map.has(saved)) {
-    map.set(saved, {
-      id: saved,
-      label: saved,
-      meta: "Saved model",
-      brand: inferModelBrand(saved, entry.id),
-    });
+    const resolved = resolveDetectedModel(saved, detectedModels);
+    if (!resolved || !map.has(resolved.id)) {
+      const label = formatModelLabel(saved, entry, detectedModels);
+      map.set(saved, {
+        id: saved,
+        label,
+        meta: label !== saved ? `Saved · ${saved}` : "Saved model",
+        brand: inferModelBrand(saved, entry.id),
+      });
+    }
   }
 
   return Array.from(map.values());
@@ -188,10 +221,22 @@ function getSelectedModelId(
   entry: ProviderCatalogEntry,
   config: AIConfig,
   models: ProviderModelItem[],
+  status?: ProviderStatus,
+  cachedDetected?: DetectedModelEntry[],
 ): string {
-  const saved = config.models[entry.id]?.trim();
-  if (saved) return saved;
+  const detectedModels = getEffectiveDetectedModels(status, cachedDetected);
   const disabled = new Set(config.disabledModels?.[entry.id] ?? []);
+  const saved = config.models[entry.id]?.trim();
+  if (saved) {
+    if (models.some((m) => m.id === saved)) return saved;
+    const resolved = resolveDetectedModel(saved, detectedModels);
+    if (resolved && models.some((m) => m.id === resolved.id)) return resolved.id;
+    return saved;
+  }
+  const defaultDetected = resolveDetectedModel("default", detectedModels);
+  if (defaultDetected && !disabled.has(defaultDetected.id) && models.some((m) => m.id === defaultDetected.id)) {
+    return defaultDetected.id;
+  }
   const firstEnabled = models.find((m) => !disabled.has(m.id));
   return firstEnabled?.id ?? models[0]?.id ?? entry.defaultModel;
 }
@@ -201,11 +246,13 @@ export function SettingsView({
   onChange,
   singleKeyShortcuts = true,
   onSingleKeyShortcutsChange,
+  onDetectedModels,
 }: {
   config: AIConfig;
   onChange: (next: AIConfig) => void;
   singleKeyShortcuts?: boolean;
   onSingleKeyShortcutsChange?: (v: boolean) => void;
+  onDetectedModels?: (updates: Partial<Record<ProviderId, DetectedModelEntry[]>>) => void;
 }) {
   const noAiId = useId();
   const noAiLabelId = useId();
@@ -221,6 +268,9 @@ export function SettingsView({
 
   const [activeTab, setActiveTab] = useState<SettingsTabId>("ai");
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, ProviderStatus>>>({});
+  const [cachedDetected, setCachedDetected] = useState<Partial<Record<ProviderId, DetectedModelEntry[]>>>(() =>
+    typeof loadDetectedModelsCache === "function" ? loadDetectedModelsCache() : {},
+  );
   const [draftKeys, setDraftKeys] = useState<Partial<Record<ProviderId, string>>>({});
   const [showKey, setShowKey] = useState<Partial<Record<ProviderId, boolean>>>({});
   const [testingId, setTestingId] = useState<ProviderId | null>(null);
@@ -246,6 +296,8 @@ export function SettingsView({
 
   const configRef = useRef(config);
   configRef.current = config;
+  const onDetectedModelsRef = useRef(onDetectedModels);
+  onDetectedModelsRef.current = onDetectedModels;
   const detectRunIdRef = useRef(0);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const keyInputRefs = useRef<Partial<Record<ProviderId, HTMLInputElement | null>>>({});
@@ -272,6 +324,19 @@ export function SettingsView({
       );
       if (runId === detectRunIdRef.current) {
         setStatuses(Object.fromEntries(entries));
+        const detectedUpdates: Partial<Record<ProviderId, DetectedModelEntry[]>> = {};
+        for (const [id, st] of entries) {
+          if (st.detectedModels && st.detectedModels.length > 0) {
+            detectedUpdates[id] = st.detectedModels;
+          }
+        }
+        if (Object.keys(detectedUpdates).length > 0) {
+          setCachedDetected((prev) => ({ ...prev, ...detectedUpdates }));
+          if (typeof saveDetectedModelsCache === "function") {
+            saveDetectedModelsCache(detectedUpdates);
+          }
+          onDetectedModelsRef.current?.(detectedUpdates);
+        }
       }
       return entries;
     } finally {
@@ -351,14 +416,17 @@ export function SettingsView({
     return unconfiguredProviders.filter((p) => {
       if (catalogFilter !== "all" && p.kind !== catalogFilter) return false;
       if (!q) return true;
+      const detected = getEffectiveDetectedModels(statuses[p.id], cachedDetected[p.id]) ?? [];
       return (
         p.shortName.toLowerCase().includes(q) ||
+        p.name.toLowerCase().includes(q) ||
         p.vendor.toLowerCase().includes(q) ||
         p.description.toLowerCase().includes(q) ||
-        p.presetModels.some((m) => m.label.toLowerCase().includes(q) || m.id.toLowerCase().includes(q))
+        p.presetModels.some((m) => m.label.toLowerCase().includes(q) || m.id.toLowerCase().includes(q)) ||
+        detected.some((m) => (m.label ?? "").toLowerCase().includes(q) || m.id.toLowerCase().includes(q))
       );
     });
-  }, [unconfiguredProviders, catalogFilter, catalogSearch]);
+  }, [unconfiguredProviders, catalogFilter, catalogSearch, statuses, cachedDetected]);
 
   const effectiveCatalogOpen = configuredProviders.length === 0 || catalogOpen;
 
@@ -382,8 +450,8 @@ export function SettingsView({
     const nextConfigured = { ...(config.configuredProviders ?? {}), [entry.id]: true };
     const nextModels = { ...config.models };
     if (!nextModels[entry.id]) {
-      const models = getProviderModels(entry, config, statuses[entry.id]);
-      nextModels[entry.id] = getSelectedModelId(entry, config, models);
+      const models = getProviderModels(entry, config, statuses[entry.id], cachedDetected[entry.id]);
+      nextModels[entry.id] = getSelectedModelId(entry, config, models, statuses[entry.id], cachedDetected[entry.id]);
     }
     onChange({
       ...config,
@@ -440,7 +508,8 @@ export function SettingsView({
       models: { ...config.models, [providerId]: modelId },
     });
     const modelLabel =
-      getProviderModels(entry, config, statuses[entry.id]).find((m) => m.id === modelId)?.label ?? modelId;
+      getProviderModels(entry, config, statuses[entry.id], cachedDetected[entry.id]).find((m) => m.id === modelId)
+        ?.label ?? formatModelLabel(modelId, entry, getEffectiveDetectedModels(statuses[entry.id], cachedDetected[entry.id]));
     setMessage(`Switched active model to ${modelLabel} on ${entry.shortName}.`);
   };
 
@@ -633,7 +702,7 @@ export function SettingsView({
     }
     const nextDisabledList = Array.from(currentDisabled);
     const nextModels = { ...config.models };
-    if (!enabled && getSelectedModelId(entry, config, allModels) === modelId) {
+    if (!enabled && getSelectedModelId(entry, config, allModels, statuses[entry.id], cachedDetected[entry.id]) === modelId) {
       const fallback = allModels.find((m) => !currentDisabled.has(m.id));
       if (fallback) {
         nextModels[entry.id] = fallback.id;
@@ -731,19 +800,21 @@ export function SettingsView({
     if (config.noAiMode) return [];
     return enabledConfiguredProviders
       .map((entry) => {
-        const models = getProviderModels(entry, config, statuses[entry.id]);
+        const models = getProviderModels(entry, config, statuses[entry.id], cachedDetected[entry.id]);
         const disabledSet = new Set(config.disabledModels?.[entry.id] ?? []);
         const enabledModels = models.filter((m) => !disabledSet.has(m.id));
         return { entry, models: enabledModels.length > 0 ? enabledModels : models };
       })
       .filter((g) => g.models.length > 0);
-  }, [config, enabledConfiguredProviders, statuses]);
+  }, [config, enabledConfiguredProviders, statuses, cachedDetected]);
 
   const heroSelectValue = activeEntry
     ? `${activeEntry.id}::${getSelectedModelId(
         activeEntry,
         config,
-        getProviderModels(activeEntry, config, statuses[activeEntry.id]),
+        getProviderModels(activeEntry, config, statuses[activeEntry.id], cachedDetected[activeEntry.id]),
+        statuses[activeEntry.id],
+        cachedDetected[activeEntry.id],
       )}`
     : "";
 
@@ -768,10 +839,10 @@ export function SettingsView({
 
   const heroSelectedBrand = useMemo(() => {
     if (!activeEntry) return null;
-    const models = getProviderModels(activeEntry, config, statuses[activeEntry.id]);
-    const selectedId = getSelectedModelId(activeEntry, config, models);
+    const models = getProviderModels(activeEntry, config, statuses[activeEntry.id], cachedDetected[activeEntry.id]);
+    const selectedId = getSelectedModelId(activeEntry, config, models, statuses[activeEntry.id], cachedDetected[activeEntry.id]);
     return models.find((m) => m.id === selectedId)?.brand ?? inferModelBrand(selectedId, activeEntry.id);
-  }, [activeEntry, config, statuses]);
+  }, [activeEntry, config, statuses, cachedDetected]);
 
   const tabs: Array<{ id: SettingsTabId; label: string; count?: number }> = [
     { id: "ai", label: "AI & providers", count: enabledConfiguredProviders.length },
@@ -795,6 +866,7 @@ export function SettingsView({
 
   const renderProviderRow = (entry: ProviderCatalogEntry, configuredSection: boolean) => {
     const st = statuses[entry.id];
+    const cached = cachedDetected[entry.id];
     const isOpen = openDrawerId === entry.id;
     const isDisabled = Boolean(config.disabledProviders?.[entry.id]);
     const isActive = !config.noAiMode && !isDisabled && config.activeProviderId === entry.id;
@@ -804,8 +876,8 @@ export function SettingsView({
     const optedIn = bridgeId ? Boolean(config.bridgeOptIn[bridgeId]) : true;
     const isBusy = testingId === entry.id;
 
-    const models = getProviderModels(entry, config, st);
-    const selectedModelId = getSelectedModelId(entry, config, models);
+    const models = getProviderModels(entry, config, st, cached);
+    const selectedModelId = getSelectedModelId(entry, config, models, st, cached);
     const selectedModel = models.find((m) => m.id === selectedModelId);
     const disabledModelsSet = new Set(config.disabledModels?.[entry.id] ?? []);
     const enabledModelCount = models.filter((m) => !disabledModelsSet.has(m.id)).length;
@@ -1238,7 +1310,7 @@ export function SettingsView({
                     <input
                       className="st-field-input mono"
                       aria-label={`Custom model ID for ${entry.shortName}`}
-                      placeholder="Enter exact model slug (e.g. claude-sonnet-4-5)"
+                      placeholder="Enter exact model slug (e.g. claude-sonnet-5-5)"
                       value={customModelDraft[entry.id] ?? ""}
                       onChange={(e) =>
                         setCustomModelDraft((prev) => ({ ...prev, [entry.id]: e.target.value }))
