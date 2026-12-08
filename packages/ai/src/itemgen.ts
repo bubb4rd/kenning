@@ -288,11 +288,12 @@ const STOP_WORDS = new Set([
   "was", "were", "what", "when", "where", "which", "who", "why", "will", "with", "would", "your",
 ]);
 
+// Unicode-aware so non-Latin packs don't collapse every stem/choice to "" and read as identical.
 function normalizeRephraseText(text: string): string {
   return text
     .toLowerCase()
     .replace(/[`*_~]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
 
@@ -377,7 +378,7 @@ export function checkRephraseOriginality(original: Item, candidate: Item): strin
   if (origPrompt && candPrompt) {
     const normOrig = normalizeRephraseText(origPrompt);
     const normCand = normalizeRephraseText(candPrompt);
-    if (normOrig === normCand) {
+    if (normOrig && normOrig === normCand) {
       reasons.push("Question stem/prompt is identical to the original item.");
     } else {
       const origTokens = contentTokenSet(origPrompt);

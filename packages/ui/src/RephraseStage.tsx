@@ -584,10 +584,14 @@ export function RephraseStage({
   }
 
   return (
-    <div className="k-rephrase-stage" role="status" aria-live="polite" aria-atomic="false">
+    <div className="k-rephrase-stage">
+      {/* One stable announcement; the cycling copy below is visual only so it isn't re-read every few seconds. */}
+      <p className="k-sr" role="status">
+        Writing a fresh version of this question with {resolvedModel}.
+      </p>
       <FluidWaveLoader />
 
-      <div className="k-rephrase-status-wrap">
+      <div className="k-rephrase-status-wrap" aria-hidden="true">
         <p key={stepIdx} className="k-rephrase-status">
           {currentStep}
         </p>

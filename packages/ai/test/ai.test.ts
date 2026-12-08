@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { Pack } from "@kenning/core";
+import { Item, Pack } from "@kenning/core";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
 import {
   AIPolicyError,
@@ -769,5 +769,39 @@ describe("Provider key detection, disable toggle, and connection verification", 
     expect(badAnthropic.ok).toBe(false);
     expect(badAnthropic.status).toBe("auth_error");
   });
-});
 
+  it("judges originality of non-Latin rewrites on their content instead of treating them as identical", () => {
+    const base = {
+      type: "mcq.single" as const,
+      objectives: ["1.1"],
+      concepts: [],
+      difficulty: 0.3,
+      provenance: { origin: "personal_upload" as const, method: "human" as const },
+      answer: "a",
+      explanation: "説明",
+    };
+    const originalStem = "IPアドレスを自動的に割り当てるプロトコルはどれですか？";
+    const original = Item.parse({
+      ...base,
+      id: "jp-1",
+      stem: originalStem,
+      choices: [
+        { id: "a", text: "動的ホスト構成", why: "アドレスを貸し出す" },
+        { id: "b", text: "名前解決サービス", why: "名前を解決する" },
+      ],
+    });
+    const fresh = Item.parse({
+      ...base,
+      id: "jp-1-rephrase",
+      stem: "会議室で接続したノートPCが手動設定なしで通信できた理由として最も適切なものは？",
+      choices: [
+        { id: "a", text: "ネットワーク上のサーバーが設定を貸与した", why: "自動で配布される" },
+        { id: "b", text: "ホスト名の問い合わせに応答した", why: "名前解決のみ" },
+      ],
+    });
+    expect(checkRephraseOriginality(original, fresh)).toEqual([]);
+    expect(checkRephraseOriginality(original, Item.parse({ ...fresh, stem: originalStem }))).toContain(
+      "Question stem/prompt is identical to the original item.",
+    );
+  });
+});

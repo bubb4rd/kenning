@@ -334,6 +334,26 @@ export function ItemView({
     }
   }, [isGraded, isRephrasing, keysLive]);
 
+  // The Rephrase button (or Cancel) unmounts when the stage swaps in or out; keep focus on the question
+  // instead of dropping it to <body>. Layout effect, so it runs before the graded effect may move it to Next.
+  const wasRephrasingRef = useRef(isRephrasing);
+  useLayoutEffect(() => {
+    if (wasRephrasingRef.current === isRephrasing) return;
+    wasRephrasingRef.current = isRephrasing;
+    const article = articleRef.current;
+    const active = document.activeElement;
+    if (!article || (active && active !== document.body && !article.contains(active))) return;
+    article.focus({ preventScroll: true });
+  }, [isRephrasing]);
+
+  // A finished rewrite remounts ItemView; land keyboard focus on it if nothing else holds focus.
+  const isRephrasedItem = Boolean(activeItem.provenance.rephrased);
+  useEffect(() => {
+    if (!isRephrasedItem || mode !== "practice") return;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    articleRef.current?.focus({ preventScroll: true });
+  }, [isRephrasedItem, mode]);
+
   useEffect(() => {
     if (!keysLive) return;
     const onKey = (e: KeyboardEvent) => {

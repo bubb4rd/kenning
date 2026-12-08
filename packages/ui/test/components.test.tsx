@@ -387,6 +387,13 @@ describe("ItemView bodies", () => {
       const article = container.querySelector("article.k-item");
       expect(article?.classList.contains("is-rephrasing")).toBe(true);
       expect(article?.getAttribute("aria-busy")).toBe("true");
+      // The clicked button unmounts; focus stays on the question instead of falling to <body>.
+      expect(document.activeElement).toBe(article);
+      // One stable announcement; the cycling copy is hidden from assistive tech.
+      expect(container.querySelector('.k-rephrase-stage [role="status"]')?.textContent).toBe(
+        "Writing a fresh version of this question with Gemini 4 Neon (High).",
+      );
+      expect(container.querySelector(".k-rephrase-status-wrap")?.getAttribute("aria-hidden")).toBe("true");
       expect(container.querySelector("svg.k-rephrase-wave")).toBeTruthy();
       expect(screen.getByText("Gemini 4 Neon (High)")).toBeTruthy();
       expect(screen.queryByText("Antigravity CLI")).toBeNull();
@@ -410,6 +417,10 @@ describe("ItemView bodies", () => {
       expect(screen.getByText("Reading the core concept…")).toBeTruthy();
 
       // Pressing Escape cancels rephrasing and restores the graded question + feedback.
+      fireEvent.click(screen.getByRole("button", { name: /Cancel/ }));
+      expect(screen.queryByText("Reading the core concept…")).toBeNull();
+      expect(document.activeElement).toBe(article);
+      fireEvent.click(screen.getByRole("button", { name: /Rephrase \(AI\)/ }));
       fireEvent.keyDown(window, { key: "Escape" });
       expect(screen.queryByText("Reading the core concept…")).toBeNull();
       expect(screen.getByText("Not quite · 0%")).toBeTruthy();

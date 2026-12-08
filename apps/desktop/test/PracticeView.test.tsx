@@ -438,6 +438,105 @@ describe("PracticeView", () => {
     expect(screen.getByText("1 of 3 subtopics selected across 1 topic")).toBeTruthy();
   });
 
+  async function reachAiRetest(generate: (req: { schema: { parse: (v: unknown) => unknown } }) => unknown) {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+    generateMock.mockReset();
+    generateMock.mockImplementation(generate);
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={{
+          ...TEST_AI_CONFIG,
+          noAiMode: false,
+          activeProviderId: "antigravity-cli",
+          models: { ...TEST_AI_CONFIG.models, "antigravity-cli": "gemini-4-neon-high" },
+        }}
+        detectedModelsByProvider={{
+          "antigravity-cli": [{ id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" }],
+        }}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByLabelText(/1\.2\s*Routing Basics/i));
+    await user.click(screen.getByRole("radio", { name: "In order" }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    // Miss Q1.1a, answer Q1.1b, then advance into the queued re-test of Q1.1a.
+    await user.click(screen.getByRole("radio", { name: /DNS/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+    await user.click(screen.getByRole("button", { name: /Next question/i }));
+    await user.click(screen.getByRole("radio", { name: /ARP/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+    await user.click(screen.getByRole("button", { name: /Next question/i }));
+    return user;
+  }
+
+  it("shows the RephraseStage while a missed-question re-test is AI-rewritten and falls back to the shuffled variant on cancel", async () => {
+    const user = await reachAiRetest(() => new Promise(() => {}));
+
+    // The re-test rewrite uses the shared loading stage, not a separate placeholder, and hides footer actions.
+    expect(generateMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Re-test, shuffled")).toBeTruthy();
+    expect(screen.getByText("Reading the core concept…")).toBeTruthy();
+    expect(screen.getByText(/Writing a fresh version of this question with Gemini 4 Neon \(High\)/)).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /DHCP/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Report an issue with this item/i })).toBeNull();
+    expect(document.querySelector("article.k-item")?.getAttribute("aria-busy")).toBe("true");
+
+    // Cancel keeps the shuffled re-test and does not fire another request.
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Reading the core concept…")).toBeNull();
+    expect(screen.getByRole("radio", { name: /DHCP/i })).toBeTruthy();
+    expect(screen.getByText("Re-test, shuffled")).toBeTruthy();
+    expect(screen.queryByText("AI Rephrased")).toBeNull();
+    expect(screen.getByRole("button", { name: /Report an issue with this item/i })).toBeTruthy();
+    expect(generateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("swaps a missed-question re-test for the AI rewrite and relabels the re-test badge", async () => {
+    await reachAiRetest(async ({ schema }: { schema: { parse: (v: unknown) => unknown } }) =>
+      schema.parse({
+        id: "n-1-draft",
+        type: "mcq.single",
+        objectives: ["1.1"],
+        concepts: ["dhcp"],
+        difficulty: 0.3,
+        provenance: { origin: "kenning_curated", method: "human" },
+        stem: "A visiting contractor plugs a laptop into a conference-room jack and it immediately receives a usable address, gateway, and resolver list without any manual setup. Which service supplied that configuration?",
+        choices: [
+          { id: "a", text: "Hostname lookup service answering name queries", why: "Name lookups do not lease addresses." },
+          { id: "b", text: "Automatic address-leasing service on the network", why: "Leases addressing parameters to new clients." },
+        ],
+        answer: "b",
+        explanation: "An address-leasing service hands new clients their IP settings automatically.",
+      }),
+    );
+
+    expect(await screen.findByText(/visiting contractor plugs a laptop/i)).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /Automatic address-leasing service/i })).toBeTruthy();
+    expect(screen.queryByText("Reading the core concept…")).toBeNull();
+    // No longer a shuffled copy, so the header badge drops "shuffled"; provenance carries the AI label.
+    expect(screen.queryByText("Re-test, shuffled")).toBeNull();
+    expect(screen.getByText("Re-test")).toBeTruthy();
+    expect(screen.getByText("AI Rephrased")).toBeTruthy();
+    expect(screen.getAllByText("Re-test of a missed question (AI rewrite)").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/shuffled variant/)).toBeNull();
+    expect(generateMock).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the animated RephraseStage with the active model title when Rephrase (AI) is clicked and cancels cleanly", async () => {
     const user = userEvent.setup();
     const pack = createPracticePack();
