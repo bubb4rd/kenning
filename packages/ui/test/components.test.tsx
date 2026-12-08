@@ -509,6 +509,75 @@ describe("ItemView bodies", () => {
     expect(onGraded.mock.calls[0]?.[0]).toMatchObject({ correct: true, score: 1 });
     expect(onGraded.mock.calls[0]?.[2]).toEqual({ hintOpened: true, eliminatedCount: 1 });
   });
+
+  it("shows generic 'Select all that apply.' copy and does not leak answer count on mcq.multi", async () => {
+    const user = userEvent.setup();
+    const onGraded = vi.fn();
+    const multi = Item.parse({
+      id: "mcqm-no-count-leak",
+      type: "mcq.multi",
+      objectives: ["1.2"],
+      concepts: ["zero-trust"],
+      difficulty: 0.5,
+      provenance: PROVENANCE,
+      stem: "Which core principles align with NIST SP 800-207 Zero Trust Architecture?",
+      choices: [
+        { id: "a", text: "Continuously assess device posture and identity risk", why: "Core zero-trust tenet." },
+        { id: "b", text: "Disable MFA over corporate VPN", why: "Weakens verification." },
+        { id: "c", text: "Grant access per session using least-privilege policies", why: "Core zero-trust tenet." },
+        { id: "d", text: "Trust all traffic from RFC 1918 subnets", why: "Implicit network trust." },
+      ],
+      answers: ["a", "c"],
+      explanation: "Zero Trust requires continuous verification and per-session least-privilege access.",
+    });
+
+    render(<ItemView item={multi} onGraded={onGraded} />);
+
+    expect(screen.getByText("Select all that apply.")).toBeTruthy();
+    expect(screen.queryByText(/Select 2 answers/i)).toBeNull();
+    expect(screen.queryByText(/chosen/i)).toBeNull();
+
+    const checkBtn = screen.getByRole("button", { name: /Check answer/i }) as HTMLButtonElement;
+    expect(checkBtn.disabled).toBe(true);
+
+    // Selecting 1 choice (fewer than answers.length) should enable Check answer so button state doesn't leak the count.
+    await user.click(screen.getByRole("checkbox", { name: /Continuously assess/i }));
+    expect(checkBtn.disabled).toBe(false);
+
+    // Selecting 3 choices (more than answers.length) should also keep Check answer enabled.
+    await user.click(screen.getByRole("checkbox", { name: /Disable MFA/i }));
+    await user.click(screen.getByRole("checkbox", { name: /Grant access per session/i }));
+    expect(checkBtn.disabled).toBe(false);
+
+    await user.click(checkBtn);
+    expect(onGraded).toHaveBeenCalledTimes(1);
+    expect(onGraded.mock.calls[0]?.[0]).toMatchObject({ correct: false, score: 0, wrong: ["b"], missed: [] });
+  });
+
+  it("does not show required-choice count warnings on mcq.multi in exam mode", () => {
+    const multi = Item.parse({
+      id: "mcqm-exam-no-count-leak",
+      type: "mcq.multi",
+      objectives: ["1.2"],
+      concepts: ["zero-trust"],
+      difficulty: 0.5,
+      provenance: PROVENANCE,
+      stem: "Which core principles align with Zero Trust Architecture?",
+      choices: [
+        { id: "a", text: "Continuous verification", why: "Core zero-trust tenet." },
+        { id: "b", text: "Implicit LAN trust", why: "Zero Trust removes implicit network trust." },
+        { id: "c", text: "Per-session least privilege", why: "Core zero-trust tenet." },
+      ],
+      answers: ["a", "c"],
+      explanation: "Zero Trust removes implicit trust.",
+    });
+
+    render(<ItemView item={multi} mode="exam" response={{ choices: ["a"] }} onResponseChange={() => {}} />);
+
+    expect(screen.getByText("Select all that apply.")).toBeTruthy();
+    expect(screen.queryByText(/required choices/i)).toBeNull();
+    expect(screen.queryByText(/of 2/i)).toBeNull();
+  });
 });
 
 describe("Emblem & emblemForPack", () => {

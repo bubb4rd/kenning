@@ -973,7 +973,6 @@ function McqSingleBody({ item, mode, value, onChange, grade, submit, eliminatedI
 
 function McqMultiBody({ item, mode, value, onChange, grade, submit, eliminatedIds }: BodyProps<"mcq.multi">) {
   const picked = value?.choices ?? [];
-  const n = item.answers.length;
   const locked = mode === "review" || !!grade;
   const toggle = (id: string) => {
     const next = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
@@ -982,9 +981,7 @@ function McqMultiBody({ item, mode, value, onChange, grade, submit, eliminatedId
   return (
     <fieldset className="k-choices" disabled={locked}>
       <legend className="k-stem">{inlineCode(item.stem)}</legend>
-      <p className="k-stem-hint tabular">
-        Select {n} answers ({picked.length}/{n} chosen)
-      </p>
+      <p className="k-stem-hint">Select all that apply.</p>
       <div className="k-choice-list">
         {item.choices.map((c, idx) => {
           const isAnswer = item.answers.includes(c.id);
@@ -1015,13 +1012,8 @@ function McqMultiBody({ item, mode, value, onChange, grade, submit, eliminatedId
           );
         })}
       </div>
-      {mode === "exam" && picked.length > 0 && picked.length !== n && (
-        <p className="k-hint tabular">
-          Selected {picked.length} of {n} required choices.
-        </p>
-      )}
       {mode === "practice" && !grade && (
-        <CheckFooter disabled={picked.length !== n} onClick={() => submit({ choices: picked })} />
+        <CheckFooter disabled={picked.length === 0} onClick={() => submit({ choices: picked })} />
       )}
     </fieldset>
   );
