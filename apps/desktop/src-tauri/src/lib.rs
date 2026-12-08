@@ -5,14 +5,18 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc;
+use std::sync::{mpsc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const KEYCHAIN_SERVICE: &str = "app.kenning.desktop";
 const DETECT_TIMEOUT: Duration = Duration::from_secs(10);
 const RUN_TIMEOUT: Duration = Duration::from_secs(120);
+#[cfg(unix)]
+const SHELL_PATH_TIMEOUT: Duration = Duration::from_secs(3);
 static SANDBOX_COUNTER: AtomicU64 = AtomicU64::new(0);
+#[cfg(unix)]
+static LOGIN_SHELL_PATHS: OnceLock<Vec<PathBuf>> = OnceLock::new();
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 struct DetectedModel {
@@ -95,27 +99,240 @@ impl Drop for SandboxDir {
     }
 }
 
+#[cfg(unix)]
+const SHELL_PATH_START: &str = "__KENNING_PATH_START__";
+#[cfg(unix)]
+const SHELL_PATH_END: &str = "__KENNING_PATH_END__";
+
+#[cfg(unix)]
+fn extract_marked_path(stdout: &str) -> Option<Vec<PathBuf>> {
+    let start = stdout.find(SHELL_PATH_START)? + SHELL_PATH_START.len();
+    let rest = &stdout[start..];
+    let end = rest.find(SHELL_PATH_END)?;
+    let raw = rest[..end].trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let paths: Vec<PathBuf> = std::env::split_paths(raw)
+        .filter(|p| !p.as_os_str().is_empty())
+        .collect();
+    if paths.is_empty() {
+        None
+    } else {
+        Some(paths)
+    }
+}
+
+#[cfg(unix)]
+fn probe_login_shell_path() -> Vec<PathBuf> {
+    let shell = std::env::var("SHELL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            if cfg!(target_os = "macos") {
+                "/bin/zsh".to_string()
+            } else {
+                "/bin/sh".to_string()
+            }
+        });
+    let script = format!("printf '{SHELL_PATH_START}%s{SHELL_PATH_END}' \"$PATH\"");
+
+    for args in [
+        &["-l", "-i", "-c"][..],
+        &["-l", "-c"][..],
+    ] {
+        let mut cmd = Command::new(&shell);
+        cmd.stdin(Stdio::null()).args(args).arg(&script);
+        if let Ok(out) = run_command_with_timeout(cmd, SHELL_PATH_TIMEOUT) {
+            if let Some(paths) = extract_marked_path(&String::from_utf8_lossy(&out.stdout)) {
+                return paths;
+            }
+        }
+    }
+    Vec::new()
+}
+
+#[cfg(unix)]
+fn cached_login_shell_paths() -> &'static [PathBuf] {
+    LOGIN_SHELL_PATHS
+        .get_or_init(probe_login_shell_path)
+        .as_slice()
+}
+
+#[cfg(unix)]
+fn parse_semver_dir(name: &str) -> Option<(u64, u64, u64)> {
+    let trimmed = name.trim().trim_start_matches('v');
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut parts = trimmed.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts
+        .next()
+        .map(|s| s.parse::<u64>())
+        .transpose()
+        .ok()?
+        .unwrap_or(0);
+    let patch = parts
+        .next()
+        .map(|s| s.parse::<u64>())
+        .transpose()
+        .ok()?
+        .unwrap_or(0);
+    Some((major, minor, patch))
+}
+
+#[cfg(unix)]
+fn resolve_nvm_alias_target(nvm_dir: &Path, alias: &str) -> Option<String> {
+    let mut current = alias.trim().to_string();
+    for _ in 0..4 {
+        if current.is_empty() {
+            return None;
+        }
+        let alias_path = nvm_dir.join("alias").join(&current);
+        if alias_path.is_file() {
+            if let Ok(next) = fs::read_to_string(alias_path) {
+                let next = next.trim().to_string();
+                if !next.is_empty() && next != current {
+                    current = next;
+                    continue;
+                }
+            }
+        }
+        return Some(current);
+    }
+    Some(current)
+}
+
+#[cfg(unix)]
+fn nvm_alias_matches_version(alias: &str, dir_name: &str) -> bool {
+    let norm_alias = alias.trim().trim_start_matches('v');
+    let norm_dir = dir_name.trim().trim_start_matches('v');
+    if norm_alias.is_empty() || norm_dir.is_empty() {
+        return false;
+    }
+    if norm_dir == norm_alias {
+        return true;
+    }
+    norm_dir
+        .strip_prefix(norm_alias)
+        .map(|rest| rest.starts_with('.'))
+        .unwrap_or(false)
+}
+
+#[cfg(unix)]
+fn nvm_node_bin_dirs(nvm_dir: &Path) -> Vec<PathBuf> {
+    let versions_dir = nvm_dir.join("versions").join("node");
+    let Ok(entries) = fs::read_dir(&versions_dir) else {
+        return Vec::new();
+    };
+    let mut versions: Vec<(String, (u64, u64, u64), PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let bin_dir = path.join("bin");
+        if !bin_dir.is_dir() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let key = parse_semver_dir(name).unwrap_or((0, 0, 0));
+        versions.push((name.to_string(), key, bin_dir));
+    }
+    versions.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.cmp(&a.0)));
+
+    if let Some(default_raw) = fs::read_to_string(nvm_dir.join("alias").join("default")).ok() {
+        if let Some(target) = resolve_nvm_alias_target(nvm_dir, &default_raw) {
+            if let Some(pos) = versions
+                .iter()
+                .position(|(name, _, _)| nvm_alias_matches_version(&target, name))
+            {
+                let preferred = versions.remove(pos);
+                versions.insert(0, preferred);
+            }
+        }
+    }
+
+    versions.into_iter().map(|(_, _, bin)| bin).collect()
+}
+
+#[cfg(unix)]
+fn build_augmented_paths(
+    existing: Option<&std::ffi::OsStr>,
+    shell_paths: &[PathBuf],
+    home: Option<&Path>,
+    nvm_dir: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    let mut push_unique = |p: PathBuf| {
+        if !p.as_os_str().is_empty() && !paths.iter().any(|existing| existing == &p) {
+            paths.push(p);
+        }
+    };
+
+    if let Some(raw) = existing {
+        for p in std::env::split_paths(raw) {
+            push_unique(p);
+        }
+    }
+    for p in shell_paths {
+        push_unique(p.clone());
+    }
+
+    push_unique(PathBuf::from("/opt/homebrew/bin"));
+    push_unique(PathBuf::from("/opt/homebrew/sbin"));
+    push_unique(PathBuf::from("/usr/local/bin"));
+
+    if let Some(home_path) = home {
+        for rel in [
+            ".local/bin",
+            ".cargo/bin",
+            ".volta/bin",
+            ".bun/bin",
+            ".local/share/mise/shims",
+            ".asdf/shims",
+            ".nodenv/shims",
+            ".npm-global/bin",
+            ".yarn/bin",
+            ".local/share/pnpm",
+            "Library/pnpm",
+            ".local/share/fnm/aliases/default/bin",
+            "Library/Application Support/fnm/aliases/default/bin",
+        ] {
+            push_unique(home_path.join(rel));
+        }
+
+        let effective_nvm = nvm_dir
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home_path.join(".nvm"));
+        for bin_dir in nvm_node_bin_dirs(&effective_nvm) {
+            push_unique(bin_dir);
+        }
+    } else if let Some(explicit_nvm) = nvm_dir {
+        for bin_dir in nvm_node_bin_dirs(explicit_nvm) {
+            push_unique(bin_dir);
+        }
+    }
+
+    paths
+}
+
 /// Builds an augmented PATH string so GUI-launched apps on macOS/Linux still find
-/// CLI tools installed via Homebrew, Cargo, or ~/.local/bin.
+/// CLI tools installed via Homebrew, Cargo, ~/.local/bin, nvm, fnm, volta, mise, or login shell.
 fn augmented_path() -> Option<std::ffi::OsString> {
     #[cfg(unix)]
     {
-        let existing = std::env::var_os("PATH").unwrap_or_default();
-        let mut paths: Vec<PathBuf> = std::env::split_paths(&existing).collect();
-        let mut extras = vec![
-            PathBuf::from("/opt/homebrew/bin"),
-            PathBuf::from("/usr/local/bin"),
-        ];
-        if let Some(home) = std::env::var_os("HOME") {
-            let home_path = PathBuf::from(home);
-            extras.push(home_path.join(".local/bin"));
-            extras.push(home_path.join(".cargo/bin"));
-        }
-        for extra in extras {
-            if !paths.iter().any(|p| p == &extra) {
-                paths.push(extra);
-            }
-        }
+        let existing = std::env::var_os("PATH");
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let nvm_dir = std::env::var_os("NVM_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+        let paths = build_augmented_paths(
+            existing.as_deref(),
+            cached_login_shell_paths(),
+            home.as_deref(),
+            nvm_dir.as_deref(),
+        );
         std::env::join_paths(paths).ok()
     }
     #[cfg(not(unix))]
@@ -124,9 +341,69 @@ fn augmented_path() -> Option<std::ffi::OsString> {
     }
 }
 
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+fn resolve_binary_on_path(bin: &str) -> Option<PathBuf> {
+    let bin_path = Path::new(bin);
+    if bin_path.components().count() > 1 {
+        return is_executable_file(bin_path).then(|| bin_path.to_path_buf());
+    }
+    let path_var = augmented_path()?;
+    for dir in std::env::split_paths(&path_var) {
+        let candidate = dir.join(bin);
+        if is_executable_file(&candidate) {
+            return Some(candidate);
+        }
+        #[cfg(windows)]
+        {
+            for ext in ["exe", "cmd", "bat"] {
+                let win_candidate = dir.join(format!("{bin}.{ext}"));
+                if is_executable_file(&win_candidate) {
+                    return Some(win_candidate);
+                }
+            }
+        }
+    }
+    None
+}
+
 fn command_with_path(bin: &str) -> Command {
-    let mut cmd = Command::new(bin);
+    let resolved = resolve_binary_on_path(bin);
+    let mut cmd = match resolved.as_deref() {
+        Some(exe) => Command::new(exe),
+        None => Command::new(bin),
+    };
     if let Some(path) = augmented_path() {
+        // Put the resolved binary's directory first so `#!/usr/bin/env node` scripts
+        // (such as nvm-installed CLIs) pick the matching sibling runtime.
+        if let Some(parent) = resolved.as_deref().and_then(Path::parent) {
+            let mut dirs: Vec<PathBuf> = vec![parent.to_path_buf()];
+            for d in std::env::split_paths(&path) {
+                if d != parent {
+                    dirs.push(d);
+                }
+            }
+            if let Ok(joined) = std::env::join_paths(dirs) {
+                cmd.env("PATH", joined);
+                return cmd;
+            }
+        }
         cmd.env("PATH", path);
     }
     cmd
@@ -238,24 +515,7 @@ fn delete_api_key(provider_id: String) -> Result<(), String> {
 }
 
 fn binary_on_path(bin: &str) -> bool {
-    let Some(path_var) = augmented_path() else {
-        return false;
-    };
-    for dir in std::env::split_paths(&path_var) {
-        let candidate = dir.join(bin);
-        if candidate.is_file() {
-            return true;
-        }
-        #[cfg(windows)]
-        {
-            for ext in ["exe", "cmd", "bat"] {
-                if dir.join(format!("{bin}.{ext}")).is_file() {
-                    return true;
-                }
-            }
-        }
-    }
-    false
+    resolve_binary_on_path(bin).is_some()
 }
 
 fn resolve_antigravity_bin() -> &'static str {
@@ -1383,5 +1643,64 @@ ERROR: {\"type\":\"error\",\"error\":{\"message\":\"Invalid schema for response_
             verbose
         );
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn extracts_marked_login_shell_path_ignoring_shell_noise() {
+        let noisy = "Welcome to zsh!\n__KENNING_PATH_START__/Users/dev/.nvm/versions/node/v20.19.0/bin:/opt/homebrew/bin__KENNING_PATH_END__\nbye";
+        let paths = extract_marked_path(noisy).expect("marked path should parse");
+        assert_eq!(
+            paths,
+            vec![
+                PathBuf::from("/Users/dev/.nvm/versions/node/v20.19.0/bin"),
+                PathBuf::from("/opt/homebrew/bin"),
+            ]
+        );
+        assert!(extract_marked_path("no markers here").is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn discovers_nvm_bin_dirs_prioritizing_default_alias_and_semver_order() {
+        let sandbox = SandboxDir::new("kenning-nvm-test").unwrap();
+        let home = sandbox.path();
+        let nvm_dir = home.join(".nvm");
+        for ver in ["v20.19.0", "v22.23.3", "v24.22.3"] {
+            fs::create_dir_all(nvm_dir.join("versions/node").join(ver).join("bin")).unwrap();
+        }
+        fs::create_dir_all(nvm_dir.join("alias")).unwrap();
+        fs::write(nvm_dir.join("alias/default"), "20.19.0\n").unwrap();
+
+        let nvm_bins = nvm_node_bin_dirs(&nvm_dir);
+        assert_eq!(
+            nvm_bins,
+            vec![
+                nvm_dir.join("versions/node/v20.19.0/bin"),
+                nvm_dir.join("versions/node/v24.22.3/bin"),
+                nvm_dir.join("versions/node/v22.23.3/bin"),
+            ]
+        );
+
+        let built = build_augmented_paths(
+            Some(std::ffi::OsStr::new("/usr/bin:/bin")),
+            &[PathBuf::from("/custom/shell/bin")],
+            Some(home),
+            None,
+        );
+        assert_eq!(built[0], PathBuf::from("/usr/bin"));
+        assert!(built.contains(&PathBuf::from("/custom/shell/bin")));
+        assert!(built.contains(&home.join(".volta/bin")));
+        assert!(built.contains(&nvm_dir.join("versions/node/v20.19.0/bin")));
+        let pos_default = built
+            .iter()
+            .position(|p| p == &nvm_dir.join("versions/node/v20.19.0/bin"))
+            .unwrap();
+        let pos_v24 = built
+            .iter()
+            .position(|p| p == &nvm_dir.join("versions/node/v24.22.3/bin"))
+            .unwrap();
+        assert!(pos_default < pos_v24, "nvm default alias should precede other node versions");
+    }
 }
+
 

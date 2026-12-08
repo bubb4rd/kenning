@@ -164,7 +164,7 @@ describe("AI provider adapters", () => {
     const out = await adapter.generate({ system: "sys", prompt: "hi", schema: SampleSchema });
     expect(out).toEqual({ answer: "from-cli", score: 0.9 });
     expect(JSON.parse(capturedSchema)).not.toHaveProperty("$schema");
-    expect(capturedModel).toBe("claude-sonnet-4-6");
+    expect(capturedModel).toBe("claude-sonnet-5-5");
 
     // Explicit "default" omits --model so the CLI uses its own configured default.
     const defaultCfg = {
