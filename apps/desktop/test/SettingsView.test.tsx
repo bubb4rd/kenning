@@ -261,16 +261,16 @@ describe("SettingsView", () => {
     const heroTrigger = await screen.findByRole("combobox", {
       name: /Quick switch active provider and model/i,
     });
-    expect(heroTrigger.textContent).toContain("Claude Sonnet 4.6");
+    expect(heroTrigger.textContent).toContain("Claude Sonnet 5.5");
 
     await user.click(heroTrigger);
-    await user.click(await screen.findByRole("option", { name: /Claude Opus 4\.6/i }));
-    expect(latest.models["claude-cli"]).toBe("claude-opus-4-6");
+    await user.click(await screen.findByRole("option", { name: /Claude Opus 5\.5/i }));
+    expect(latest.models["claude-cli"]).toBe("claude-opus-5-5");
 
     // Expand Claude Code CLI drawer and verify versioned per-model cards and custom model ID exist
     const yourProviders = screen.getByRole("heading", { name: "Your providers" }).closest("section")!;
     await user.click(within(yourProviders).getByRole("button", { name: "Expand Claude Code CLI" }));
-    expect(within(yourProviders).getByRole("button", { name: /Claude Haiku 4\.5/i })).toBeTruthy();
+    expect(within(yourProviders).getByRole("button", { name: /Claude Haiku 5\.5/i })).toBeTruthy();
     expect(within(yourProviders).getByRole("button", { name: /Custom model ID/i })).toBeTruthy();
   });
 
