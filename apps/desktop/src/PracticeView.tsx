@@ -117,6 +117,8 @@ export interface PracticeActiveSession {
   } | null;
 }
 
+const RETEST_BADGE = "Re-test, shuffled";
+
 interface StoredPracticePrefs {
   objectiveIds?: string[];
   order?: PracticeOrderMode;
@@ -613,6 +615,18 @@ export function PracticeView({
     setReportStatus(null);
   }, [activeSlotKey, resetRephrase]);
 
+  // Re-tests of a miss get an AI rewrite (new scenario and distractors) when AI is connected.
+  // Must run after the reset effect above, which cancels any in-flight rephrase on slot change.
+  const retestCard = session?.overrideCard?.badge === RETEST_BADGE ? session.overrideCard : null;
+  const retestRewriting = Boolean(retestCard && rephrase.isPending(retestCard.baseItem.id));
+  useEffect(() => {
+    if (retestCard && rephrase.canRephrase(retestCard.baseItem)) {
+      void rephrase.request(retestCard.baseItem, () => {
+        itemOpenedAt.current = Date.now();
+      });
+    }
+  }, [activeSlotKey]); // once per slot; rephrase identity changes every render
+
   // Focus first control when opening report form.
   useEffect(() => {
     if (!reportOpen) return;
@@ -678,7 +692,7 @@ export function PracticeView({
         overrideCard: {
           baseItem,
           item: variantItem,
-          badge: "Re-test, shuffled",
+          badge: RETEST_BADGE,
           reason: "Re-test of a missed question (shuffled variant)",
           seed: entry.seed,
         },
@@ -1645,7 +1659,11 @@ export function PracticeView({
             spread={1.05}
           />
 
-          {activeBaseItem && renderedItem ? (
+          {retestRewriting ? (
+            <section className="sheet" role="status" aria-busy="true">
+              Writing a fresh version of this question…
+            </section>
+          ) : activeBaseItem && renderedItem ? (
             <>
               <ItemView
                 key={`${activeSlotKey}-${manualVariantSeed ?? activeVariantSeed ?? "base"}-${rephrasedItem ? "ai" : "std"}`}
