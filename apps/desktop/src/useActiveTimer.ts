@@ -7,6 +7,12 @@ export interface ActiveTimer {
   reset: () => void;
 }
 
+function isDocumentActive(): boolean {
+  if (typeof document === "undefined") return true;
+  if (document.hidden) return false;
+  return typeof document.hasFocus === "function" ? document.hasFocus() : true;
+}
+
 /**
  * Tracks active focused time on a question, pausing automatically whenever the
  * document becomes hidden or the window loses focus so AFK breaks do not skew
@@ -14,7 +20,7 @@ export interface ActiveTimer {
  */
 export function useActiveTimer(resetKey?: string | number | null): ActiveTimer {
   const accumulatedRef = useRef(0);
-  const startedAtRef = useRef<number | null>(Date.now());
+  const startedAtRef = useRef<number | null>(isDocumentActive() ? Date.now() : null);
 
   const pause = useCallback(() => {
     if (startedAtRef.current !== null) {
@@ -23,7 +29,14 @@ export function useActiveTimer(resetKey?: string | number | null): ActiveTimer {
     }
   }, []);
 
-  const resume = useCallback(() => {
+  const resumeIfActive = useCallback(() => {
+    if (!isDocumentActive()) return;
+    if (startedAtRef.current === null) {
+      startedAtRef.current = Date.now();
+    }
+  }, []);
+
+  const resumeOnFocus = useCallback(() => {
     if (typeof document !== "undefined" && document.hidden) return;
     if (startedAtRef.current === null) {
       startedAtRef.current = Date.now();
@@ -32,8 +45,7 @@ export function useActiveTimer(resetKey?: string | number | null): ActiveTimer {
 
   const reset = useCallback(() => {
     accumulatedRef.current = 0;
-    const hidden = typeof document !== "undefined" && document.hidden;
-    startedAtRef.current = hidden ? null : Date.now();
+    startedAtRef.current = isDocumentActive() ? Date.now() : null;
   }, []);
 
   const getElapsedMs = useCallback(() => {
@@ -49,17 +61,17 @@ export function useActiveTimer(resetKey?: string | number | null): ActiveTimer {
     if (typeof document === "undefined" || typeof window === "undefined") return;
     const onVisibility = () => {
       if (document.hidden) pause();
-      else resume();
+      else resumeIfActive();
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", pause);
-    window.addEventListener("focus", resume);
+    window.addEventListener("focus", resumeOnFocus);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", pause);
-      window.removeEventListener("focus", resume);
+      window.removeEventListener("focus", resumeOnFocus);
     };
-  }, [pause, resume]);
+  }, [pause, resumeIfActive, resumeOnFocus]);
 
   return { getElapsedMs, reset };
 }

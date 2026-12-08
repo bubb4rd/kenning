@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { gradeExplainItBack, type AIConfig, type ExplainItBackFeedback } from "@kenning/ai";
 import {
   normalizeObjectiveId,
@@ -29,6 +29,7 @@ export function ExplainView({
   masteries,
   learnerProfile = null,
   initialObjectiveId = null,
+  onConsumeInitialObjective,
   onMasteryChanged,
   onOpenSettings,
 }: {
@@ -39,6 +40,7 @@ export function ExplainView({
   masteries?: ObjectiveMastery[];
   learnerProfile?: LearnerProfile | null;
   initialObjectiveId?: string | null;
+  onConsumeInitialObjective?: () => void;
   onMasteryChanged?: () => Promise<void>;
   onOpenSettings: () => void;
 }) {
@@ -59,8 +61,12 @@ export function ExplainView({
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiFeedback, setAiFeedback] = useState<ExplainItBackFeedback | null>(null);
 
+  const onConsumeRef = useRef(onConsumeInitialObjective);
+  onConsumeRef.current = onConsumeInitialObjective;
+
   useEffect(() => {
-    if (initialObjectiveId && exam.objectives.some((o) => o.id === initialObjectiveId)) {
+    if (!initialObjectiveId) return;
+    if (exam.objectives.some((o) => o.id === initialObjectiveId)) {
       setObjectiveId(initialObjectiveId);
       setDraft("");
       setChecklistOpen(false);
@@ -69,6 +75,7 @@ export function ExplainView({
       setAiFeedback(null);
       setAiError(null);
     }
+    onConsumeRef.current?.();
   }, [initialObjectiveId, exam.objectives]);
 
   const objective = exam.objectives.find((o) => o.id === objectiveId) ?? exam.objectives[0]!;

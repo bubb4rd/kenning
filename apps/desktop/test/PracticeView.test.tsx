@@ -767,6 +767,11 @@ describe("PracticeView", () => {
     await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
     await user.click(screen.getByRole("button", { name: "Start practice" }));
 
+    // The status live region must already be mounted (empty) before a pivot banner appears so screen readers announce it.
+    const liveRegion = document.querySelector('[role="status"][aria-live="polite"][aria-atomic="true"]');
+    expect(liveRegion).toBeTruthy();
+    expect(liveRegion?.textContent).toBe("");
+
     // Miss all 3 items on objective 1.1 (the second radio choice is always the wrong option when unshuffled).
     for (let i = 0; i < 3; i++) {
       const radios = screen.getAllByRole("radio");
@@ -777,8 +782,9 @@ describe("PracticeView", () => {
       }
     }
 
-    // Pivot banner should now be visible with 3 misses in a row on 1.1.
+    // Pivot banner should now populate the same live region with 3 misses in a row on 1.1.
     expect(screen.getByText(/Stuck on 1\.1/i)).toBeTruthy();
+    expect(liveRegion?.textContent).toMatch(/Stuck on 1\.1/i);
 
     await user.click(screen.getByRole("button", { name: "Open walkthrough" }));
     expect(onOpenLearnObjective).toHaveBeenCalledWith("1.1");
@@ -788,5 +794,6 @@ describe("PracticeView", () => {
 
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText(/Stuck on 1\.1/i)).toBeNull();
+    expect(liveRegion?.textContent).toBe("");
   });
 });

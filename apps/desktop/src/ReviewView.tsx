@@ -194,7 +194,11 @@ export function ReviewView({
       userTypeMedianMs: userMedianMs,
       assist,
     });
-    const isSlip = detectProbableSlip(currentCard, g, elapsedMs, currentItem.type, userMedianMs);
+    const isSlip = detectProbableSlip(currentCard, g, elapsedMs, currentItem.type, userMedianMs, 0, {
+      item: currentItem,
+      response,
+      assist,
+    });
     const updatedCard = scheduleReview(currentCard, pack.id, currentItem.id, rating, stored.createdAt, { isSlip });
     const noticeText = formatScheduledNotice(updatedCard, rating);
 

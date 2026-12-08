@@ -1946,56 +1946,58 @@ export function PracticeView({
         </div>
       )}
 
-      {session.wheelSpinBanner && (
-        <div className="pivot-banner" role="status">
-          <span className="pivot-banner-copy">
-            <SparkleIcon size={15} />
-            <span>
-              <strong>Stuck on {session.wheelSpinBanner.label}</strong> ({session.wheelSpinBanner.recentMisses} misses
-              in a row) — rotating to a stronger topic while you reset.
+      <div role="status" aria-live="polite" aria-atomic="true">
+        {session.wheelSpinBanner && (
+          <div className="pivot-banner">
+            <span className="pivot-banner-copy">
+              <SparkleIcon size={15} />
+              <span>
+                <strong>Stuck on {session.wheelSpinBanner.label}</strong> ({session.wheelSpinBanner.recentMisses} misses
+                in a row) — rotating to a stronger topic while you reset.
+              </span>
             </span>
-          </span>
-          <div className="pivot-banner-actions">
-            {onOpenLearnObjective && (
+            <div className="pivot-banner-actions">
+              {onOpenLearnObjective && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onOpenLearnObjective(session.wheelSpinBanner!.objectiveId)}
+                >
+                  Open walkthrough
+                </Button>
+              )}
+              {onOpenExplainObjective && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onOpenExplainObjective(session.wheelSpinBanner!.objectiveId)}
+                >
+                  Explain it back
+                </Button>
+              )}
               <Button
-                variant="secondary"
+                variant="quiet"
                 size="sm"
-                onClick={() => onOpenLearnObjective(session.wheelSpinBanner!.objectiveId)}
+                onClick={() =>
+                  setSession((prev) => {
+                    if (!prev || !prev.wheelSpinBanner) return prev;
+                    return {
+                      ...prev,
+                      dismissedSpinTargets: [
+                        ...(prev.dismissedSpinTargets ?? []),
+                        prev.wheelSpinBanner.targetId,
+                      ],
+                      wheelSpinBanner: null,
+                    };
+                  })
+                }
               >
-                Open walkthrough
+                Dismiss
               </Button>
-            )}
-            {onOpenExplainObjective && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => onOpenExplainObjective(session.wheelSpinBanner!.objectiveId)}
-              >
-                Explain it back
-              </Button>
-            )}
-            <Button
-              variant="quiet"
-              size="sm"
-              onClick={() =>
-                setSession((prev) => {
-                  if (!prev || !prev.wheelSpinBanner) return prev;
-                  return {
-                    ...prev,
-                    dismissedSpinTargets: [
-                      ...(prev.dismissedSpinTargets ?? []),
-                      prev.wheelSpinBanner.targetId,
-                    ],
-                    wheelSpinBanner: null,
-                  };
-                })
-              }
-            >
-              Dismiss
-            </Button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="practice-layout">
         <div className="practice-main stage-celebrate-host">

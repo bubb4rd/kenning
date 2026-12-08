@@ -256,6 +256,7 @@ export function LearnView({
   masteries,
   learnerProfile = null,
   initialObjectiveId = null,
+  onConsumeInitialObjective,
   aiConfig,
   detectedModelsByProvider,
   repo,
@@ -268,6 +269,7 @@ export function LearnView({
   masteries: ObjectiveMastery[];
   learnerProfile?: LearnerProfile | null;
   initialObjectiveId?: string | null;
+  onConsumeInitialObjective?: () => void;
   aiConfig: AIConfig;
   detectedModelsByProvider?: Partial<Record<ProviderId, DetectedModelEntry[]>>;
   repo: Repository;
@@ -491,11 +493,17 @@ export function LearnView({
     setNavFocusToken((t) => t + 1);
   };
 
+  const onConsumeRef = useRef(onConsumeInitialObjective);
+  onConsumeRef.current = onConsumeInitialObjective;
+
   // A deep link (e.g. the Practice pivot banner) restarts the lesson on that objective.
   useEffect(() => {
-    if (!initialObjectiveId || !exam.objectives.some((o) => o.id === initialObjectiveId)) return;
-    resetLesson(initialObjectiveId);
-  }, [initialObjectiveId]); // once per deep link; resetLesson identity changes every render
+    if (!initialObjectiveId) return;
+    if (exam.objectives.some((o) => o.id === initialObjectiveId)) {
+      resetLesson(initialObjectiveId);
+    }
+    onConsumeRef.current?.();
+  }, [initialObjectiveId, exam.objectives]); // once per deep link; resetLesson identity changes every render
 
   const toggleTakeaway = (index: number) => {
     setCheckedTakeaways((prev) => (prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index]));

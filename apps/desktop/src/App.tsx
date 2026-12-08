@@ -667,6 +667,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const [sessions, setSessions] = useState<ExamSession[]>([]);
   const [reviewSchedule, setReviewSchedule] = useState<ReviewCard[]>([]);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const refreshSeqRef = useRef(0);
   const [aiConfig, setAiConfig] = useState<AIConfig>(() => loadAIConfig());
   const [detectedModelsByProvider, setDetectedModelsByProvider] = useState<
     Partial<Record<ProviderId, DetectedModelEntry[]>>
@@ -747,6 +748,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   }, [requestTab]);
 
   const refreshPackData = useCallback(async (repo: Repository, targetPack: Pack, targetExamCode: string) => {
+    const reqId = ++refreshSeqRef.current;
     const [latestGrades, latestSessions, schedule, concepts, recentResponses, ...examMasteries] = await Promise.all([
       repo.getLatestGradesByItem(targetPack.id, targetExamCode),
       repo.listExamSessions(targetPack.id, targetExamCode),
@@ -755,6 +757,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       repo.listResponses(targetPack.id, { examCode: targetExamCode, limit: 1500 }),
       ...targetPack.exams.map((ex) => repo.getMastery(targetPack.id, ex.code).then((m) => [ex.code, m] as const)),
     ]);
+    if (reqId !== refreshSeqRef.current) return;
     setResults(latestGrades);
     setSessions(latestSessions);
     setReviewSchedule(schedule);
@@ -812,7 +815,16 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   useEffect(() => {
     if (!storage) return;
     void refreshPackData(storage.repo, pack, exam.code);
+    return () => {
+      refreshSeqRef.current += 1;
+    };
   }, [storage, pack, exam.code, refreshPackData]);
+
+  // Drop pending Learn/Explain objective deep links if the user switches pack or exam.
+  useEffect(() => {
+    setLearnObjectiveId(null);
+    setExplainObjectiveId(null);
+  }, [pack.id, exam.code]);
 
   // Items belonging to the active exam, PBQs first.
   const examItems = useMemo(
@@ -820,9 +832,12 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     [pack, exam],
   );
 
+  const scopeKey = `${pack.id}:${exam.code}`;
+  const dataMatchesScope = loadedKey === scopeKey;
+
   const activeExamMasteries = useMemo(
-    () => masteriesByExam[exam.code] ?? [],
-    [masteriesByExam, exam.code],
+    () => (dataMatchesScope ? (masteriesByExam[exam.code] ?? []) : []),
+    [dataMatchesScope, masteriesByExam, exam.code],
   );
 
   const learnerProfile = useMemo(
@@ -831,18 +846,28 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         exam,
         items: examItems,
         masteries: activeExamMasteries,
-        conceptMasteries,
-        reviewCards: reviewSchedule,
-        latestGrades: results,
-        responses: examResponses,
+        conceptMasteries: dataMatchesScope ? conceptMasteries : [],
+        reviewCards: dataMatchesScope ? reviewSchedule : [],
+        latestGrades: dataMatchesScope ? results : {},
+        responses: dataMatchesScope ? examResponses : [],
       }),
-    [exam, examItems, activeExamMasteries, conceptMasteries, reviewSchedule, results, examResponses],
+    [
+      exam,
+      examItems,
+      activeExamMasteries,
+      dataMatchesScope,
+      conceptMasteries,
+      reviewSchedule,
+      results,
+      examResponses,
+    ],
   );
 
   const dueCount = useMemo(() => {
+    if (!dataMatchesScope) return 0;
     const examItemIds = new Set(examItems.map((i) => i.id));
     return reviewSchedule.filter((c) => examItemIds.has(c.itemId) && isReviewDue(c)).length;
-  }, [reviewSchedule, examItems]);
+  }, [dataMatchesScope, reviewSchedule, examItems]);
 
   const practiceObjective = useCallback(
     (objectiveId: string) => {
@@ -878,6 +903,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     },
     [guardExamNav, setTab],
   );
+
+  const consumeLearnObjective = useCallback(() => setLearnObjectiveId(null), []);
+  const consumeExplainObjective = useCallback(() => setExplainObjectiveId(null), []);
 
   const openPracticeItem = useCallback(
     (itemId: string) => {
@@ -1380,10 +1408,10 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                   pack={pack}
                   examCode={exam.code}
                   masteries={activeExamMasteries}
-                  conceptMasteries={conceptMasteries}
+                  conceptMasteries={dataMatchesScope ? conceptMasteries : []}
                   learnerProfile={learnerProfile}
-                  latestGrades={results}
-                  reviewSchedule={reviewSchedule}
+                  latestGrades={dataMatchesScope ? results : {}}
+                  reviewSchedule={dataMatchesScope ? reviewSchedule : []}
                   aiConfig={aiConfig}
                   detectedModelsByProvider={detectedModelsByProvider}
                   repo={storage?.repo ?? null}
@@ -1418,6 +1446,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     masteries={activeExamMasteries}
                     learnerProfile={learnerProfile}
                     initialObjectiveId={learnObjectiveId}
+                    onConsumeInitialObjective={consumeLearnObjective}
                     aiConfig={aiConfig}
                     detectedModelsByProvider={detectedModelsByProvider}
                     repo={storage.repo}
@@ -1435,7 +1464,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     masteries={activeExamMasteries}
                     latestGrades={results}
                     learnerProfile={learnerProfile}
-                    historyReady={loadedKey === `${pack.id}:${exam.code}`}
+                    historyReady={dataMatchesScope}
                     aiConfig={aiConfig}
                     detectedModelsByProvider={detectedModelsByProvider}
                     repo={storage.repo}
@@ -1484,6 +1513,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     masteries={activeExamMasteries}
                     learnerProfile={learnerProfile}
                     initialObjectiveId={explainObjectiveId}
+                    onConsumeInitialObjective={consumeExplainObjective}
                     onMasteryChanged={storage ? () => refreshPackData(storage.repo, pack, exam.code) : undefined}
                     onOpenSettings={() => requestTab("settings")}
                   />

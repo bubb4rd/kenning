@@ -256,4 +256,26 @@ describe("LearnView", () => {
     expect(screen.queryByText("Reading the core concept…")).toBeNull();
     expect(generateMock).toHaveBeenCalledTimes(2);
   });
+
+  it("opens on initialObjectiveId and invokes onConsumeInitialObjective once", () => {
+    const pack = createTestPack();
+    const exam = pack.exams[0]!;
+    const onConsume = vi.fn();
+
+    render(
+      <LearnView
+        pack={pack}
+        examCode={exam.code}
+        masteries={[]}
+        initialObjectiveId="2.1"
+        onConsumeInitialObjective={onConsume}
+        aiConfig={TEST_AI_CONFIG}
+        repo={new MemoryRepository()}
+        onGraded={vi.fn(async () => {})}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { level: 1, name: /2\.1.*Incident Containment/ })).toBeTruthy();
+    expect(onConsume).toHaveBeenCalledTimes(1);
+  });
 });
