@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_AI_CONFIG } from "@kenning/ai";
 import { buildExamSimulation, grade, scoreExamSession, type Item } from "@kenning/core";
@@ -7,6 +7,7 @@ import { TutorActionBar, TutorExamBar } from "../src/tutor/TutorActionBar.tsx";
 import { TutorProvider } from "../src/tutor/TutorContext.tsx";
 import { TutorMessageBody } from "../src/tutor/TutorMessageBody.tsx";
 import { ToolbarTutorToggle, TutorPanel } from "../src/tutor/TutorPanel.tsx";
+import { buildThinkingPlan, TutorThinkingStatus } from "../src/tutor/TutorThinkingStatus.tsx";
 import { buildTutorContextSummary } from "../src/tutor/tutorPrompts.ts";
 
 const pack = createTestPack();
@@ -466,5 +467,107 @@ describe("AI Study Tutor (TutorActionBar + Docked TutorPanel)", () => {
 
     await new Promise((r) => setTimeout(r, 30));
     expect(document.activeElement).toBe(studyBtn);
+  });
+
+  it("builds mode- and intent-aware thinking plans with grounding context chips", () => {
+    const prePlan = buildThinkingPlan(
+      "pre_answer",
+      {
+        kind: "item",
+        contextKey: `item:${mcq.id}`,
+        surfaceLabel: "Practice",
+        item: mcq,
+        lastGrade: null,
+        lastResponse: null,
+      },
+      "Give me a Socratic hint without spoiling it",
+    );
+    expect(prePlan.stages.map((s) => s.verb)).toEqual([
+      "Reading",
+      "Filtering",
+      "Reasoning",
+      "Drafting",
+      "Polishing",
+    ]);
+    expect(prePlan.stages[2]?.label).toContain("Socratic");
+    expect(prePlan.contextChips.some((c) => c.label === "Spoiler-safe" && c.tone === "spoiler")).toBe(true);
+
+    const correctGrade = grade(mcq, { choice: mcq.answer });
+    const postCorrectPlan = buildThinkingPlan(
+      "post_correct",
+      {
+        kind: "item",
+        contextKey: `item:${mcq.id}`,
+        surfaceLabel: "Review",
+        item: mcq,
+        lastGrade: correctGrade,
+        lastResponse: { choice: mcq.answer },
+      },
+      "What are the most common mistakes learners make on this question?",
+    );
+    expect(postCorrectPlan.stages[1]?.label).toContain("common learner mistakes");
+    expect(postCorrectPlan.contextChips.some((c) => c.label === "Correct" && c.tone === "correct")).toBe(true);
+  });
+
+  it("advances TutorThinkingStatus through stages, completed rail, elapsed timer, and deep-reasoning cycle", () => {
+    vi.useFakeTimers();
+    try {
+      const correctGrade = grade(mcq, { choice: mcq.answer });
+      const onHeightChange = vi.fn();
+      const { container } = render(
+        <TutorThinkingStatus
+          brand="claude"
+          modelLabel="Claude Opus 5.5 (Medium)"
+          mode="post_correct"
+          context={{
+            kind: "item",
+            contextKey: `item:${mcq.id}`,
+            surfaceLabel: "Review",
+            item: mcq,
+            lastGrade: correctGrade,
+            lastResponse: { choice: mcq.answer },
+          }}
+          latestQuestion="What are the most common mistakes learners make?"
+          onHeightChange={onHeightChange}
+        />,
+      );
+
+      const status = screen.getByRole("status");
+      expect(status.getAttribute("data-brand")).toBe("claude");
+      expect(status.getAttribute("data-stage")).toBe("read");
+      expect(status.classList.contains("is-tone-emerald")).toBe(true);
+      expect(screen.getByText("Claude Opus 5.5 (Medium)")).toBeTruthy();
+      expect(screen.getByText("Reading")).toBeTruthy();
+      expect(container.querySelectorAll(".tp-think-step.is-done")).toHaveLength(0);
+
+      // Advance past stage 2 (1100ms) -> Reading completes on the rail, Analyzing becomes active
+      act(() => {
+        vi.advanceTimersByTime(1300);
+      });
+      expect(status.getAttribute("data-stage")).toBe("analyze");
+      expect(status.classList.contains("is-tone-amber")).toBe(true);
+      expect(screen.getByText("Analyzing")).toBeTruthy();
+      expect(screen.getByText("Reviewing common learner mistakes")).toBeTruthy();
+      expect(container.querySelectorAll(".tp-think-step.is-done")).toHaveLength(1);
+      expect(screen.getByText("1.3s")).toBeTruthy();
+
+      // Advance past stage 3 (2600ms) -> Brand tone activates
+      act(() => {
+        vi.advanceTimersByTime(1600);
+      });
+      expect(status.getAttribute("data-stage")).toBe("reason");
+      expect(status.classList.contains("is-tone-brand")).toBe(true);
+      expect(container.querySelectorAll(".tp-think-step.is-done")).toHaveLength(2);
+
+      // Advance past deep-reasoning threshold (10.5s) -> cycles deep-reasoning headline
+      act(() => {
+        vi.advanceTimersByTime(8000);
+      });
+      expect(status.getAttribute("data-stage")).toBe("polish");
+      expect(screen.getByText("Synthesizing a clear, grounded answer")).toBeTruthy();
+      expect(onHeightChange).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
