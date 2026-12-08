@@ -6,6 +6,7 @@ import {
   type AIConfig,
   type AIProvider,
   type CliBridgeRunner,
+  type DetectedModelEntry,
   type ProviderId,
   type ProviderStatus,
   type ProviderTestResult,
@@ -13,12 +14,46 @@ import {
 } from "@kenning/ai";
 
 const CONFIG_KEY = "kenning.ai.config.v1";
+const DETECTED_MODELS_KEY = "kenning.ai.detectedModels.v1";
 
 /** In-memory fallback for plain browser dev mode (API keys are never written to localStorage). */
 const sessionSecrets = new Map<ProviderId, string>();
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export function loadDetectedModelsCache(): Partial<Record<ProviderId, DetectedModelEntry[]>> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(DETECTED_MODELS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<Record<ProviderId, DetectedModelEntry[]>>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveDetectedModelsCache(
+  updates: Partial<Record<ProviderId, DetectedModelEntry[]>>,
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const current = loadDetectedModelsCache();
+    let changed = false;
+    for (const [id, list] of Object.entries(updates) as Array<[ProviderId, DetectedModelEntry[] | undefined]>) {
+      if (list && list.length > 0) {
+        current[id] = list;
+        changed = true;
+      }
+    }
+    if (changed) {
+      window.localStorage.setItem(DETECTED_MODELS_KEY, JSON.stringify(current));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function loadAIConfig(): AIConfig {

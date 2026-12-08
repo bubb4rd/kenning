@@ -2,13 +2,16 @@ import React, { useState } from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_AI_CONFIG, type AIConfig, type ProviderId } from "@kenning/ai";
+import { DEFAULT_AI_CONFIG, type AIConfig, type ProviderId, type ProviderStatus } from "@kenning/ai";
 import { SettingsView } from "../src/SettingsView.tsx";
 
 const mocks = vi.hoisted(() => {
   const keys = new Map<ProviderId, string>();
+  const detectOverrides = new Map<ProviderId, ProviderStatus>();
   return {
     keys,
+    detectOverrides,
+    saveDetectedModelsCache: vi.fn(),
     verifyProviderConnection: vi.fn(),
     checkForAppUpdate: vi.fn(),
     getAppVersion: vi.fn(async () => "0.3.2"),
@@ -18,6 +21,8 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("../src/aiRuntime.ts", () => ({
   isTauriRuntime: () => false,
+  loadDetectedModelsCache: () => ({}),
+  saveDetectedModelsCache: (...args: unknown[]) => mocks.saveDetectedModelsCache(...args),
   storeApiKey: vi.fn(async (id: ProviderId, val: string) => {
     mocks.keys.set(id, val);
   }),
@@ -28,9 +33,18 @@ vi.mock("../src/aiRuntime.ts", () => ({
   buildProvider: (id: ProviderId) => ({
     id,
     name: id,
-    kind: id === "ollama" || id === "lmstudio" ? "local" : "api_key",
+    kind:
+      id === "ollama" || id === "lmstudio"
+        ? "local"
+        : id === "claude-cli" || id === "codex-cli" || id === "antigravity-cli"
+          ? "cli_bridge"
+          : id === "acp-agent"
+            ? "acp"
+            : "api_key",
     capabilities: { structuredOutput: true, vision: false, maxContext: 64000, allowPbq: false },
     detect: async () => {
+      const override = mocks.detectOverrides.get(id);
+      if (override) return override;
       if (id === "ollama") {
         return { available: true, detail: "2 models", models: ["llama3.2", "gemma3:4b"] };
       }
@@ -74,6 +88,8 @@ function Harness({
 
 beforeEach(() => {
   mocks.keys.clear();
+  mocks.detectOverrides.clear();
+  mocks.saveDetectedModelsCache.mockReset();
   mocks.verifyProviderConnection.mockReset();
   mocks.checkForAppUpdate.mockReset();
 });
@@ -217,7 +233,7 @@ describe("SettingsView", () => {
     expect(latest.models["anthropic-api"]).toBe("claude-custom-preview");
   });
 
-  it("exposes selectable Claude models in both the hero Select and the Claude Code CLI drawer", async () => {
+  it("exposes selectable versioned Claude models in both the hero Select and the Claude Code CLI drawer", async () => {
     const user = userEvent.setup();
     let latest: AIConfig = {
       ...DEFAULT_AI_CONFIG,
@@ -230,17 +246,96 @@ describe("SettingsView", () => {
     const heroTrigger = await screen.findByRole("combobox", {
       name: /Quick switch active provider and model/i,
     });
-    expect(heroTrigger.textContent).toContain("Claude Sonnet");
+    expect(heroTrigger.textContent).toContain("Claude Sonnet 4.6");
 
     await user.click(heroTrigger);
-    await user.click(await screen.findByRole("option", { name: /Claude Opus/i }));
-    expect(latest.models["claude-cli"]).toBe("opus");
+    await user.click(await screen.findByRole("option", { name: /Claude Opus 4\.6/i }));
+    expect(latest.models["claude-cli"]).toBe("claude-opus-4-6");
 
-    // Expand Claude Code CLI drawer and verify per-model cards and custom model ID exist
+    // Expand Claude Code CLI drawer and verify versioned per-model cards and custom model ID exist
     const yourProviders = screen.getByRole("heading", { name: "Your providers" }).closest("section")!;
     await user.click(within(yourProviders).getByRole("button", { name: "Expand Claude Code CLI" }));
-    expect(within(yourProviders).getByRole("button", { name: /Claude Haiku/i })).toBeTruthy();
+    expect(within(yourProviders).getByRole("button", { name: /Claude Haiku 4\.5/i })).toBeTruthy();
     expect(within(yourProviders).getByRole("button", { name: /Custom model ID/i })).toBeTruthy();
+  });
+
+  it("displays live detected CLI model versions, resolves legacy aliases, and formats custom versioned slugs", async () => {
+    const user = userEvent.setup();
+    mocks.detectOverrides.set("claude-cli", {
+      available: true,
+      detail: "claude 2.1.337",
+      models: ["claude-opus-5-5", "claude-sonnet-5-5"],
+      detectedModels: [
+        { id: "claude-opus-5-5", label: "Claude Opus 5.5", meta: "claude-opus-5-5", aliases: ["opus", "default"] },
+        { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", meta: "claude-sonnet-5-5", aliases: ["sonnet"] },
+      ],
+    });
+    let latest: AIConfig = {
+      ...DEFAULT_AI_CONFIG,
+      activeProviderId: "claude-cli",
+      configuredProviders: { "claude-cli": true },
+      bridgeOptIn: { "claude-cli": true },
+      models: { "claude-cli": "sonnet" },
+    };
+
+    render(<Harness initialConfig={latest} onLatestConfig={(c) => (latest = c)} />);
+    const heroTrigger = await screen.findByRole("combobox", {
+      name: /Quick switch active provider and model/i,
+    });
+    await waitFor(() => {
+      expect(heroTrigger.textContent).toContain("Claude Sonnet 5.5");
+    });
+
+    // Add a custom versioned model slug like astra-6.2 and confirm it renders as "Astra 6.2"
+    const yourProviders = screen.getByRole("heading", { name: "Your providers" }).closest("section")!;
+    await user.click(within(yourProviders).getByRole("button", { name: "Expand Claude Code CLI" }));
+    await user.click(within(yourProviders).getByRole("button", { name: /Custom model ID/i }));
+    const customInput = within(yourProviders).getByLabelText(/Custom model ID for Claude Code CLI/i);
+    await user.type(customInput, "astra-6.2");
+    await user.click(within(yourProviders).getByRole("button", { name: "Add" }));
+
+    expect(latest.models["claude-cli"]).toBe("astra-6.2");
+    await waitFor(() => {
+      expect(heroTrigger.textContent).toContain("Astra 6.2");
+    });
+  });
+
+  it("includes Antigravity CLI (Google / Gemini) under Signed-in CLI with opt-in and versioned Gemini models", async () => {
+    const user = userEvent.setup();
+    mocks.detectOverrides.set("antigravity-cli", {
+      available: true,
+      detail: "agy 1.5.25",
+      models: ["gemini-4-neon-high", "gemini-4-carbon-medium"],
+      detectedModels: [
+        { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)", meta: "gemini-4-neon-high" },
+        { id: "gemini-4-carbon-medium", label: "Gemini 4 Carbon (Medium)", meta: "gemini-4-carbon-medium" },
+      ],
+    });
+    let latest: AIConfig = { ...DEFAULT_AI_CONFIG };
+
+    render(<Harness initialConfig={latest} onLatestConfig={(c) => (latest = c)} />);
+
+    // Filter to Signed-in CLI and search for gemini
+    await user.click(screen.getByRole("button", { name: /^Signed-in CLI$/ }));
+    const searchInput = screen.getByLabelText(/Search providers/i);
+    await user.type(searchInput, "gemini");
+
+    const expandBtn = await screen.findByRole("button", { name: "Expand Antigravity CLI" });
+    await user.click(expandBtn);
+
+    // Requires explicit opt-in checkbox
+    const optInCheckbox = screen.getByRole("checkbox", {
+      name: /I acknowledge this uses my own plan limits/i,
+    });
+    await user.click(optInCheckbox);
+    expect(latest.bridgeOptIn["antigravity-cli"]).toBe(true);
+
+    // Detected versioned Gemini models appear and can be selected
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Gemini 4 Carbon \(Medium\)/i })).toBeTruthy();
+    });
+    await user.click(screen.getByRole("button", { name: /Gemini 4 Carbon \(Medium\)/i }));
+    expect(latest.models["antigravity-cli"]).toBe("gemini-4-carbon-medium");
   });
 
   it("switches cleanly between Privacy, Study, and App & updates tabs", async () => {

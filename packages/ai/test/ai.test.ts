@@ -11,12 +11,16 @@ import {
   createProviderAdapter,
   DEFAULT_AI_CONFIG,
   detectApiKeyProvider,
+  formatModelLabel,
   generateItemFromNotes,
   gradeExplainItBack,
+  humanizeModelSlug,
   PROVIDER_CATALOG,
   rephraseItemForRetry,
+  resolveDetectedModel,
   testProviderConnection,
   type AIProvider,
+  type DetectedModelEntry,
 } from "../src/index.ts";
 
 const SampleSchema = z.object({ answer: z.string(), score: z.number() });
@@ -28,30 +32,63 @@ describe("AI policy guardrails", () => {
     expect(() => assertProviderAllowed("ollama", cfg)).toThrow(AIPolicyError);
   });
 
-  it("requires explicit opt-in for Claude and Codex CLI bridges", () => {
+  it("requires explicit opt-in for Claude, Codex, and Antigravity CLI bridges", () => {
     expect(() => assertProviderAllowed("claude-cli", DEFAULT_AI_CONFIG)).toThrow(/opt-in/i);
     expect(() => assertProviderAllowed("codex-cli", DEFAULT_AI_CONFIG)).toThrow(/opt-in/i);
+    expect(() => assertProviderAllowed("antigravity-cli", DEFAULT_AI_CONFIG)).toThrow(/opt-in/i);
 
-    const optedIn = { ...DEFAULT_AI_CONFIG, bridgeOptIn: { "claude-cli": true } };
+    const optedIn = {
+      ...DEFAULT_AI_CONFIG,
+      bridgeOptIn: { "claude-cli": true, "antigravity-cli": true },
+    };
     expect(() => assertProviderAllowed("claude-cli", optedIn)).not.toThrow();
+    expect(() => assertProviderAllowed("antigravity-cli", optedIn)).not.toThrow();
   });
 
   it("enforces remote kill switches on any provider", () => {
     const killed = {
       ...DEFAULT_AI_CONFIG,
-      bridgeOptIn: { "claude-cli": true },
-      killSwitches: { "claude-cli": "Terms updated" },
+      bridgeOptIn: { "claude-cli": true, "antigravity-cli": true },
+      killSwitches: { "claude-cli": "Terms updated", "antigravity-cli": "Bridge paused" },
     };
     expect(() => assertProviderAllowed("claude-cli", killed)).toThrow(/Terms updated/);
+    expect(() => assertProviderAllowed("antigravity-cli", killed)).toThrow(/Bridge paused/);
   });
 
-  it("never offers Google or Meta subscription bridges and documents privacy notices", () => {
-    const bridges = PROVIDER_CATALOG.filter((p) => p.kind === "cli_bridge").map((p) => p.id);
-    expect(bridges).toEqual(["claude-cli", "codex-cli"]);
+  it("lists Claude, Codex, and Antigravity CLI bridges with versioned presets and documents privacy notices", () => {
+    const cliBridges = PROVIDER_CATALOG.filter((p) => p.kind === "cli_bridge");
+    expect(cliBridges.map((p) => p.id)).toEqual(["claude-cli", "codex-cli", "antigravity-cli"]);
+    for (const bridge of cliBridges) {
+      expect(bridge.presetModels.length).toBeGreaterThan(0);
+      for (const preset of bridge.presetModels) {
+        expect(preset.label).toMatch(/\d/);
+      }
+    }
+    const antigravity = PROVIDER_CATALOG.find((p) => p.id === "antigravity-cli")!;
+    expect(antigravity.vendor).toBe("Google");
+    expect(antigravity.name).toMatch(/Google \/ Gemini/i);
     const google = PROVIDER_CATALOG.find((p) => p.id === "google-api")!;
     expect(google.notice).toMatch(/free-tier/i);
     const meta = PROVIDER_CATALOG.find((p) => p.id === "meta-api")!;
     expect(meta.notice).toMatch(/Standard mode/i);
+  });
+
+  it("formats versioned model labels and resolves CLI aliases to detected versioned models", () => {
+    expect(humanizeModelSlug("claude-sonnet-5-5")).toBe("Claude Sonnet 5.5");
+    expect(humanizeModelSlug("astra-6.2")).toBe("Astra 6.2");
+    expect(humanizeModelSlug("astra-6-2")).toBe("Astra 6.2");
+    expect(humanizeModelSlug("gemini-4-neon-high")).toBe("Gemini 4 Neon (High)");
+    expect(humanizeModelSlug("gemma3:4b")).toBe("gemma3:4b");
+
+    const claudeEntry = PROVIDER_CATALOG.find((p) => p.id === "claude-cli")!;
+    const detected: DetectedModelEntry[] = [
+      { id: "claude-opus-5-5", label: "Claude Opus 5.5", aliases: ["opus", "default"] },
+      { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", aliases: ["sonnet"] },
+    ];
+    expect(resolveDetectedModel("sonnet", detected)?.id).toBe("claude-sonnet-5-5");
+    expect(formatModelLabel("sonnet", claudeEntry, detected)).toBe("Claude Sonnet 5.5");
+    expect(formatModelLabel("default", claudeEntry, detected)).toBe("Claude Opus 5.5");
+    expect(formatModelLabel("astra-6.2", claudeEntry, detected)).toBe("Astra 6.2");
   });
 
   it("enforces opt-in, No-AI mode, and Gemini CLI exclusion for the ACP client", () => {
@@ -124,7 +161,7 @@ describe("AI provider adapters", () => {
     const out = await adapter.generate({ system: "sys", prompt: "hi", schema: SampleSchema });
     expect(out).toEqual({ answer: "from-cli", score: 0.9 });
     expect(JSON.parse(capturedSchema)).not.toHaveProperty("$schema");
-    expect(capturedModel).toBe("sonnet");
+    expect(capturedModel).toBe("claude-sonnet-4-6");
 
     // Explicit "default" omits --model so the CLI uses its own configured default.
     const defaultCfg = {
@@ -144,6 +181,48 @@ describe("AI provider adapters", () => {
     });
     await defaultAdapter.generate({ system: "sys", prompt: "hi", schema: SampleSchema });
     expect(capturedDefaultModel).toBeUndefined();
+  });
+
+  it("supports Antigravity CLI bridge structured_output and response envelopes", async () => {
+    const cfg = {
+      ...DEFAULT_AI_CONFIG,
+      bridgeOptIn: { "antigravity-cli": true },
+      models: { "antigravity-cli": "gemini-4-neon-high" },
+    };
+    let capturedBridge = "";
+    let capturedModel: string | undefined;
+    let callCount = 0;
+    const adapter = createProviderAdapter("antigravity-cli", cfg, {
+      secrets: { getKey: async () => null },
+      cliBridge: {
+        detect: async () => ({
+          available: true,
+          detail: "agy 1.5.25",
+          detectedModels: [{ id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" }],
+        }),
+        run: async (bridgeId, _prompt, _schema, model) => {
+          capturedBridge = bridgeId;
+          capturedModel = model;
+          callCount++;
+          if (callCount === 1) {
+            return JSON.stringify({ structured_output: { answer: "from-agy-structured", score: 1 } });
+          }
+          return JSON.stringify({ response: JSON.stringify({ answer: "from-agy-response", score: 0.85 }) });
+        },
+      },
+    });
+
+    const detected = await adapter.detect();
+    expect(detected.available).toBe(true);
+    expect(detected.detectedModels?.[0]?.label).toBe("Gemini 4 Neon (High)");
+
+    const first = await adapter.generate({ system: "sys", prompt: "hi", schema: SampleSchema });
+    expect(capturedBridge).toBe("antigravity-cli");
+    expect(capturedModel).toBe("gemini-4-neon-high");
+    expect(first).toEqual({ answer: "from-agy-structured", score: 1 });
+
+    const second = await adapter.generate({ system: "sys", prompt: "hi", schema: SampleSchema });
+    expect(second).toEqual({ answer: "from-agy-response", score: 0.85 });
   });
 
   it("extracts fenced JSON and retries Zod failures over the locked-down ACP client", async () => {

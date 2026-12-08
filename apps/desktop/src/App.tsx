@@ -10,7 +10,13 @@ import {
   type ObjectiveMastery,
   type ReviewCard,
 } from "@kenning/core";
-import { PROVIDER_CATALOG, type AIConfig } from "@kenning/ai";
+import {
+  formatModelLabel,
+  PROVIDER_CATALOG,
+  type AIConfig,
+  type DetectedModelEntry,
+  type ProviderId,
+} from "@kenning/ai";
 import { syncBundledPack, type Repository } from "@kenning/storage";
 import {
   AlertCircleIcon,
@@ -43,7 +49,13 @@ import {
   Tooltip,
   WifiOffIcon,
 } from "@kenning/ui";
-import { loadAIConfig, saveAIConfig } from "./aiRuntime.ts";
+import {
+  buildProvider,
+  loadAIConfig,
+  loadDetectedModelsCache,
+  saveAIConfig,
+  saveDetectedModelsCache,
+} from "./aiRuntime.ts";
 import { loadBundledPacks } from "./bundledPacks.ts";
 import {
   PracticeView,
@@ -652,6 +664,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const [reviewSchedule, setReviewSchedule] = useState<ReviewCard[]>([]);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [aiConfig, setAiConfig] = useState<AIConfig>(() => loadAIConfig());
+  const [detectedModelsByProvider, setDetectedModelsByProvider] = useState<
+    Partial<Record<ProviderId, DetectedModelEntry[]>>
+  >(() => loadDetectedModelsCache());
 
   const [practiceLaunchIntent, setPracticeLaunchIntent] = useState<PracticeLaunchIntent | null>(null);
   const practiceLaunchTokenRef = useRef(0);
@@ -924,9 +939,32 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const activeAiModelId = activeAiEntry
     ? aiConfig.models[activeAiEntry.id]?.trim() || activeAiEntry.defaultModel
     : null;
+  const activeDetectedModels = activeAiEntry ? detectedModelsByProvider[activeAiEntry.id] : undefined;
   const activeAiModelLabel = activeAiEntry && activeAiModelId
-    ? activeAiEntry.presetModels.find((m) => m.id === activeAiModelId)?.label ?? activeAiModelId
+    ? formatModelLabel(activeAiModelId, activeAiEntry, activeDetectedModels)
     : null;
+
+  const aiConfigRef = useRef(aiConfig);
+  aiConfigRef.current = aiConfig;
+
+  useEffect(() => {
+    if (!activeAiEntry || activeAiEntry.kind !== "cli_bridge") return;
+    let cancelled = false;
+    void buildProvider(activeAiEntry.id, aiConfigRef.current)
+      .detect()
+      .then((status) => {
+        if (cancelled || !status.detectedModels || status.detectedModels.length === 0) return;
+        const update = { [activeAiEntry.id]: status.detectedModels } as Partial<
+          Record<ProviderId, DetectedModelEntry[]>
+        >;
+        setDetectedModelsByProvider((prev) => ({ ...prev, ...update }));
+        saveDetectedModelsCache(update);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAiEntry?.id, activeAiEntry?.kind]);
   const aiOff = !activeAiEntry;
   const aiStatusLabel = aiConfig.noAiMode
     ? "No-AI mode"
@@ -1441,6 +1479,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     onChange={updateAiConfig}
                     singleKeyShortcuts={singleKeyShortcuts}
                     onSingleKeyShortcutsChange={updateSingleKeyShortcuts}
+                    onDetectedModels={(updates) =>
+                      setDetectedModelsByProvider((prev) => ({ ...prev, ...updates }))
+                    }
                   />
                 )}
               </Suspense>

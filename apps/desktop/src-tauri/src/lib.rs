@@ -14,10 +14,57 @@ const DETECT_TIMEOUT: Duration = Duration::from_secs(10);
 const RUN_TIMEOUT: Duration = Duration::from_secs(120);
 static SANDBOX_COUNTER: AtomicU64 = AtomicU64::new(0);
 
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+struct DetectedModel {
+    id: String,
+    label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    meta: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    aliases: Option<Vec<String>>,
+}
+
 #[derive(Serialize)]
 struct BridgeStatus {
     available: bool,
     detail: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    models: Option<Vec<String>>,
+    #[serde(rename = "detectedModels", skip_serializing_if = "Option::is_none")]
+    detected_models: Option<Vec<DetectedModel>>,
+}
+
+impl BridgeStatus {
+    fn unavailable(detail: impl Into<String>) -> Self {
+        Self {
+            available: false,
+            detail: detail.into(),
+            models: None,
+            detected_models: None,
+        }
+    }
+
+    fn available_plain(detail: impl Into<String>) -> Self {
+        Self {
+            available: true,
+            detail: detail.into(),
+            models: None,
+            detected_models: None,
+        }
+    }
+
+    fn available_with_models(detail: impl Into<String>, detected: Vec<DetectedModel>) -> Self {
+        if detected.is_empty() {
+            return Self::available_plain(detail);
+        }
+        let ids = detected.iter().map(|m| m.id.clone()).collect();
+        Self {
+            available: true,
+            detail: detail.into(),
+            models: Some(ids),
+            detected_models: Some(detected),
+        }
+    }
 }
 
 struct SandboxDir {
@@ -190,27 +237,390 @@ fn delete_api_key(provider_id: String) -> Result<(), String> {
     }
 }
 
+fn binary_on_path(bin: &str) -> bool {
+    let Some(path_var) = augmented_path() else {
+        return false;
+    };
+    for dir in std::env::split_paths(&path_var) {
+        let candidate = dir.join(bin);
+        if candidate.is_file() {
+            return true;
+        }
+        #[cfg(windows)]
+        {
+            for ext in ["exe", "cmd", "bat"] {
+                if dir.join(format!("{bin}.{ext}")).is_file() {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn resolve_antigravity_bin() -> &'static str {
+    if binary_on_path("agy") {
+        "agy"
+    } else if binary_on_path("antigravity") {
+        "antigravity"
+    } else {
+        "agy"
+    }
+}
+
+fn parse_claude_model_catalog(
+    raw_json: &str,
+    configured_default: Option<&str>,
+) -> Vec<DetectedModel> {
+    let Ok(root) = serde_json::from_str::<Value>(raw_json) else {
+        return Vec::new();
+    };
+    let Some(models) = root
+        .pointer("/catalog/config/models")
+        .and_then(|v| v.as_array())
+    else {
+        return Vec::new();
+    };
+
+    let main_entries: Vec<&Value> = models
+        .iter()
+        .filter(|m| m.get("section").and_then(|v| v.as_str()) == Some("main"))
+        .collect();
+    let selected: Vec<&Value> = if main_entries.is_empty() {
+        models.iter().collect()
+    } else {
+        main_entries
+    };
+
+    let default_lower = configured_default
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
+
+    let mut out = Vec::new();
+    let mut matched_default = false;
+    for item in selected {
+        let Some(id) = item.get("id").and_then(|v| v.as_str()).map(str::trim) else {
+            continue;
+        };
+        if id.is_empty() {
+            continue;
+        }
+        let raw_name = item
+            .get("name")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(id);
+        let label = if raw_name.to_lowercase().starts_with("claude") {
+            raw_name.to_string()
+        } else {
+            format!("Claude {raw_name}")
+        };
+        let family = item
+            .pointer("/runtime/family")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty());
+
+        let meta = match family.as_deref() {
+            Some("sonnet") => Some("Anthropic, Balanced".to_string()),
+            Some("opus") => Some("Anthropic, Reasoning".to_string()),
+            Some("haiku") => Some("Anthropic, Fast".to_string()),
+            Some("fable") => Some("Anthropic, Frontier".to_string()),
+            _ => Some("Anthropic".to_string()),
+        };
+
+        let mut aliases: Vec<String> = Vec::new();
+        if let Some(ref fam) = family {
+            aliases.push(fam.clone());
+        }
+        if let Some(ref def) = default_lower {
+            if id.eq_ignore_ascii_case(def) || family.as_deref() == Some(def.as_str()) {
+                aliases.push("default".to_string());
+                matched_default = true;
+            }
+        }
+
+        out.push(DetectedModel {
+            id: id.to_string(),
+            label,
+            meta,
+            aliases: if aliases.is_empty() {
+                None
+            } else {
+                Some(aliases)
+            },
+        });
+    }
+
+    if !matched_default && !out.is_empty() {
+        let target_idx = out
+            .iter()
+            .position(|m| {
+                m.aliases
+                    .as_ref()
+                    .map(|a| a.iter().any(|x| x == "sonnet"))
+                    .unwrap_or(false)
+            })
+            .unwrap_or(0);
+        out[target_idx]
+            .aliases
+            .get_or_insert_with(Vec::new)
+            .push("default".to_string());
+    }
+
+    out
+}
+
+fn detect_claude_cli_models() -> Vec<DetectedModel> {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let claude_dir = home.join(".claude");
+    let configured_default = fs::read_to_string(claude_dir.join("settings.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|v| v.get("model").and_then(|m| m.as_str()).map(str::to_string));
+
+    let catalog_dir = claude_dir.join("cache").join("model-catalog");
+    let Ok(entries) = fs::read_dir(&catalog_dir) else {
+        return Vec::new();
+    };
+    let mut newest: Option<(SystemTime, PathBuf)> = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !name.ends_with("-cc.json") || name.ends_with(".badges.json") {
+            continue;
+        }
+        let mtime = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .unwrap_or(UNIX_EPOCH);
+        if newest.as_ref().map(|(t, _)| mtime >= *t).unwrap_or(true) {
+            newest = Some((mtime, path));
+        }
+    }
+    let Some((_, catalog_path)) = newest else {
+        return Vec::new();
+    };
+    let Ok(raw) = fs::read_to_string(catalog_path) else {
+        return Vec::new();
+    };
+    parse_claude_model_catalog(&raw, configured_default.as_deref())
+}
+
+fn parse_codex_config_model(raw_toml: &str) -> Option<String> {
+    for line in raw_toml.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        // Only inspect top-level keys before the first [section] table.
+        if trimmed.starts_with('[') {
+            break;
+        }
+        if let Some(rest) = trimmed.strip_prefix("model") {
+            let rest = rest.trim_start();
+            if let Some(val) = rest.strip_prefix('=') {
+                let val = val.trim();
+                let cleaned = val
+                    .trim_matches('"')
+                    .trim_matches('\'')
+                    .trim();
+                if !cleaned.is_empty() {
+                    return Some(cleaned.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn parse_codex_models_cache(
+    raw_json: &str,
+    configured_default: Option<&str>,
+) -> Vec<DetectedModel> {
+    let Ok(root) = serde_json::from_str::<Value>(raw_json) else {
+        return Vec::new();
+    };
+    let Some(models) = root.get("models").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+
+    let mut listed: Vec<(u64, &Value)> = models
+        .iter()
+        .filter(|m| m.get("visibility").and_then(|v| v.as_str()) == Some("list"))
+        .map(|m| {
+            let prio = m.get("priority").and_then(|v| v.as_u64()).unwrap_or(u64::MAX);
+            (prio, m)
+        })
+        .collect();
+    if listed.is_empty() {
+        listed = models
+            .iter()
+            .filter(|m| {
+                m.get("supported_in_api")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+            })
+            .map(|m| {
+                let prio = m.get("priority").and_then(|v| v.as_u64()).unwrap_or(u64::MAX);
+                (prio, m)
+            })
+            .collect();
+    }
+    listed.sort_by_key(|(prio, _)| *prio);
+
+    let default_lower = configured_default
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
+
+    let mut out = Vec::new();
+    let mut matched_default = false;
+    for (idx, (_, item)) in listed.into_iter().enumerate() {
+        let Some(slug) = item.get("slug").and_then(|v| v.as_str()).map(str::trim) else {
+            continue;
+        };
+        if slug.is_empty() {
+            continue;
+        }
+        let label = item
+            .get("display_name")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(slug)
+            .to_string();
+        let meta = match idx {
+            0 => Some("OpenAI, Reasoning".to_string()),
+            1 => Some("OpenAI, Balanced".to_string()),
+            _ => Some("OpenAI, Codex".to_string()),
+        };
+        let is_default = default_lower
+            .as_deref()
+            .map(|d| slug.eq_ignore_ascii_case(d))
+            .unwrap_or(false);
+        if is_default {
+            matched_default = true;
+        }
+        out.push(DetectedModel {
+            id: slug.to_string(),
+            label,
+            meta,
+            aliases: if is_default {
+                Some(vec!["default".to_string()])
+            } else {
+                None
+            },
+        });
+    }
+
+    if !matched_default && !out.is_empty() {
+        out[0].aliases = Some(vec!["default".to_string()]);
+    }
+    out
+}
+
+fn detect_codex_cli_models() -> Vec<DetectedModel> {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let codex_dir = home.join(".codex");
+    let configured_default = fs::read_to_string(codex_dir.join("config.toml"))
+        .ok()
+        .and_then(|raw| parse_codex_config_model(&raw));
+    let Ok(raw) = fs::read_to_string(codex_dir.join("models_cache.json")) else {
+        return Vec::new();
+    };
+    parse_codex_models_cache(&raw, configured_default.as_deref())
+}
+
+fn parse_antigravity_models(stdout: &str) -> Vec<DetectedModel> {
+    let mut out = Vec::new();
+    for raw_line in stdout.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with("Fetching") {
+            continue;
+        }
+        let split_pair: Option<(&str, &str)> = if let Some((left, right)) = line.split_once('\t') {
+            Some((left.trim(), right.trim()))
+        } else if let Some(idx) = line.find("  ") {
+            let (left, right) = line.split_at(idx);
+            Some((left.trim(), right.trim()))
+        } else {
+            None
+        };
+        let Some((id, label)) = split_pair else {
+            continue;
+        };
+        if sanitize_cli_model(Some(id)).ok().flatten().is_none() {
+            continue;
+        }
+        let display = if label.is_empty() { id } else { label };
+        let lower_id = id.to_lowercase();
+        let lower_label = display.to_lowercase();
+        let meta = if lower_id.starts_with("gemini") {
+            if lower_label.contains("(xhigh)") || lower_label.contains("(high)") {
+                "Google, Reasoning"
+            } else if lower_label.contains("(medium)") {
+                "Google, Balanced"
+            } else if lower_label.contains("(low)") {
+                "Google, Fast"
+            } else {
+                "Google, Antigravity"
+            }
+        } else if lower_id.starts_with("claude") {
+            "Anthropic, via Antigravity"
+        } else {
+            "Google, Antigravity"
+        };
+
+        out.push(DetectedModel {
+            id: id.to_string(),
+            label: display.to_string(),
+            meta: Some(meta.to_string()),
+            aliases: None,
+        });
+    }
+
+    if !out.is_empty() {
+        let default_idx = out
+            .iter()
+            .position(|m| m.id.to_lowercase().starts_with("gemini"))
+            .unwrap_or(0);
+        out[default_idx].aliases = Some(vec!["default".to_string()]);
+    }
+    out
+}
+
+fn detect_antigravity_cli_models(bin: &str) -> Vec<DetectedModel> {
+    let mut cmd = command_with_path(bin);
+    cmd.stdin(Stdio::null()).arg("models");
+    match run_command_with_timeout(cmd, DETECT_TIMEOUT) {
+        Ok(out) if out.status.success() => {
+            parse_antigravity_models(&String::from_utf8_lossy(&out.stdout))
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// Checks only whether the user's own official CLI binary is installed. Never touches tokens.
 #[tauri::command]
 async fn detect_cli_bridge(provider: String) -> BridgeStatus {
     tauri::async_runtime::spawn_blocking(move || detect_cli_bridge_sync(&provider))
         .await
-        .unwrap_or_else(|e| BridgeStatus {
-            available: false,
-            detail: format!("CLI detection task failed: {e}"),
-        })
+        .unwrap_or_else(|e| BridgeStatus::unavailable(format!("CLI detection task failed: {e}")))
 }
 
 fn detect_cli_bridge_sync(provider: &str) -> BridgeStatus {
     let bin = match provider {
         "claude-cli" => "claude",
         "codex-cli" => "codex",
-        _ => {
-            return BridgeStatus {
-                available: false,
-                detail: "Unsupported CLI bridge provider".into(),
-            }
-        }
+        "antigravity-cli" => resolve_antigravity_bin(),
+        _ => return BridgeStatus::unavailable("Unsupported CLI bridge provider"),
     };
 
     let mut cmd = command_with_path(bin);
@@ -218,27 +628,26 @@ fn detect_cli_bridge_sync(provider: &str) -> BridgeStatus {
     match run_command_with_timeout(cmd, DETECT_TIMEOUT) {
         Ok(out) if out.status.success() => {
             let ver = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            BridgeStatus {
-                available: true,
-                detail: if ver.is_empty() {
-                    format!("{bin} installed")
-                } else {
-                    ver
-                },
-            }
+            let version_label = if ver.is_empty() {
+                format!("{bin} installed")
+            } else if ver.to_lowercase().contains(bin) {
+                ver
+            } else {
+                format!("{bin} {ver}")
+            };
+            let detected_models = match provider {
+                "claude-cli" => detect_claude_cli_models(),
+                "codex-cli" => detect_codex_cli_models(),
+                "antigravity-cli" => detect_antigravity_cli_models(bin),
+                _ => Vec::new(),
+            };
+            BridgeStatus::available_with_models(version_label, detected_models)
         }
-        Ok(_) => BridgeStatus {
-            available: false,
-            detail: format!("{bin} found but returned non-zero status"),
-        },
-        Err(err) if err.contains("timed out") => BridgeStatus {
-            available: false,
-            detail: format!("{bin} --version timed out"),
-        },
-        Err(_) => BridgeStatus {
-            available: false,
-            detail: format!("{bin} CLI not found on PATH"),
-        },
+        Ok(_) => BridgeStatus::unavailable(format!("{bin} found but returned non-zero status")),
+        Err(err) if err.contains("timed out") => {
+            BridgeStatus::unavailable(format!("{bin} --version timed out"))
+        }
+        Err(_) => BridgeStatus::unavailable(format!("{bin} CLI not found on PATH")),
     }
 }
 
@@ -324,7 +733,31 @@ fn run_cli_bridge_sync(
             c.arg(prompt);
             c
         }
-        _ => return Err("Only claude-cli and codex-cli bridges are permitted".into()),
+        "antigravity-cli" => {
+            let bin = resolve_antigravity_bin();
+            let mut c = command_with_path(bin);
+            c.current_dir(sandbox.path())
+                .stdin(Stdio::null())
+                .args([
+                    "-p",
+                    prompt,
+                    "--output-format",
+                    "json",
+                    "--json-schema",
+                    json_schema,
+                    "--disable-slash-commands",
+                    "--sandbox",
+                ]);
+            if let Some(m) = resolved_model {
+                c.args(["--model", m]);
+            }
+            c
+        }
+        _ => {
+            return Err(
+                "Only claude-cli, codex-cli, and antigravity-cli bridges are permitted".into(),
+            )
+        }
     };
 
     let out = run_command_with_timeout(cmd, RUN_TIMEOUT)
@@ -514,21 +947,13 @@ fn read_acp_response(
 async fn detect_acp_agent(command: String) -> BridgeStatus {
     tauri::async_runtime::spawn_blocking(move || detect_acp_agent_sync(&command))
         .await
-        .unwrap_or_else(|e| BridgeStatus {
-            available: false,
-            detail: format!("ACP detection task failed: {e}"),
-        })
+        .unwrap_or_else(|e| BridgeStatus::unavailable(format!("ACP detection task failed: {e}")))
 }
 
 fn detect_acp_agent_sync(command: &str) -> BridgeStatus {
     let (bin, _args) = match parse_and_validate_acp_command(command) {
         Ok(parsed) => parsed,
-        Err(detail) => {
-            return BridgeStatus {
-                available: false,
-                detail,
-            }
-        }
+        Err(detail) => return BridgeStatus::unavailable(detail),
     };
 
     let mut cmd = command_with_path(&bin);
@@ -536,27 +961,17 @@ fn detect_acp_agent_sync(command: &str) -> BridgeStatus {
     match run_command_with_timeout(cmd, DETECT_TIMEOUT) {
         Ok(out) if out.status.success() => {
             let ver = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            BridgeStatus {
-                available: true,
-                detail: if ver.is_empty() {
-                    format!("{bin} installed")
-                } else {
-                    ver
-                },
-            }
+            BridgeStatus::available_plain(if ver.is_empty() {
+                format!("{bin} installed")
+            } else {
+                ver
+            })
         }
-        Ok(_) => BridgeStatus {
-            available: true,
-            detail: format!("{bin} found on PATH"),
-        },
-        Err(err) if err.contains("timed out") => BridgeStatus {
-            available: true,
-            detail: format!("{bin} found on PATH (--version timed out)"),
-        },
-        Err(_) => BridgeStatus {
-            available: false,
-            detail: format!("{bin} not found on PATH"),
-        },
+        Ok(_) => BridgeStatus::available_plain(format!("{bin} found on PATH")),
+        Err(err) if err.contains("timed out") => {
+            BridgeStatus::available_plain(format!("{bin} found on PATH (--version timed out)"))
+        }
+        Err(_) => BridgeStatus::unavailable(format!("{bin} not found on PATH")),
     }
 }
 
@@ -824,4 +1239,76 @@ mod tests {
             Some("https://timestamp.digicert.com")
         );
     }
+
+    #[test]
+    fn parses_claude_model_catalog_with_versions_and_aliases() {
+        let raw = r#"{
+            "catalog": {
+                "config": {
+                    "models": [
+                        { "id": "claude-opus-5-5", "name": "Opus 5.5", "section": "main", "runtime": { "family": "opus" } },
+                        { "id": "claude-sonnet-5-5", "name": "Sonnet 5.5", "section": "main", "runtime": { "family": "sonnet" } },
+                        { "id": "claude-sonnet-4-6", "name": "Sonnet 4.6", "section": "overflow", "runtime": { "family": "sonnet" } }
+                    ]
+                }
+            }
+        }"#;
+        let models = parse_claude_model_catalog(raw, Some("opus"));
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "claude-opus-5-5");
+        assert_eq!(models[0].label, "Claude Opus 5.5");
+        assert_eq!(
+            models[0].aliases.as_deref(),
+            Some(&["opus".to_string(), "default".to_string()][..])
+        );
+        assert_eq!(models[1].id, "claude-sonnet-5-5");
+        assert_eq!(models[1].label, "Claude Sonnet 5.5");
+        assert_eq!(models[1].aliases.as_deref(), Some(&["sonnet".to_string()][..]));
+    }
+
+    #[test]
+    fn parses_codex_models_cache_and_config_default() {
+        let toml = "model = \"gpt-5.6-luna\"\n\n[mcp_servers.foo]\nmodel = \"ignored\"\n";
+        assert_eq!(
+            parse_codex_config_model(toml).as_deref(),
+            Some("gpt-5.6-luna")
+        );
+
+        let raw = r#"{
+            "models": [
+                { "slug": "gpt-reserve", "display_name": "GPT-Reserve", "visibility": "hide", "priority": 1 },
+                { "slug": "gpt-5.6-luna", "display_name": "GPT-5.6-Luna", "visibility": "list", "priority": 4 },
+                { "slug": "gpt-6-luna", "display_name": "GPT-6-Luna", "visibility": "list", "priority": 2 }
+            ]
+        }"#;
+        let models = parse_codex_models_cache(raw, Some("gpt-5.6-luna"));
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "gpt-6-luna");
+        assert_eq!(models[0].label, "GPT-6-Luna");
+        assert_eq!(models[0].aliases, None);
+        assert_eq!(models[1].id, "gpt-5.6-luna");
+        assert_eq!(models[1].label, "GPT-5.6-Luna");
+        assert_eq!(models[1].aliases.as_deref(), Some(&["default".to_string()][..]));
+    }
+
+    #[test]
+    fn parses_antigravity_models_output() {
+        let stdout = "\
+Fetching available models...\n\
+gemini-4-neon-high\tGemini 4 Neon (High)\n\
+gemini-4-carbon-medium\tGemini 4 Carbon (Medium)\n\
+claude-sonnet-5-5-medium\tClaude Sonnet 5.5 (Medium)\n\
+";
+        let models = parse_antigravity_models(stdout);
+        assert_eq!(models.len(), 3);
+        assert_eq!(models[0].id, "gemini-4-neon-high");
+        assert_eq!(models[0].label, "Gemini 4 Neon (High)");
+        assert_eq!(models[0].meta.as_deref(), Some("Google, Reasoning"));
+        assert_eq!(models[0].aliases.as_deref(), Some(&["default".to_string()][..]));
+        assert_eq!(models[1].meta.as_deref(), Some("Google, Balanced"));
+        assert_eq!(models[2].id, "claude-sonnet-5-5-medium");
+        assert_eq!(models[2].label, "Claude Sonnet 5.5 (Medium)");
+        assert_eq!(models[2].meta.as_deref(), Some("Anthropic, via Antigravity"));
+    }
 }
+
