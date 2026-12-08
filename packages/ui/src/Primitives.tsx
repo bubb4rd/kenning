@@ -6,7 +6,9 @@ import {
   APlusEmblem,
   CheckCircleIcon,
   ClockIcon,
+  FileEmblem,
   FlagIcon,
+  KenningEmblem,
   MinusCircleIcon,
   NetPlusEmblem,
   NotebookEmblem,
@@ -21,9 +23,11 @@ import { Tooltip } from "./Tooltip.tsx";
 
 /* ---------- Course / Pack Emblem ---------- */
 
-export type EmblemKind = "secplus" | "aplus" | "netplus" | "notebook" | "pdf" | "anki";
+export type EmblemKind = "kenning" | "file" | "secplus" | "aplus" | "netplus" | "notebook" | "pdf" | "anki";
 
 const EMBLEMS: Record<EmblemKind, React.FC<{ size?: number }>> = {
+  kenning: KenningEmblem,
+  file: FileEmblem,
   secplus: SecPlusEmblem,
   aplus: APlusEmblem,
   netplus: NetPlusEmblem,
@@ -32,21 +36,53 @@ const EMBLEMS: Record<EmblemKind, React.FC<{ size?: number }>> = {
   anki: AnkiEmblem,
 };
 
-export function emblemForPack(packId: string, title = ""): EmblemKind {
-  const hay = `${packId} ${title}`.toLowerCase();
-  if (hay.includes("sec") || hay.includes("701")) return "secplus";
-  if (hay.includes("net") || hay.includes("n10")) return "netplus";
-  if (hay.includes("aplus") || hay.includes("a+") || hay.includes("220-")) return "aplus";
-  if (hay.includes("anki") || hay.includes("csv") || hay.includes("card")) return "anki";
-  if (hay.includes("pdf")) return "pdf";
-  return "notebook";
+export const OFFICIAL_PACK_IDS: ReadonlySet<string> = new Set([
+  "secplus-sy0-701",
+  "aplus-1201-1202",
+  "netplus-n10-009",
+]);
+
+export interface PackEmblemOptions {
+  /** Explicit official/Kenning flag (overrides ID/vendor checks when provided). */
+  official?: boolean;
+  /** IDs of official/bundled packs shipped with Kenning. */
+  officialPackIds?: ReadonlySet<string> | readonly string[];
+  /** Pack certification vendor (e.g. "Kenning" for official Kenning packs). */
+  vendor?: string;
+}
+
+export function isOfficialPack(packId: string, opts?: PackEmblemOptions): boolean {
+  if (opts?.official !== undefined) return opts.official;
+  if (opts?.vendor?.trim().toLowerCase() === "kenning") return true;
+  if (opts?.officialPackIds) {
+    return "has" in opts.officialPackIds
+      ? opts.officialPackIds.has(packId)
+      : opts.officialPackIds.includes(packId);
+  }
+  return OFFICIAL_PACK_IDS.has(packId);
+}
+
+export function emblemForPack(packId: string, titleOrOpts?: string | PackEmblemOptions): EmblemKind {
+  const opts = typeof titleOrOpts === "string" || titleOrOpts === undefined ? undefined : titleOrOpts;
+  return isOfficialPack(packId, opts) ? "kenning" : "file";
 }
 
 export function Emblem({ kind, size = "md" }: { kind: EmblemKind; size?: "sm" | "md" | "lg" }) {
   const Icon = EMBLEMS[kind];
-  const px = size === "lg" ? 20 : size === "sm" ? 14 : 17;
+  const px =
+    kind === "kenning"
+      ? size === "lg"
+        ? 28
+        : size === "sm"
+          ? 18
+          : 22
+      : size === "lg"
+        ? 20
+        : size === "sm"
+          ? 14
+          : 17;
   return (
-    <span className={`k-emblem k-emblem-${size}`}>
+    <span className={`k-emblem k-emblem-${size}`} data-emblem={kind}>
       <Icon size={px} />
     </span>
   );

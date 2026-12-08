@@ -14,8 +14,10 @@ export {
   Emblem,
   emblemForPack,
   EmblemName,
+  isOfficialPack,
   Kbd,
   MasteryRing,
+  OFFICIAL_PACK_IDS,
   ScoreRing,
   Segmented,
   StatusBadge,
@@ -24,6 +26,7 @@ export {
   type ButtonProps,
   type ButtonVariant,
   type EmblemKind,
+  type PackEmblemOptions,
 } from "./Primitives.tsx";
 export {
   CelebrationBurst,

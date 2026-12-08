@@ -411,7 +411,10 @@ export function LibraryView({
           {packs.map((p) => {
             const active = p.id === activePackId;
             const noAiVerified = isNoAiPack(p);
-            const emblem = emblemForPack(p.id, p.title);
+            const emblem = emblemForPack(p.id, {
+              officialPackIds: bundledSet,
+              vendor: p.certification.vendor,
+            });
             const canDelete = Boolean(onPackDeleted) && !bundledSet.has(p.id) && packs.length > 1;
             const confirmingDelete = confirmDeletePackId === p.id;
             return (

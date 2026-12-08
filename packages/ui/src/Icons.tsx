@@ -39,6 +39,34 @@ export const KenningMark: React.FC<IconProps> = ({ size = 24, className }) => {
   );
 };
 
+/** Kenning official pack emblem (purple gradient geometric K on light tile) */
+export const KenningEmblem: React.FC<IconProps> = ({ size = 18, className }) => {
+  const uid = React.useId();
+  const kId = `${uid}-k`;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <defs>
+        <linearGradient id={kId} x1="16" y1="5.09" x2="16" y2="26.91" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#B06EF6" />
+          <stop offset="52%" stopColor="#9D2FFA" />
+          <stop offset="100%" stopColor="#9000FF" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M10.53 5.09H21.46C21.04 11.62 17.07 15.37 11.38 15.81V16.19C17.07 16.63 21.04 20.38 21.46 26.91H10.53V5.09Z"
+        fill={`url(#${kId})`}
+      />
+    </svg>
+  );
+};
+
 /** Drawn academic / certification pack emblems (uniform 1.6px stroke + brand violet accent) */
 export const SecPlusEmblem: React.FC<IconProps> = ({ size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -86,6 +114,20 @@ export const NotebookEmblem: React.FC<IconProps> = ({ size = 18 }) => (
     <rect x="5.5" y="3.5" width="13.5" height="17" rx="1.6" stroke="currentColor" strokeWidth="1.6" />
     <path d="M3.5 7.5h3.5M3.5 12h3.5M3.5 16.5h3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     <path d="M10 9h5.5M10 12.5h3.5" stroke="var(--k-accent, #7C3AED)" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+
+/** Personal / user-uploaded pack emblem (folded-corner file with violet document lines) */
+export const FileEmblem: React.FC<IconProps> = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path
+      d="M6.5 3.5h7.5l4 4v12a1.2 1.2 0 0 1-1.2 1.2H6.5a1.2 1.2 0 0 1-1.2-1.2V4.7a1.2 1.2 0 0 1 1.2-1.2z"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+    />
+    <path d="M14 3.5v4h4" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    <path d="M8.5 12.5h7M8.5 16h4.5" stroke="var(--k-accent, #7C3AED)" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
 

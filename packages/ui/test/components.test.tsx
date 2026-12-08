@@ -11,7 +11,7 @@ import {
   type FirewallRule,
   type ItemOf,
 } from "@kenning/core";
-import { ExamReportView, FirewallEditor, ItemView, Select } from "../src/index.ts";
+import { Emblem, emblemForPack, ExamReportView, FirewallEditor, ItemView, Select } from "../src/index.ts";
 
 afterEach(() => {
   cleanup();
@@ -307,5 +307,29 @@ describe("ItemView bodies", () => {
 
     fireEvent.keyDown(pinA, { key: " " });
     expect(pinA.getAttribute("class")).toContain("k-pin-active");
+  });
+});
+
+describe("Emblem & emblemForPack", () => {
+  it("maps official Kenning packs to the kenning mark and personal uploads to the file icon", () => {
+    expect(emblemForPack("secplus-sy0-701")).toBe("kenning");
+    expect(emblemForPack("aplus-1201-1202")).toBe("kenning");
+    expect(emblemForPack("netplus-n10-009")).toBe("kenning");
+    expect(emblemForPack("custom-official", { vendor: "Kenning" })).toBe("kenning");
+    expect(emblemForPack("notes-secplus-study", { officialPackIds: ["secplus-sy0-701"], vendor: "Personal Notes (No-AI)" })).toBe("file");
+    expect(emblemForPack("anki-security-701", { officialPackIds: ["secplus-sy0-701"], vendor: "Anki Import" })).toBe("file");
+  });
+
+  it("renders KenningEmblem on a light tile for kenning emblems and FileEmblem for personal uploads", () => {
+    const { container: official } = render(<Emblem kind="kenning" size="sm" />);
+    const officialEl = official.querySelector(".k-emblem");
+    expect(officialEl?.getAttribute("data-emblem")).toBe("kenning");
+    expect(officialEl?.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 32 32");
+    expect(officialEl?.querySelector("rect")).toBeNull();
+
+    const { container: personal } = render(<Emblem kind="file" size="sm" />);
+    const personalEl = personal.querySelector(".k-emblem");
+    expect(personalEl?.getAttribute("data-emblem")).toBe("file");
+    expect(personalEl?.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 24 24");
   });
 });
