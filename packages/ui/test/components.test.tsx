@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildExamSimulation,
+  grade,
   Item,
   Pack,
   scoreExamSession,
@@ -11,7 +12,16 @@ import {
   type FirewallRule,
   type ItemOf,
 } from "@kenning/core";
-import { Emblem, emblemForPack, ExamReportView, FirewallEditor, ItemView, Select } from "../src/index.ts";
+import {
+  Emblem,
+  emblemForPack,
+  ExamReportView,
+  FirewallEditor,
+  InlineMarkdown,
+  ItemView,
+  Markdown,
+  Select,
+} from "../src/index.ts";
 
 afterEach(() => {
   cleanup();
@@ -508,6 +518,127 @@ describe("ItemView bodies", () => {
     expect(onGraded).toHaveBeenCalledTimes(1);
     expect(onGraded.mock.calls[0]?.[0]).toMatchObject({ correct: true, score: 1 });
     expect(onGraded.mock.calls[0]?.[2]).toEqual({ hintOpened: true, eliminatedCount: 1 });
+    expect(onGraded.mock.calls[0]?.[3]).toBe(mcq);
+  });
+
+  it("restores a prior graded response in practice mode with choices, verdicts, and explanation, and still supports Retry", async () => {
+    const user = userEvent.setup();
+    const onGraded = vi.fn();
+    const onRetry = vi.fn();
+    const multi = Item.parse({
+      id: "mcq-multi-restore",
+      type: "mcq.multi",
+      objectives: ["3.4"],
+      concepts: ["power-resilience"],
+      difficulty: 0.4,
+      provenance: PROVENANCE,
+      stem: "Which TWO power-resilience components work together during a 3-day outage?",
+      choices: [
+        { id: "a", text: "Surge-only power strip", why: "Provides no ride-through power." },
+        { id: "b", text: "Automatic-transfer backup generator", why: "Sustains multi-day power." },
+        { id: "c", text: "UPS battery bank", why: "Bridges switchover with zero drop." },
+      ],
+      answers: ["b", "c"],
+      explanation: "A UPS bridges the switchover until the generator picks up the load.",
+    });
+
+    const { container } = render(
+      <ItemView
+        item={multi}
+        response={{ choices: ["b", "c"] }}
+        grade={grade(multi, { choices: ["b", "c"] })}
+        streak={4}
+        onGraded={onGraded}
+        onRetry={onRetry}
+      />,
+    );
+
+    // Choices are pre-checked, locked, and marked with verdicts and per-choice explanations.
+    expect(screen.getByText("Select all that apply.")).toBeTruthy();
+    expect(screen.queryByText(/Select 2 answers/i)).toBeNull();
+    expect((screen.getByRole("checkbox", { name: /Automatic-transfer backup generator/i }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: /UPS battery bank/i }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: /Surge-only power strip/i }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByRole("button", { name: /Check answer/i })).toBeNull();
+    expect(screen.getByText("A UPS bridges the switchover until the generator picks up the load.")).toBeTruthy();
+    expect(container.querySelector(".k-feedback.k-correct")).toBeTruthy();
+    // Restored historical answer should not replay the ephemeral streak callout.
+    expect(container.querySelector(".k-float-callout")).toBeNull();
+
+    // Clicking Retry shuffled unlocks a fresh attempt and notifies onRetry.
+    await user.click(screen.getByRole("button", { name: /Retry shuffled/i }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(container.querySelector(".k-feedback")).toBeNull();
+    expect(screen.getByRole("button", { name: /Check answer/i })).toBeTruthy();
+  });
+
+  it("shows generic 'Select all that apply.' copy and does not leak answer count on mcq.multi", async () => {
+    const user = userEvent.setup();
+    const onGraded = vi.fn();
+    const multi = Item.parse({
+      id: "mcqm-no-count-leak",
+      type: "mcq.multi",
+      objectives: ["1.2"],
+      concepts: ["zero-trust"],
+      difficulty: 0.5,
+      provenance: PROVENANCE,
+      stem: "Which core principles align with NIST SP 800-207 Zero Trust Architecture?",
+      choices: [
+        { id: "a", text: "Continuously assess device posture and identity risk", why: "Core zero-trust tenet." },
+        { id: "b", text: "Disable MFA over corporate VPN", why: "Weakens verification." },
+        { id: "c", text: "Grant access per session using least-privilege policies", why: "Core zero-trust tenet." },
+        { id: "d", text: "Trust all traffic from RFC 1918 subnets", why: "Implicit network trust." },
+      ],
+      answers: ["a", "c"],
+      explanation: "Zero Trust requires continuous verification and per-session least-privilege access.",
+    });
+
+    render(<ItemView item={multi} onGraded={onGraded} />);
+
+    expect(screen.getByText("Select all that apply.")).toBeTruthy();
+    expect(screen.queryByText(/Select 2 answers/i)).toBeNull();
+    expect(screen.queryByText(/chosen/i)).toBeNull();
+
+    const checkBtn = screen.getByRole("button", { name: /Check answer/i }) as HTMLButtonElement;
+    expect(checkBtn.disabled).toBe(true);
+
+    // Selecting 1 choice (fewer than answers.length) should enable Check answer so button state doesn't leak the count.
+    await user.click(screen.getByRole("checkbox", { name: /Continuously assess/i }));
+    expect(checkBtn.disabled).toBe(false);
+
+    // Selecting 3 choices (more than answers.length) should also keep Check answer enabled.
+    await user.click(screen.getByRole("checkbox", { name: /Disable MFA/i }));
+    await user.click(screen.getByRole("checkbox", { name: /Grant access per session/i }));
+    expect(checkBtn.disabled).toBe(false);
+
+    await user.click(checkBtn);
+    expect(onGraded).toHaveBeenCalledTimes(1);
+    expect(onGraded.mock.calls[0]?.[0]).toMatchObject({ correct: false, score: 0, wrong: ["b"], missed: [] });
+  });
+
+  it("does not show required-choice count warnings on mcq.multi in exam mode", () => {
+    const multi = Item.parse({
+      id: "mcqm-exam-no-count-leak",
+      type: "mcq.multi",
+      objectives: ["1.2"],
+      concepts: ["zero-trust"],
+      difficulty: 0.5,
+      provenance: PROVENANCE,
+      stem: "Which core principles align with Zero Trust Architecture?",
+      choices: [
+        { id: "a", text: "Continuous verification", why: "Core zero-trust tenet." },
+        { id: "b", text: "Implicit LAN trust", why: "Zero Trust removes implicit network trust." },
+        { id: "c", text: "Per-session least privilege", why: "Core zero-trust tenet." },
+      ],
+      answers: ["a", "c"],
+      explanation: "Zero Trust removes implicit trust.",
+    });
+
+    render(<ItemView item={multi} mode="exam" response={{ choices: ["a"] }} onResponseChange={() => {}} />);
+
+    expect(screen.getByText("Select all that apply.")).toBeTruthy();
+    expect(screen.queryByText(/required choices/i)).toBeNull();
+    expect(screen.queryByText(/of 2/i)).toBeNull();
   });
 });
 
@@ -532,5 +663,40 @@ describe("Emblem & emblemForPack", () => {
     const personalEl = personal.querySelector(".k-emblem");
     expect(personalEl?.getAttribute("data-emblem")).toBe("file");
     expect(personalEl?.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 24 24");
+  });
+});
+
+describe("Markdown & InlineMarkdown", () => {
+  it("renders GFM tables with alignments inside a scroll wrapper", () => {
+    const content = [
+      "| # | Action | Port |",
+      "|---:|:---:|:---|",
+      "| 1 | **DENY** | `any` |",
+    ].join("\n");
+
+    const { container } = render(<Markdown content={content} />);
+    const table = container.querySelector(".k-md-table-wrap table.k-md-table");
+    expect(table).not.toBeNull();
+    const ths = Array.from(table!.querySelectorAll("thead th"));
+    expect(ths.map((th) => th.textContent)).toEqual(["#", "Action", "Port"]);
+    expect((ths[0] as HTMLElement).style.textAlign).toBe("right");
+    expect((ths[1] as HTMLElement).style.textAlign).toBe("center");
+    expect((ths[2] as HTMLElement).style.textAlign).toBe("left");
+
+    const tds = Array.from(table!.querySelectorAll("tbody td"));
+    expect(tds[1]?.querySelector("strong")?.textContent).toBe("DENY");
+    expect(tds[2]?.querySelector("code.k-code")?.textContent).toBe("any");
+  });
+
+  it("renders InlineMarkdown without wrapping block elements", () => {
+    const { container } = render(
+      <small>
+        Takeaway: <InlineMarkdown content="Use `0.0.0.0/0` **above** subnet rules." />
+      </small>,
+    );
+    expect(container.querySelector("p")).toBeNull();
+    expect(container.querySelector("div")).toBeNull();
+    expect(container.querySelector("code.k-code")?.textContent).toBe("0.0.0.0/0");
+    expect(container.querySelector("strong")?.textContent).toBe("above");
   });
 });

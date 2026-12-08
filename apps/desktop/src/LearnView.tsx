@@ -40,7 +40,7 @@ import {
   type RetryActions,
 } from "@kenning/ui";
 import { BrandGlyph } from "./ProviderBrandLogos.tsx";
-import { TutorDrawer } from "./TutorDrawer.tsx";
+import { TutorActionBar } from "./tutor/TutorActionBar.tsx";
 import { useActiveTimer } from "./useActiveTimer.ts";
 import { useRephrase } from "./useRephrase.ts";
 
@@ -1332,12 +1332,13 @@ export function LearnView({
         )}
 
         {stepItem && onOpenSettings && !rephrase.isPending(stepItem.id) && (
-          <TutorDrawer
+          <TutorActionBar
             item={rephrasedOverride ?? stepItem}
             aiConfig={aiConfig}
             lastGrade={lastAttempt?.itemId === (rephrasedOverride ?? stepItem).id ? lastAttempt.grade : null}
             lastResponse={lastAttempt?.itemId === (rephrasedOverride ?? stepItem).id ? lastAttempt.response : null}
             diagnosticContext={formatTutorDiagnosticContext(learnerProfile, stepItem, exam)}
+            surfaceLabel="Learn"
             onOpenSettings={onOpenSettings}
           />
         )}

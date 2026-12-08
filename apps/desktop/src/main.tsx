@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { PortalProvider } from "@kenning/ui";
 import "@kenning/ui/styles.css";
 import "./app.css";
+import "./tutor/tutor.css";
 import { App } from "./App.tsx";
 
 createRoot(document.getElementById("root")!).render(

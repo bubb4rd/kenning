@@ -31,7 +31,7 @@ import {
   StatusBadge,
   StreakPill,
 } from "@kenning/ui";
-import { TutorDrawer } from "./TutorDrawer.tsx";
+import { TutorActionBar } from "./tutor/TutorActionBar.tsx";
 import { useActiveTimer } from "./useActiveTimer.ts";
 
 function formatDue(iso: string): string {
@@ -320,12 +320,13 @@ export function ReviewView({
             nextLabel={dueCards.length > 0 ? "Next card" : "Finish"}
           />
           {aiConfig && onOpenSettings && (
-            <TutorDrawer
+            <TutorActionBar
               item={renderedItem}
               aiConfig={aiConfig}
               lastGrade={lastAttempt?.itemId === renderedItem.id ? lastAttempt.grade : null}
               lastResponse={lastAttempt?.itemId === renderedItem.id ? lastAttempt.response : null}
               diagnosticContext={tutorDiagnosticContext}
+              surfaceLabel="Review"
               onOpenSettings={onOpenSettings}
             />
           )}

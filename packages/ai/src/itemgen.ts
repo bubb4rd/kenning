@@ -224,11 +224,43 @@ export async function gradeExplainItBack(
   });
 }
 
+export type TutorMode = "pre_answer" | "post_miss" | "post_correct" | "exam_debrief";
+
 export const TutorReply = z.object({
   reply: z.string().min(1),
   keyTakeaway: z.string().min(1),
+  examTrap: z.string().min(1).optional(),
+  followUps: z.array(z.string().min(1)).max(3).optional(),
 });
 export type TutorReply = z.infer<typeof TutorReply>;
+
+function tutorModeGuidance(mode?: TutorMode): string {
+  switch (mode) {
+    case "pre_answer":
+      return [
+        "SPOILER-SAFE MODE: The learner has NOT submitted an answer yet.",
+        "NEVER reveal the correct choice letter, correct value, or rule out all wrong options.",
+        "Instead, clarify jargon or scenario constraints, explain relevant concepts, and offer a concise Socratic nudge.",
+      ].join(" ");
+    case "post_miss":
+      return [
+        "The learner missed or partially missed this question.",
+        "Pinpoint the exact conceptual gap between what they chose and the correct answer, then give a crisp rule of thumb to prevent the same mistake.",
+      ].join(" ");
+    case "post_correct":
+      return [
+        "The learner answered correctly.",
+        "Reinforce why the answer works, briefly contrast tempting distractors or edge cases, and deepen practical intuition.",
+      ].join(" ");
+    case "exam_debrief":
+      return [
+        "You are debriefing a completed practice exam.",
+        "Synthesize miss patterns across domains/objectives, call out high-leverage fixes, and give concrete, prioritized next study steps.",
+      ].join(" ");
+    default:
+      return "Ground your answer in the provided study context. Be direct, clear, and explain trade-offs.";
+  }
+}
 
 /**
  * Grounded Socratic Tutor helper (plan §11 Phase 3).
@@ -240,6 +272,7 @@ export async function askTutor(
     contextTitle: string;
     contextSummary: string;
     question: string;
+    mode?: TutorMode;
     history?: Array<{ role: "user" | "tutor"; text: string }>;
   },
 ): Promise<TutorReply> {
@@ -251,8 +284,9 @@ export async function askTutor(
   return provider.generate({
     system: [
       "You are a concise, accurate certification study tutor inside Kenning.",
-      "Ground your answer in the provided study context. Be direct, clear, and explain trade-offs.",
-      "Output valid JSON with `reply` and a one-sentence `keyTakeaway`.",
+      tutorModeGuidance(input.mode),
+      "Write like a direct, helpful human tutor in chat: lead with a concise 1-2 sentence explanation before any details.",
+      "Output valid JSON with `reply`, a one-sentence `keyTakeaway`, an optional `examTrap` warning about the most common misconception, and optionally 2-3 short `followUps` prompts the learner might ask next.",
     ].join("\n"),
     prompt: [
       `Study context: ${input.contextTitle}`,

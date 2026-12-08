@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_AI_CONFIG, type AIConfig, type ProviderId, type ProviderStatus } from "@kenning/ai";
 import { SettingsView } from "../src/SettingsView.tsx";
+import type { ResolvedTheme, ThemePreference } from "../src/theme.ts";
 
 const mocks = vi.hoisted(() => {
   const keys = new Map<ProviderId, string>();
@@ -67,12 +68,20 @@ vi.mock("../src/updater.ts", () => ({
 function Harness({
   initialConfig,
   onLatestConfig,
+  initialTheme = "system",
+  systemTheme = "light",
+  onLatestTheme,
 }: {
   initialConfig: AIConfig;
   onLatestConfig?: (cfg: AIConfig) => void;
+  initialTheme?: ThemePreference;
+  systemTheme?: ResolvedTheme;
+  onLatestTheme?: (next: ThemePreference) => void;
 }) {
   const [cfg, setCfg] = useState<AIConfig>(initialConfig);
   const [shortcuts, setShortcuts] = useState(true);
+  const [theme, setTheme] = useState<ThemePreference>(initialTheme);
+  const resolvedTheme: ResolvedTheme = theme === "system" ? systemTheme : theme;
   return (
     <SettingsView
       config={cfg}
@@ -82,6 +91,12 @@ function Harness({
       }}
       singleKeyShortcuts={shortcuts}
       onSingleKeyShortcutsChange={setShortcuts}
+      theme={theme}
+      resolvedTheme={resolvedTheme}
+      onThemeChange={(next) => {
+        setTheme(next);
+        onLatestTheme?.(next);
+      }}
     />
   );
 }
@@ -357,5 +372,38 @@ describe("SettingsView", () => {
     await waitFor(() => {
       expect(screen.getByText(/latest release/i)).toBeTruthy();
     });
+  });
+
+  it("lets the user switch between System, Light, and Dark appearance in App & updates", async () => {
+    const user = userEvent.setup();
+    let latestTheme: ThemePreference = "system";
+
+    render(
+      <Harness
+        initialConfig={{ ...DEFAULT_AI_CONFIG }}
+        initialTheme="system"
+        systemTheme="dark"
+        onLatestTheme={(next) => {
+          latestTheme = next;
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("tab", { name: "App & updates" }));
+    expect(screen.getByRole("heading", { name: "Appearance" })).toBeTruthy();
+    expect(screen.getByText(/Following system appearance \(Dark\)/i)).toBeTruthy();
+
+    const group = screen.getByRole("radiogroup", { name: "Theme" });
+    expect(within(group).getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true");
+
+    await user.click(within(group).getByRole("radio", { name: "Dark" }));
+    expect(latestTheme).toBe("dark");
+    expect(within(group).getByRole("radio", { name: "Dark" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText(/warm dark studio palette/i)).toBeTruthy();
+
+    await user.click(within(group).getByRole("radio", { name: "Light" }));
+    expect(latestTheme).toBe("light");
+    expect(within(group).getByRole("radio", { name: "Light" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText(/daylight archival paper palette/i)).toBeTruthy();
   });
 });

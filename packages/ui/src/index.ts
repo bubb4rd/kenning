@@ -2,8 +2,16 @@ export { ItemView, type ItemViewMode, type ItemViewProps, type RetryActions } fr
 export { RephraseStage, type RephraseStageProps } from "./RephraseStage.tsx";
 export { FirewallEditor, EMPTY_RULE } from "./FirewallEditor.tsx";
 export { inlineCode } from "./inline.tsx";
-export { Markdown, type MarkdownProps } from "./Markdown.tsx";
-export { parseMarkdown, parseInline, type InlineNode, type MarkdownBlock, type MarkdownListItem } from "./markdown.ts";
+export { InlineMarkdown, Markdown, type MarkdownProps } from "./Markdown.tsx";
+export {
+  parseMarkdown,
+  parseInline,
+  type InlineNode,
+  type MarkdownBlock,
+  type MarkdownListItem,
+  type MarkdownTableAlignment,
+  type ParseMarkdownOptions,
+} from "./markdown.ts";
 export { ProvenanceBadge } from "./ProvenanceBadge.tsx";
 export { ExamReportView } from "./ExamReportView.tsx";
 export { Select, type SelectGroup, type SelectItem, type SelectOption, type SelectProps } from "./Select.tsx";

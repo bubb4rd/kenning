@@ -1,14 +1,16 @@
 import { Fragment, useMemo, type ReactNode } from "react";
-import { parseMarkdown, type InlineNode, type MarkdownBlock } from "./markdown.ts";
+import { parseInline, parseMarkdown, type InlineNode, type MarkdownBlock } from "./markdown.ts";
 
 export interface MarkdownProps {
-  /** Raw Markdown source (for example, GitHub release notes from the updater). */
+  /** Raw Markdown source (for example, GitHub release notes or AI tutor replies). */
   content: string;
   /**
    * Minimum semantic heading level (`<h1>`–`<h6>`) to emit, shifting document headings
    * down so they fit under the surrounding section heading without breaking outline order.
    */
   baseHeadingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+  /** Convert single newlines inside paragraphs into `<br>` breaks (chat/tutor style). */
+  breaks?: boolean;
   className?: string;
 }
 
@@ -133,6 +135,41 @@ function renderBlocks(blocks: MarkdownBlock[], baseHeadingLevel: number, minDocL
           <ul key={index}>{items}</ul>
         );
       }
+      case "table":
+        return (
+          <div key={index} className="k-md-table-wrap">
+            <table className="k-md-table">
+              <thead>
+                <tr>
+                  {block.headers.map((cell, colIndex) => {
+                    const align = block.alignments[colIndex];
+                    return (
+                      <th key={colIndex} style={align ? { textAlign: align } : undefined}>
+                        {renderInlines(cell)}
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              {block.rows.length > 0 && (
+                <tbody>
+                  {block.rows.map((row, rowIndex) => (
+                    <tr key={rowIndex}>
+                      {row.map((cell, colIndex) => {
+                        const align = block.alignments[colIndex];
+                        return (
+                          <td key={colIndex} style={align ? { textAlign: align } : undefined}>
+                            {renderInlines(cell)}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              )}
+            </table>
+          </div>
+        );
       case "code":
         return (
           <pre key={index} data-language={block.language}>
@@ -147,12 +184,18 @@ function renderBlocks(blocks: MarkdownBlock[], baseHeadingLevel: number, minDocL
   });
 }
 
+/** Render inline Markdown (bold, italics, code, links) without a block wrapper. */
+export function InlineMarkdown({ content }: { content: string }) {
+  const nodes = useMemo(() => parseInline(content), [content]);
+  return <>{renderInlines(nodes)}</>;
+}
+
 /** Render Markdown prose safely as React elements with no raw HTML injection. */
-export function Markdown({ content, baseHeadingLevel = 1, className }: MarkdownProps) {
+export function Markdown({ content, baseHeadingLevel = 1, breaks = false, className }: MarkdownProps) {
   const { blocks, minDocLevel } = useMemo(() => {
-    const parsed = parseMarkdown(content);
+    const parsed = parseMarkdown(content, { breaks });
     return { blocks: parsed, minDocLevel: findMinHeadingLevel(parsed) };
-  }, [content]);
+  }, [content, breaks]);
 
   if (blocks.length === 0) return null;
 

@@ -29,7 +29,9 @@ import {
   Switch,
   TimerIcon,
 } from "@kenning/ui";
+import type { AIConfig } from "@kenning/ai";
 import { ORIGIN_SHORT } from "./pickerOptions.tsx";
+import { TutorActionBar, TutorExamBar } from "./tutor/TutorActionBar.tsx";
 
 type ReviewScreenFilter = "all" | "flagged" | "unanswered";
 type TimeScale = "1" | "1.5" | "2";
@@ -169,6 +171,7 @@ export function ExamMode({
   onSessionsChanged,
   singleKeyShortcuts = true,
   onActiveExamChange,
+  aiConfig,
 }: {
   pack: Pack;
   examCode: string;
@@ -177,6 +180,7 @@ export function ExamMode({
   onSessionsChanged: () => Promise<void>;
   singleKeyShortcuts?: boolean;
   onActiveExamChange?: (active: boolean) => void;
+  aiConfig?: AIConfig;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const itemsById = useMemo(() => new Map(pack.items.map((i) => [i.id, i])), [pack]);
@@ -863,6 +867,33 @@ export function ExamMode({
         <ExamReportView
           pack={pack}
           session={activeSession}
+          renderReportTutor={
+            aiConfig
+              ? (report, { jumpToItem }) => (
+                  <TutorExamBar
+                    pack={pack}
+                    session={activeSession}
+                    report={report}
+                    aiConfig={aiConfig}
+                    onJumpToItem={jumpToItem}
+                  />
+                )
+              : undefined
+          }
+          renderItemTutor={
+            aiConfig
+              ? ({ item, result, questionNumber }) => (
+                  <TutorActionBar
+                    item={item}
+                    aiConfig={aiConfig}
+                    lastGrade={result.grade}
+                    lastResponse={activeSession.answers[item.id] ?? null}
+                    surfaceLabel={`Exam Report · Q${questionNumber}`}
+                    contextKey={`exam:${activeSession.id}:item:${item.id}`}
+                  />
+                )
+              : undefined
+          }
           onBack={() => {
             lobbyFocusTargetRef.current = "past";
             setActiveSession(null);

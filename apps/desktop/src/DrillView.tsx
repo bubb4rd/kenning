@@ -44,7 +44,7 @@ import {
 import { objectiveGroups } from "./pickerOptions.tsx";
 import { BrandGlyph } from "./ProviderBrandLogos.tsx";
 import { MASTERY_TARGET } from "./studyPlan.ts";
-import { TutorDrawer } from "./TutorDrawer.tsx";
+import { TutorActionBar } from "./tutor/TutorActionBar.tsx";
 import { useActiveTimer } from "./useActiveTimer.ts";
 import { useRephrase } from "./useRephrase.ts";
 
@@ -809,12 +809,13 @@ export function DrillView({
           )}
 
           {onOpenSettings && !rephrase.isPending(activeBaseItem?.id) && (
-            <TutorDrawer
+            <TutorActionBar
               item={currentItem}
               aiConfig={aiConfig}
               lastGrade={lastAttempt?.itemId === currentItem.id ? lastAttempt.grade : null}
               lastResponse={lastAttempt?.itemId === currentItem.id ? lastAttempt.response : null}
               diagnosticContext={activeBaseItem ? formatTutorDiagnosticContext(learnerProfile, activeBaseItem, exam) : ""}
+              surfaceLabel="Drill"
               onOpenSettings={onOpenSettings}
             />
           )}

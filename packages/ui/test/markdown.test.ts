@@ -158,6 +158,99 @@ describe("parseMarkdown", () => {
       { type: "paragraph", inlines: [{ type: "code", value: "inline" }] },
     ]);
   });
+
+  it("parses GFM pipe tables with alignments, inline formatting, escaped pipes, and code-span pipes", () => {
+    const src = [
+      "Here's the correct rule set.",
+      "| # | Action | Source | Destination | Proto | Port |",
+      "|---:|:---:|:---|----|---|---|",
+      "| 1 | **DENY** | `10.168.3.77/32` | `0.0.0.0/0` (any) | any | any |",
+      "| 2 | ALLOW | `a \\| b` | `tcp | udp` | TCP | 443 |",
+      "Rules 2 and 3 can swap places.",
+    ].join("\n");
+
+    const blocks = parseMarkdown(src);
+    expect(blocks.map((b) => b.type)).toEqual(["paragraph", "table", "paragraph"]);
+    expect(blocks[0]).toEqual({
+      type: "paragraph",
+      inlines: [{ type: "text", value: "Here's the correct rule set." }],
+    });
+    expect(blocks[1]).toEqual({
+      type: "table",
+      headers: [
+        [{ type: "text", value: "#" }],
+        [{ type: "text", value: "Action" }],
+        [{ type: "text", value: "Source" }],
+        [{ type: "text", value: "Destination" }],
+        [{ type: "text", value: "Proto" }],
+        [{ type: "text", value: "Port" }],
+      ],
+      alignments: ["right", "center", "left", null, null, null],
+      rows: [
+        [
+          [{ type: "text", value: "1" }],
+          [{ type: "strong", children: [{ type: "text", value: "DENY" }] }],
+          [{ type: "code", value: "10.168.3.77/32" }],
+          [{ type: "code", value: "0.0.0.0/0" }, { type: "text", value: " (any)" }],
+          [{ type: "text", value: "any" }],
+          [{ type: "text", value: "any" }],
+        ],
+        [
+          [{ type: "text", value: "2" }],
+          [{ type: "text", value: "ALLOW" }],
+          [{ type: "code", value: "a \\| b" }],
+          [{ type: "code", value: "tcp | udp" }],
+          [{ type: "text", value: "TCP" }],
+          [{ type: "text", value: "443" }],
+        ],
+      ],
+    });
+    expect(blocks[2]).toEqual({
+      type: "paragraph",
+      inlines: [{ type: "text", value: "Rules 2 and 3 can swap places." }],
+    });
+  });
+
+  it("handles tables without outer pipes, escaped pipes outside code, and ragged rows", () => {
+    const src = [
+      "Col A | Col B",
+      "--- | ---",
+      "a \\| b | ok",
+      "only one |",
+      "one | two | three",
+    ].join("\n");
+
+    const blocks = parseMarkdown(src);
+    expect(blocks).toEqual([
+      {
+        type: "table",
+        headers: [[{ type: "text", value: "Col A" }], [{ type: "text", value: "Col B" }]],
+        alignments: [null, null],
+        rows: [
+          [[{ type: "text", value: "a | b" }], [{ type: "text", value: "ok" }]],
+          [[{ type: "text", value: "only one" }], []],
+          [[{ type: "text", value: "one" }], [{ type: "text", value: "two" }]],
+        ],
+      },
+    ]);
+  });
+
+  it("converts single newlines to hard breaks only when breaks option is enabled", () => {
+    const src = "Rule 1: DENY\nRule 2: ALLOW";
+    expect(parseMarkdown(src)).toEqual([
+      { type: "paragraph", inlines: [{ type: "text", value: "Rule 1: DENY Rule 2: ALLOW" }] },
+    ]);
+    expect(parseMarkdown(src, { breaks: true })).toEqual([
+      {
+        type: "paragraph",
+        inlines: [
+          { type: "text", value: "Rule 1: DENY" },
+          { type: "break" },
+          { type: "text", value: "Rule 2: ALLOW" },
+        ],
+      },
+    ]);
+  });
 });
 
 describe("parseInline", () => {

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { AIConfig, DetectedModelEntry, ProviderId } from "@kenning/ai";
+import type { AIConfig, DetectedModelEntry, ModelBrandId, ProviderId } from "@kenning/ai";
 import {
   advanceDualTrackSessionState,
   buildLearnerProfile,
@@ -71,7 +71,7 @@ import {
 } from "@kenning/ui";
 import { ORIGIN_SHORT } from "./pickerOptions.tsx";
 import { BrandGlyph } from "./ProviderBrandLogos.tsx";
-import { TutorDrawer } from "./TutorDrawer.tsx";
+import { TutorActionBar } from "./tutor/TutorActionBar.tsx";
 import { useActiveTimer } from "./useActiveTimer.ts";
 import { useRephrase } from "./useRephrase.ts";
 
@@ -127,11 +127,22 @@ export interface PracticeLaunchIntent {
   itemId?: string;
 }
 
+export interface PracticeSessionAttempt {
+  /** Exact rendered variant or AI rewrite that was graded. */
+  item: Item;
+  grade: Grade;
+  response: AnyResponse;
+  /** Brand glyph of the AI model if `item` was AI-rephrased. */
+  rephrasedBrand?: ModelBrandId | null;
+}
+
 export interface PracticeActiveSession {
   config: PracticeSessionConfig;
   entries: PracticeQueueEntry[];
   currentIndex: number;
   sessionResults: Record<string, Grade>;
+  /** Full latest attempt (rendered item, user response, and grade) per base item answered in this session. */
+  sessionAttempts?: Record<string, PracticeSessionAttempt>;
   streak: number;
   retestQueue: Array<{ itemId: string; dueAfter: number; seed: number }>;
   recentPractice: Array<{ id: string; type: ItemType }>;
@@ -149,6 +160,7 @@ export interface PracticeActiveSession {
     badge: string;
     reason: string;
     seed: number;
+    attempt?: PracticeSessionAttempt;
   } | null;
 }
 
@@ -390,6 +402,7 @@ export function PracticeView({
   const [localGrades, setLocalGrades] = useState<Record<string, Grade>>({});
   const mergedGrades = useMemo(() => ({ ...latestGrades, ...localGrades }), [latestGrades, localGrades]);
   const [lastAttempt, setLastAttempt] = useState<{ itemId: string; grade: Grade; response: AnyResponse } | null>(null);
+  const [isRetrying, setIsRetrying] = useState(false);
   const [manualVariantSeed, setManualVariantSeed] = useState<number | null>(null);
   const [adaptiveReason, setAdaptiveReason] = useState<string | null>(null);
   const [burstKey, setBurstKey] = useState(0);
@@ -611,6 +624,7 @@ export function PracticeView({
         entries,
         currentIndex: startIndex,
         sessionResults: {},
+        sessionAttempts: {},
         streak: 0,
         retestQueue: [],
         recentPractice: [],
@@ -624,6 +638,7 @@ export function PracticeView({
       setManualVariantSeed(null);
       setAdaptiveReason(initialReason);
       setLastAttempt(null);
+      setIsRetrying(false);
       setAutoFocusStem(false);
       resetRephrase();
       resetTimer();
@@ -701,12 +716,20 @@ export function PracticeView({
         : activeEntry?.variantSeed ?? null;
 
   const rephrasedItem = rephrase.rewriteFor(activeBaseItem?.id);
+  const savedSlotAttempt: PracticeSessionAttempt | null = useMemo(() => {
+    if (!session || !activeBaseItem) return null;
+    if (manualVariantSeed !== null || rephrasedItem !== null) return null;
+    if (session.overrideCard) return session.overrideCard.attempt ?? null;
+    return session.sessionAttempts?.[activeBaseItem.id] ?? null;
+  }, [session, activeBaseItem, manualVariantSeed, rephrasedItem]);
+
   const renderedItem: Item | null = useMemo(() => {
     if (!activeBaseItem) return null;
     if (rephrasedItem) return rephrasedItem;
+    if (savedSlotAttempt) return savedSlotAttempt.item;
     if (session?.overrideCard) return session.overrideCard.item;
     return activeVariantSeed !== null ? createItemVariant(activeBaseItem, activeVariantSeed) : activeBaseItem;
-  }, [activeBaseItem, rephrasedItem, session?.overrideCard, activeVariantSeed]);
+  }, [activeBaseItem, rephrasedItem, savedSlotAttempt, session?.overrideCard, activeVariantSeed]);
 
   const tutorDiagnosticContext = useMemo(
     () => (activeBaseItem ? formatTutorDiagnosticContext(effectiveProfile, activeBaseItem, exam) : ""),
@@ -724,6 +747,7 @@ export function PracticeView({
     resetTimer();
     setManualVariantSeed(null);
     setLastAttempt(null);
+    setIsRetrying(false);
     resetRephrase();
     setReportOpen(false);
     setReportNote("");
@@ -740,6 +764,7 @@ export function PracticeView({
         retestCard.baseItem,
         () => {
           setLastAttempt(null);
+          setIsRetrying(false);
           resetTimer();
         },
         retestCard.baseItem.id,
@@ -823,12 +848,23 @@ export function PracticeView({
     resetRephrase();
   };
 
-  const handleGraded = async (g: Grade, response: AnyResponse, assist?: AttemptAssist) => {
+  const handleGraded = async (g: Grade, response: AnyResponse, assist?: AttemptAssist, gradedItem?: Item) => {
     if (!session || !activeBaseItem || !renderedItem) return;
     const elapsedMs = activeTimer.getElapsedMs();
+    const resolvedItem = gradedItem ?? renderedItem;
+    const resolvedRephrasedBrand = resolvedItem.provenance.rephrased
+      ? (rephrase.rewriteBrandFor(activeBaseItem.id) ?? savedSlotAttempt?.rephrasedBrand ?? null)
+      : null;
+    const nextAttempt: PracticeSessionAttempt = {
+      item: resolvedItem,
+      grade: g,
+      response,
+      rephrasedBrand: resolvedRephrasedBrand,
+    };
 
     setLocalGrades((prev) => ({ ...prev, [activeBaseItem.id]: g }));
-    setLastAttempt({ itemId: renderedItem.id, grade: g, response });
+    setIsRetrying(false);
+    setLastAttempt({ itemId: resolvedItem.id, grade: g, response });
 
     const nextStreak = g.correct ? session.streak + 1 : 0;
     const nextSessionResults = { ...session.sessionResults, [activeBaseItem.id]: g };
@@ -905,6 +941,8 @@ export function PracticeView({
       return {
         ...prev,
         sessionResults: nextSessionResults,
+        sessionAttempts: { ...(prev.sessionAttempts ?? {}), [activeBaseItem.id]: nextAttempt },
+        overrideCard: prev.overrideCard ? { ...prev.overrideCard, attempt: nextAttempt } : null,
         streak: nextStreak,
         retestQueue: nextRetestQueue,
         recentPractice: [...prev.recentPractice.slice(-49), { id: activeBaseItem.id, type: activeBaseItem.type }],
@@ -1139,13 +1177,16 @@ export function PracticeView({
       sourceItem,
       () => {
         setLastAttempt(null);
+        setIsRetrying(false);
         resetTimer();
       },
       baseItem.id,
     );
   };
 
-  const rephrasedBrand = rephrase.rewriteBrandFor(activeBaseItem?.id);
+  const rephrasedBrand =
+    rephrase.rewriteBrandFor(activeBaseItem?.id) ??
+    (savedSlotAttempt?.item.provenance.rephrased ? (savedSlotAttempt.rephrasedBrand ?? null) : null);
 
   const retryActions: RetryActions | undefined = activeBaseItem
     ? {
@@ -1804,11 +1845,18 @@ export function PracticeView({
     .filter((e) => session.sessionResults[e.item.id] && !session.sessionResults[e.item.id]!.correct)
     .map((e) => e.item);
   const progressPct = session.entries.length > 0 ? answeredCount / session.entries.length : 0;
+  const currentAttempt = isRetrying
+    ? null
+    : lastAttempt && renderedItem && lastAttempt.itemId === renderedItem.id
+      ? lastAttempt
+      : savedSlotAttempt
+        ? { itemId: savedSlotAttempt.item.id, grade: savedSlotAttempt.grade, response: savedSlotAttempt.response }
+        : null;
   const sessionComplete =
     session.entries.length > 0 &&
     answeredCount === session.entries.length &&
     session.retestQueue.length === 0 &&
-    Boolean(lastAttempt);
+    Boolean(currentAttempt);
 
   const canVariantSelected = Boolean(activeBaseItem && canProduceVariant(activeBaseItem));
   const isCurveballNow = Boolean(activeEntry?.isCurveball && !session.overrideCard);
@@ -1882,6 +1930,8 @@ export function PracticeView({
             disabled={!canVariantSelected}
             onClick={() => {
               resetRephrase();
+              setLastAttempt(null);
+              setIsRetrying(false);
               setManualVariantSeed((s) => (s === null ? Date.now() : s + 17));
             }}
             title={
@@ -2014,9 +2064,15 @@ export function PracticeView({
               <ItemView
                 key={`${activeSlotKey}-${manualVariantSeed ?? activeVariantSeed ?? "base"}-${rephrasedItem?.id ?? "std"}`}
                 item={renderedItem}
+                response={savedSlotAttempt?.response}
+                grade={savedSlotAttempt?.grade ?? null}
                 streak={session.streak}
                 retryActions={retryActions}
-                onGraded={(g, r, assist) => void handleGraded(g, r, assist)}
+                onGraded={(g, r, assist, gradedItem) => void handleGraded(g, r, assist, gradedItem)}
+                onRetry={() => {
+                  setIsRetrying(true);
+                  setLastAttempt(null);
+                }}
                 hotkeys={singleKeyShortcuts && !sessionComplete}
                 autoFocusStem={autoFocusStem}
                 onNext={
@@ -2081,13 +2137,13 @@ export function PracticeView({
 
               {!rephrase.isPending(activeBaseItem.id) && (
                 <>
-                  <TutorDrawer
-                    key={`tutor-${renderedItem.id}`}
+                  <TutorActionBar
                     item={renderedItem}
                     aiConfig={aiConfig}
-                    lastGrade={lastAttempt?.itemId === renderedItem.id ? lastAttempt.grade : null}
-                    lastResponse={lastAttempt?.itemId === renderedItem.id ? lastAttempt.response : null}
+                    lastGrade={currentAttempt?.grade ?? null}
+                    lastResponse={currentAttempt?.response ?? null}
                     diagnosticContext={tutorDiagnosticContext}
+                    surfaceLabel="Practice"
                     onOpenSettings={onOpenSettings}
                   />
 
