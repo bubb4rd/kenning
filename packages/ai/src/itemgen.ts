@@ -273,14 +273,239 @@ export function canRephraseItem(item: Item): boolean {
   return REPHRASABLE_TYPES.has(item.type);
 }
 
+/** Optional brand & model/version attribution stamped onto a rephrased item's provenance. */
+export interface RephraseAttribution {
+  brandLabel?: string;
+  modelLabel?: string;
+  modelId?: string;
+  providerLabel?: string;
+}
+
+const STOP_WORDS = new Set([
+  "a", "an", "and", "are", "as", "at", "be", "best", "by", "can", "could", "do", "does",
+  "following", "for", "from", "has", "have", "in", "into", "is", "it", "its", "most",
+  "of", "on", "or", "should", "that", "the", "their", "them", "they", "this", "to",
+  "was", "were", "what", "when", "where", "which", "who", "why", "will", "with", "would", "your",
+]);
+
+function normalizeRephraseText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[`*_~]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function contentTokenSet(text: string): Set<string> {
+  const norm = normalizeRephraseText(text);
+  const tokens = new Set<string>();
+  for (const part of norm.split(" ")) {
+    if (part.length >= 2 && !STOP_WORDS.has(part)) {
+      tokens.add(part);
+    }
+  }
+  return tokens;
+}
+
+function diceSimilarity(a: string, b: string): number {
+  const setA = contentTokenSet(a);
+  const setB = contentTokenSet(b);
+  if (setA.size === 0 && setB.size === 0) {
+    return normalizeRephraseText(a) === normalizeRephraseText(b) ? 1 : 0;
+  }
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let overlap = 0;
+  for (const token of setA) {
+    if (setB.has(token)) overlap++;
+  }
+  return (2 * overlap) / (setA.size + setB.size);
+}
+
+function isNearDuplicateText(original: string, candidate: string, threshold = 0.72): boolean {
+  const normOrig = normalizeRephraseText(original);
+  const normCand = normalizeRephraseText(candidate);
+  if (!normOrig || !normCand) return false;
+  if (normOrig === normCand) return true;
+  const shorterLen = Math.min(normOrig.length, normCand.length);
+  const longerLen = Math.max(normOrig.length, normCand.length);
+  if (shorterLen >= 10 && shorterLen / longerLen >= 0.72) {
+    if (normCand.includes(normOrig) || normOrig.includes(normCand)) return true;
+  }
+  const origTokens = contentTokenSet(original);
+  const candTokens = contentTokenSet(candidate);
+  if (origTokens.size === 1 && candTokens.size <= 3) {
+    const [only] = origTokens;
+    if (only && candTokens.has(only)) return true;
+  }
+  if (origTokens.size >= 2 && candTokens.size >= 2 && diceSimilarity(original, candidate) >= threshold) {
+    return true;
+  }
+  return false;
+}
+
+function primaryQuestionText(item: Item): string | null {
+  switch (item.type) {
+    case "mcq.single":
+    case "mcq.multi":
+      return item.stem;
+    case "tf":
+      return item.statement;
+    case "matching":
+    case "ordering":
+      return item.prompt;
+    case "pbq.config":
+      return item.scenario;
+    default:
+      return null;
+  }
+}
+
 /**
- * Rewrite a missed study item into a fresh scenario testing the exact same concept/objective
- * so the learner must reason through the concept rather than recognizing the original wording.
+ * Verifies that an AI-rephrased item genuinely rewrote both the question and its answers
+ * so the learner cannot simply click the same answer from short-term memory.
+ * Returns human-readable violation reasons (empty array means the rewrite is sufficiently fresh).
+ */
+export function checkRephraseOriginality(original: Item, candidate: Item): string[] {
+  const reasons: string[] = [];
+  if (original.type !== candidate.type) {
+    reasons.push(`Item type changed from ${original.type} to ${candidate.type}.`);
+    return reasons;
+  }
+
+  const origPrompt = primaryQuestionText(original);
+  const candPrompt = primaryQuestionText(candidate);
+  if (origPrompt && candPrompt) {
+    const normOrig = normalizeRephraseText(origPrompt);
+    const normCand = normalizeRephraseText(candPrompt);
+    if (normOrig === normCand) {
+      reasons.push("Question stem/prompt is identical to the original item.");
+    } else {
+      const origTokens = contentTokenSet(origPrompt);
+      const candTokens = contentTokenSet(candPrompt);
+      const promptThreshold = original.type === "tf" ? 0.62 : 0.70;
+      if (origTokens.size >= 5 && candTokens.size >= 5 && diceSimilarity(origPrompt, candPrompt) >= promptThreshold) {
+        reasons.push("Question wording is too close to the original item; write a genuinely new scenario and angle.");
+      }
+    }
+  }
+
+  if (original.type === "mcq.single" && candidate.type === "mcq.single") {
+    const origChoiceNorms = new Set(original.choices.map((c) => normalizeRephraseText(c.text)));
+    const origCorrect = original.choices.find((c) => c.id === original.answer);
+    const candCorrect = candidate.choices.find((c) => c.id === candidate.answer);
+
+    if (origCorrect && candCorrect) {
+      const candCorrectNorm = normalizeRephraseText(candCorrect.text);
+      if (isNearDuplicateText(origCorrect.text, candCorrect.text, 0.72) || origChoiceNorms.has(candCorrectNorm)) {
+        reasons.push(
+          "The correct answer text is identical or nearly identical to the original answer; shift the question angle and rewrite the correct answer so the learner cannot pick the same wording from memory.",
+        );
+      }
+    }
+
+    const verbatimMatches = candidate.choices.filter((c) => origChoiceNorms.has(normalizeRephraseText(c.text))).length;
+    const nearDupMatches = candidate.choices.filter((c) =>
+      original.choices.some((oc) => isNearDuplicateText(oc.text, c.text, 0.78)),
+    ).length;
+    if (verbatimMatches > 0) {
+      reasons.push("One or more answer choices were copied verbatim from the original item; rewrite every choice.");
+    } else if (nearDupMatches >= Math.ceil(candidate.choices.length / 2)) {
+      reasons.push("Most answer choices remain too close to the original wording; rewrite all answer choices.");
+    }
+  } else if (original.type === "mcq.multi" && candidate.type === "mcq.multi") {
+    const origChoiceNorms = new Set(original.choices.map((c) => normalizeRephraseText(c.text)));
+    const origCorrectSet = new Set(original.answers);
+    const origCorrectChoices = original.choices.filter((c) => origCorrectSet.has(c.id));
+    const candCorrectSet = new Set(candidate.answers);
+    const candCorrectChoices = candidate.choices.filter((c) => candCorrectSet.has(c.id));
+
+    const reusedCorrect = candCorrectChoices.some(
+      (cc) =>
+        origChoiceNorms.has(normalizeRephraseText(cc.text)) ||
+        origCorrectChoices.some((oc) => isNearDuplicateText(oc.text, cc.text, 0.72)),
+    );
+    if (reusedCorrect) {
+      reasons.push(
+        "One or more correct answer choices repeat the original correct wording; rewrite all correct choices from a fresh angle.",
+      );
+    }
+
+    const verbatimMatches = candidate.choices.filter((c) => origChoiceNorms.has(normalizeRephraseText(c.text))).length;
+    const nearDupMatches = candidate.choices.filter((c) =>
+      original.choices.some((oc) => isNearDuplicateText(oc.text, c.text, 0.78)),
+    ).length;
+    if (verbatimMatches > 0) {
+      reasons.push("One or more answer choices were copied verbatim from the original item; rewrite every choice.");
+    } else if (nearDupMatches >= Math.ceil(candidate.choices.length / 2)) {
+      reasons.push("Most answer choices remain too close to the original wording; rewrite all answer choices.");
+    }
+  } else if (original.type === "matching" && candidate.type === "matching") {
+    const origTexts = [...original.left.map((x) => x.text), ...original.right.map((x) => x.text)];
+    const candTexts = [...candidate.left.map((x) => x.text), ...candidate.right.map((x) => x.text)];
+    const copied = candTexts.filter((t) => origTexts.some((ot) => isNearDuplicateText(ot, t, 0.8))).length;
+    if (candTexts.length > 0 && copied >= Math.ceil(candTexts.length / 2)) {
+      reasons.push("Matching entries are copied too closely from the original; rewrite left and right descriptions.");
+    }
+  } else if (original.type === "ordering" && candidate.type === "ordering") {
+    const origSteps = original.steps.map((s) => s.text);
+    const copied = candidate.steps.filter((s) => origSteps.some((os) => isNearDuplicateText(os, s.text, 0.8))).length;
+    if (candidate.steps.length > 0 && copied >= Math.ceil(candidate.steps.length / 2)) {
+      reasons.push("Ordering steps are copied too closely from the original; rewrite the steps for the new scenario.");
+    }
+  } else if (original.type === "pbq.config" && candidate.type === "pbq.config") {
+    const fieldSig = (f: { label: string; accepted: string[] }) =>
+      `${normalizeRephraseText(f.label)}::${f.accepted.map(normalizeRephraseText).sort().join("|")}`;
+    const origPairs = new Set(original.fields.map(fieldSig));
+    const sameFields = candidate.fields.filter((f) => origPairs.has(fieldSig(f))).length;
+    if (candidate.fields.length > 0 && sameFields === candidate.fields.length) {
+      reasons.push("Configuration fields and correct answers match the original verbatim; build a fresh scenario.");
+    }
+  }
+
+  return reasons;
+}
+
+/**
+ * After shuffling, guarantee the correct answer position(s) differ from the ORIGINAL item
+ * the learner just saw (not merely from the AI's raw output order).
+ */
+function ensureDifferentAnswerSlots<T extends Item>(original: Item, variant: T, seed: number): T {
+  if (original.type === "mcq.single" && variant.type === "mcq.single" && variant.choices.length > 1) {
+    const origIdx = original.choices.findIndex((c) => c.id === original.answer);
+    const nextIdx = variant.choices.findIndex((c) => c.id === variant.answer);
+    if (origIdx !== -1 && nextIdx === origIdx) {
+      const shift = 1 + ((seed >>> 0) % (variant.choices.length - 1));
+      const rotated = variant.choices.map((_, i) => variant.choices[(i + shift) % variant.choices.length]!);
+      return { ...variant, choices: rotated };
+    }
+  } else if (original.type === "mcq.multi" && variant.type === "mcq.multi" && variant.choices.length > 1) {
+    const origSet = new Set(original.answers);
+    const nextSet = new Set(variant.answers);
+    const origMask = original.choices.map((c) => (origSet.has(c.id) ? "1" : "0")).join("");
+    const nextMask = variant.choices.map((c) => (nextSet.has(c.id) ? "1" : "0")).join("");
+    if (origMask === nextMask) {
+      for (let shift = 1; shift < variant.choices.length; shift++) {
+        const rotated = variant.choices.map((_, i) => variant.choices[(i + shift) % variant.choices.length]!);
+        const mask = rotated.map((c) => (nextSet.has(c.id) ? "1" : "0")).join("");
+        if (mask !== origMask) {
+          return { ...variant, choices: rotated };
+        }
+      }
+    }
+  }
+  return variant;
+}
+
+/**
+ * Rewrite a missed study item into a genuinely fresh scenario and answer set testing the same
+ * concept/objective so the learner must reason through the concept rather than picking the
+ * same answer from short-term memory.
  */
 export async function rephraseItemForRetry(
   provider: AIProvider,
   item: Item,
   seed = Date.now(),
+  attribution?: RephraseAttribution,
 ): Promise<Item> {
   if (!canRephraseItem(item)) {
     throw new Error(`AI rephrase is not supported for ${item.type} items yet.`);
@@ -293,50 +518,87 @@ export async function rephraseItemForRetry(
   }
 
   const schema = RUNTIME_SCHEMA[targetType];
-  const now = new Date().toISOString();
+  const system = [
+    "You rewrite a certification study question that a student just missed and just saw the answer key for.",
+    "Your top priority is anti-memorization: the student must NOT be able to recognize the previous question or select the same answer text or slot from short-term memory.",
+    "Keep the exact same `type`, exam objective, and underlying technical concept, but build a completely new scenario and test it from a fresh angle.",
+    "Mandatory rules:",
+    "1. Write a brand-new scenario/question stem (new context, roles, symptoms, or constraints) — never copy or lightly synonym-swap the original wording.",
+    "2. Rewrite EVERY answer choice — BOTH the correct answer(s) AND every distractor. NEVER reuse any original choice string verbatim or near-verbatim.",
+    "3. Do NOT leave the correct answer as the same short keyword/phrase the student just saw; reframe the question (e.g. test a consequence, troubleshooting action, configuration step, root cause, or contrasting facet of the concept) so the correct choice is substantively rewritten and requires genuine understanding.",
+    "4. For true/false (`tf`), write a fresh statement testing a different facet or common misconception of the same concept.",
+    "5. Every choice must remain technically accurate, unambiguous, and include a clear `why`.",
+    "Output valid JSON matching the schema.",
+  ].join("\n");
 
-  const raw = await provider.generate({
-    system: [
-      "You rewrite a missed certification study question into a fresh scenario so the student cannot rely on rote memorization.",
-      "Keep the exact same `type`, exam objective, and underlying technical concept, but change the scenario details, phrasing, and distractor wording.",
-      "Do NOT reuse the same opening sentence or identical distractor strings. Every choice must keep a clear `why`.",
-      "Output valid JSON matching the schema.",
-    ].join("\n"),
-    prompt: [
-      `Target type: ${targetType}`,
-      `Objectives: ${item.objectives.join(", ")}`,
-      item.concepts.length > 0 ? `Concepts: ${item.concepts.join(", ")}` : "",
-      "",
-      "Original item to rephrase (do not copy verbatim):",
-      JSON.stringify(item, null, 2),
-    ]
-      .filter(Boolean)
-      .join("\n"),
-    schema,
-  });
+  const basePrompt = [
+    `Target type: ${targetType}`,
+    `Objectives: ${item.objectives.join(", ")}`,
+    item.concepts.length > 0 ? `Concepts: ${item.concepts.join(", ")}` : "",
+    "",
+    "Original item that the student JUST saw (do NOT copy its wording or answer text):",
+    JSON.stringify(item, null, 2),
+  ]
+    .filter(Boolean)
+    .join("\n");
 
-  const stamped = {
-    ...(raw as Record<string, unknown>),
-    id: `${item.id}-rephrase-${(seed >>> 0).toString(36)}`,
-    type: targetType,
-    objectives: item.objectives,
-    concepts: item.concepts,
-    difficulty: item.difficulty,
-    provenance: {
-      origin: item.provenance.origin,
-      method: "ai_generated" as const,
-      sourceRef: item.provenance.sourceRef,
-      provider: provider.id,
-      packVersion: item.provenance.packVersion,
-      createdAt: now,
-    },
-  };
+  const maxAttempts = 2;
+  let correctiveFeedback = "";
 
-  const parsed = Item.parse(stamped);
-  const issues = checkItem(parsed);
-  if (issues.length > 0) {
-    throw new Error(`Rephrased item failed semantic check: ${issues.map((i) => i.message).join("; ")}`);
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const prompt = correctiveFeedback
+      ? `${basePrompt}\n\nYour previous rewrite was rejected for being too similar or invalid:\n${correctiveFeedback}\n\nGenerate a genuinely different scenario AND completely rewritten answer choices (including a fresh correct answer angle) now.`
+      : basePrompt;
+
+    const raw = await provider.generate({ system, prompt, schema });
+    const now = new Date().toISOString();
+
+    const stamped = {
+      ...(raw as Record<string, unknown>),
+      id: `${item.id}-rephrase-${(seed >>> 0).toString(36)}`,
+      type: targetType,
+      objectives: item.objectives,
+      concepts: item.concepts,
+      difficulty: item.difficulty,
+      provenance: {
+        origin: item.provenance.origin,
+        method: "ai_generated" as const,
+        sourceRef: item.provenance.sourceRef,
+        provider: provider.id,
+        rephrased: true,
+        brandLabel: attribution?.brandLabel ?? null,
+        modelLabel: attribution?.modelLabel ?? null,
+        modelId: attribution?.modelId ?? null,
+        providerLabel: attribution?.providerLabel ?? provider.name,
+        packVersion: item.provenance.packVersion,
+        createdAt: now,
+      },
+    };
+
+    const parsed = Item.parse(stamped);
+    const semanticIssues = checkItem(parsed);
+    const originalityIssues = checkRephraseOriginality(item, parsed);
+
+    if (semanticIssues.length === 0 && originalityIssues.length === 0) {
+      const shuffled = createItemVariant(parsed, seed);
+      return ensureDifferentAnswerSlots(item, shuffled, seed);
+    }
+
+    const combined = [
+      ...semanticIssues.map((i) => `Semantic: ${i.message}`),
+      ...originalityIssues.map((m) => `Originality: ${m}`),
+    ];
+
+    if (attempt + 1 < maxAttempts) {
+      correctiveFeedback = combined.map((line) => `- ${line}`).join("\n");
+      continue;
+    }
+
+    if (semanticIssues.length > 0) {
+      throw new Error(`Rephrased item failed semantic check: ${semanticIssues.map((i) => i.message).join("; ")}`);
+    }
+    throw new Error(`AI rephrase was too similar to the original question: ${originalityIssues.join(" ")}`);
   }
 
-  return createItemVariant(parsed, seed);
+  throw new Error("Could not produce a sufficiently distinct AI rephrase.");
 }

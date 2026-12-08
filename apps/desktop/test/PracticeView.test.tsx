@@ -2,10 +2,25 @@ import React from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AIConfig } from "@kenning/ai";
 import { Pack, type Grade, type ObjectiveMastery } from "@kenning/core";
 import { MemoryRepository } from "@kenning/storage";
 import { PracticeView } from "../src/PracticeView.tsx";
 import { TEST_AI_CONFIG } from "./fixtures.ts";
+
+const generateMock = vi.fn();
+vi.mock("../src/aiRuntime.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/aiRuntime.ts")>();
+  return {
+    ...actual,
+    buildProvider: (id: string) => ({
+      id,
+      name: id,
+      capabilities: { allowPbq: true },
+      generate: (...args: unknown[]) => generateMock(...args),
+    }),
+  };
+});
 
 function createPracticePack(): Pack {
   return Pack.parse({
@@ -415,11 +430,150 @@ describe("PracticeView", () => {
 
     expect(onConsume).toHaveBeenCalledTimes(1);
     const queue = screen.getByRole("complementary", { name: "Session queue" });
-    expect(within(queue).getByText("objective 2.1")).toBeTruthy();
+    expect(queue.querySelector(".practice-rail-scope")?.textContent).toBe("2.1");
 
     // Open Setup and click Weakest — should select objective 2.1 (35% mastery).
     await user.click(screen.getByRole("button", { name: "Setup" }));
     await user.click(screen.getByRole("button", { name: "Weakest" }));
     expect(screen.getByText("1 of 3 subtopics selected across 1 topic")).toBeTruthy();
+  });
+
+  it("shows the animated RephraseStage with the active model title when Rephrase (AI) is clicked and cancels cleanly", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    let resolveRewrite!: (val: unknown) => void;
+    generateMock.mockReset();
+    generateMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRewrite = resolve;
+        }),
+    );
+
+    const activeAiConfig: AIConfig = {
+      ...TEST_AI_CONFIG,
+      noAiMode: false,
+      activeProviderId: "antigravity-cli",
+      models: { ...TEST_AI_CONFIG.models, "antigravity-cli": "gemini-4-neon-high" },
+    };
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={activeAiConfig}
+        detectedModelsByProvider={{
+          "antigravity-cli": [{ id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" }],
+        }}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+        launchIntent={{ token: 2, kind: "item", itemId: "s-1" }}
+      />,
+    );
+
+    // Pick a wrong answer and check to reveal Rephrase (AI).
+    await user.click(screen.getByRole("radio", { name: /Format the disk immediately/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+
+    await user.click(screen.getByRole("button", { name: /Rephrase \(AI\)/i }));
+
+    // The question area now displays the cardless fluid stage with live model title,
+    // and hides secondary item actions (AI tutor & report issue) underneath.
+    expect(screen.getByText("Gemini 4 Neon (High)")).toBeTruthy();
+    expect(screen.queryByText("Antigravity CLI")).toBeNull();
+    expect(screen.getByText("Reading the core concept…")).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /Format the disk immediately/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ask AI tutor about this question/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Report an issue with this item/i })).toBeNull();
+
+    // Canceling returns to the graded question, restores footer actions, and ignores any late resolution.
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Reading the core concept…")).toBeNull();
+    expect(screen.getByText("Not quite · 0%")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Report an issue with this item/i })).toBeTruthy();
+    resolveRewrite({});
+  });
+
+  it("replaces both question and answers on AI rephrase completion and labels the item with brand and model/version", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    generateMock.mockReset();
+    generateMock.mockImplementation(async ({ schema }: { schema: { parse: (v: unknown) => unknown } }) =>
+      schema.parse({
+        id: "s-1-draft",
+        type: "mcq.single",
+        objectives: ["1.1"],
+        concepts: ["evidence-preservation"],
+        difficulty: 0.4,
+        provenance: pack.items[0]!.provenance,
+        stem: "An analyst responds to an active intrusion on a finance server and must keep volatile memory intact for court review. Which action preserves evidentiary integrity?",
+        choices: [
+          {
+            id: "a",
+            text: "Reimage the boot volume immediately to eradicate malware",
+            why: "Destroys volatile and disk-based forensic artifacts.",
+          },
+          {
+            id: "b",
+            text: "Capture RAM and disk images while recording custody handoffs",
+            why: "Preserves volatile evidence with a verifiable custody log.",
+          },
+        ],
+        answer: "b",
+        explanation: "Forensic capture plus custody tracking preserves admissible evidence.",
+      }),
+    );
+
+    const activeAiConfig: AIConfig = {
+      ...TEST_AI_CONFIG,
+      noAiMode: false,
+      activeProviderId: "antigravity-cli",
+      models: { ...TEST_AI_CONFIG.models, "antigravity-cli": "gemini-4-neon-high" },
+    };
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={activeAiConfig}
+        detectedModelsByProvider={{
+          "antigravity-cli": [{ id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" }],
+        }}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+        launchIntent={{ token: 3, kind: "item", itemId: "s-1" }}
+      />,
+    );
+
+    // Answer wrong on the original item, then click Rephrase (AI).
+    await user.click(screen.getByRole("radio", { name: /Format the disk immediately/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+    await user.click(screen.getByRole("button", { name: /Rephrase \(AI\)/i }));
+
+    // New rewritten question & choices replace the original, and the item is ungraded.
+    expect(await screen.findByText(/active intrusion on a finance server/i)).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /Format the disk immediately/i })).toBeNull();
+    expect(screen.getByRole("radio", { name: /Capture RAM and disk images/i })).toBeTruthy();
+    expect(screen.queryByText("Not quite · 0%")).toBeNull();
+
+    // Relabeled inside the question card header (no duplicate top-bar pill).
+    expect(screen.getAllByText(/AI Rephrased/i)).toHaveLength(1);
+    expect(screen.getByText("AI Rephrased")).toBeTruthy();
+    expect(screen.getByText("Gemini 4 Neon (High)")).toBeTruthy();
+    expect(screen.queryByText(/Google ·/)).toBeNull();
   });
 });

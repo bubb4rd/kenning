@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   canProduceVariant,
   createItemVariant,
@@ -34,6 +34,7 @@ import {
   XCircleIcon,
 } from "./Icons.tsx";
 import { ProvenanceBadge } from "./ProvenanceBadge.tsx";
+import { RephraseStage } from "./RephraseStage.tsx";
 import { Select } from "./Select.tsx";
 
 export type ItemViewMode = "practice" | "exam" | "review";
@@ -51,6 +52,20 @@ export interface RetryActions {
   onRephrase?: () => void;
   rephrasing?: boolean;
   rephraseError?: string | null;
+  /** Cancel an in-flight AI rephrase and return to the graded question. */
+  onCancelRephrase?: () => void;
+  /** Human-readable model title shown during rephrasing (e.g. "Gemini 4 Neon (High)"). */
+  rephraseModelLabel?: string;
+  /** Raw model version / identifier slug (e.g. "gemini-4-neon-high"). */
+  rephraseModelId?: string;
+  /** Short provider label shown as subtle context (e.g. "Antigravity CLI"). */
+  rephraseProviderLabel?: string;
+  /** Short provider route label (e.g. "Signed-in CLI", "Cloud API", "Local"). */
+  rephraseProviderKind?: string;
+  /** Optional brand icon for the active model during loading (falls back to SparkleIcon). */
+  rephraseModelIcon?: ReactNode;
+  /** Optional compact brand icon shown on the question header badge after AI rephrasing completes. */
+  rephrasedModelIcon?: ReactNode;
 }
 
 export interface ItemViewProps {
@@ -290,9 +305,10 @@ export function ItemView({
   );
 
   const retryBtnLabel = supportsVariant ? "Retry shuffled" : "Try again";
-  const keysLive = hotkeys && mode !== "review";
+  const isRephrasing = Boolean(mode === "practice" && retryActions?.rephrasing);
+  const keysLive = hotkeys && mode !== "review" && !isRephrasing;
 
-  // A new question that arrives while the page is scrolled down starts back in view.
+  // A new question or AI rephrase stage that starts while the page is scrolled down snaps back into view.
   useLayoutEffect(() => {
     const el = articleRef.current;
     if (!el || mode === "review") return;
@@ -302,12 +318,12 @@ export function ItemView({
     if (above >= 0) return;
     const target = scroller.scrollTop + above - 132;
     scroller.scrollTop = target < 160 ? 0 : target;
-  }, [activeItem.id, attempt, mode]);
+  }, [activeItem.id, attempt, mode, isRephrasing]);
 
   // Once graded, bring the verdict and explanation into view.
   const isGraded = practiceGrade !== null;
   useEffect(() => {
-    if (!isGraded) return;
+    if (!isGraded || isRephrasing) return;
     feedbackRef.current?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
     if (!keysLive) return;
     // Grading disables the answer controls; move focus to the next action so the keyboard keeps working.
@@ -316,7 +332,7 @@ export function ItemView({
     else if (document.activeElement instanceof HTMLElement && articleRef.current?.contains(document.activeElement)) {
       document.activeElement.blur();
     }
-  }, [isGraded, keysLive]);
+  }, [isGraded, isRephrasing, keysLive]);
 
   useEffect(() => {
     if (!keysLive) return;
@@ -404,9 +420,10 @@ export function ItemView({
   const itemStateClass = [
     "k-item",
     attempt > 0 ? "k-item-retry" : "k-item-enter",
-    activeGrade?.correct ? "is-graded-right" : "",
-    activeGrade && !activeGrade.correct && !isPartial ? "is-graded-wrong" : "",
-    isPartial ? "is-graded-partial" : "",
+    isRephrasing ? "is-rephrasing" : "",
+    !isRephrasing && activeGrade?.correct ? "is-graded-right" : "",
+    !isRephrasing && activeGrade && !activeGrade.correct && !isPartial ? "is-graded-wrong" : "",
+    !isRephrasing && isPartial ? "is-graded-partial" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -421,14 +438,33 @@ export function ItemView({
         key={`article-${attempt}`}
         tabIndex={-1}
         className={itemStateClass}
-        aria-labelledby={`item-${activeItem.id}-type`}
+        aria-labelledby={isRephrasing ? undefined : `item-${activeItem.id}-type`}
+        aria-label={isRephrasing ? "Rephrasing question" : undefined}
+        aria-busy={isRephrasing || undefined}
       >
+        {isRephrasing ? (
+          <RephraseStage
+            item={activeItem}
+            modelLabel={retryActions?.rephraseModelLabel}
+            modelId={retryActions?.rephraseModelId}
+            providerLabel={retryActions?.rephraseProviderLabel}
+            providerKind={retryActions?.rephraseProviderKind}
+            modelIcon={retryActions?.rephraseModelIcon}
+            onCancel={retryActions?.onCancelRephrase}
+          />
+        ) : (
+          <>
         <header className="k-item-head">
           <span id={`item-${activeItem.id}-type`} className="k-type">
             {TYPE_LABEL[activeItem.type]}
           </span>
           {mode !== "exam" && (
-            <span className="k-objectives tabular">Objective {activeItem.objectives.join(", ")}</span>
+            <span
+              className="k-objectives tabular"
+              title={`Objective ${activeItem.objectives.join(", ")}`}
+            >
+              {activeItem.objectives.join(", ")}
+            </span>
           )}
           {retryItem && (
             <span className="k-retry-badge" title="Choices or values were reshuffled for this retry">
@@ -446,7 +482,14 @@ export function ItemView({
               <span>{hintOpen ? "Hide hint" : "Hint"}</span>
             </button>
           )}
-          <ProvenanceBadge provenance={activeItem.provenance} />
+          <ProvenanceBadge
+            provenance={activeItem.provenance}
+            icon={
+              activeItem.provenance.rephrased
+                ? (retryActions?.rephrasedModelIcon ?? retryActions?.rephraseModelIcon)
+                : undefined
+            }
+          />
         </header>
 
         {hintOpen && mode === "practice" && !activeGrade && (
@@ -473,7 +516,7 @@ export function ItemView({
               </div>
             ) : (
               <p className="k-hint-copy">
-                Focus on Objective <strong className="tabular">{activeItem.objectives.join(", ")}</strong> and check each requirement carefully.
+                Focus on <strong className="tabular">{activeItem.objectives.join(", ")}</strong> and check each requirement carefully.
               </p>
             )}
             {eliminatedIds.length > 0 && (
@@ -630,6 +673,8 @@ export function ItemView({
               </p>
             )}
           </section>
+        )}
+          </>
         )}
       </article>
     </HotkeysContext.Provider>

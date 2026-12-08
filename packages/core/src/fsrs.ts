@@ -274,7 +274,7 @@ export function selectNextAdaptiveItem(
       objId,
       tier,
       priority,
-      reason: `Objective ${objId} (${masteryStr}) · ${domainTitleById.get(domainId) ?? `Domain ${domainId}`} (${domainPct}% weight)${statusSuffix}`,
+      reason: `${objId} (${masteryStr}) · ${domainTitleById.get(domainId) ?? `Domain ${domainId}`} (${domainPct}% weight)${statusSuffix}`,
     });
   }
 

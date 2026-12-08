@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { AIConfig } from "@kenning/ai";
+import type { AIConfig, DetectedModelEntry, ProviderId } from "@kenning/ai";
 import {
   createItemVariant,
   findSiblingItem,
@@ -36,6 +36,7 @@ import {
   StreakPill,
   type RetryActions,
 } from "@kenning/ui";
+import { BrandGlyph } from "./ProviderBrandLogos.tsx";
 import { TutorDrawer } from "./TutorDrawer.tsx";
 import { useRephrase } from "./useRephrase.ts";
 
@@ -250,6 +251,7 @@ export function LearnView({
   examCode,
   masteries,
   aiConfig,
+  detectedModelsByProvider,
   repo,
   onGraded,
   onOpenSettings,
@@ -259,6 +261,7 @@ export function LearnView({
   examCode: string;
   masteries: ObjectiveMastery[];
   aiConfig: AIConfig;
+  detectedModelsByProvider?: Partial<Record<ProviderId, DetectedModelEntry[]>>;
   repo: Repository;
   onGraded: () => Promise<void>;
   onOpenSettings?: () => void;
@@ -297,7 +300,7 @@ export function LearnView({
   const [readingsOpen, setReadingsOpen] = useState(false);
   const [showAllConcepts, setShowAllConcepts] = useState(false);
 
-  const rephrase = useRephrase(aiConfig);
+  const rephrase = useRephrase(aiConfig, detectedModelsByProvider);
   const openedAt = useRef(Date.now());
   const userNavigatedRef = useRef(false);
   const lessonHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -637,20 +640,37 @@ export function LearnView({
     setLastGradeCorrect(false);
   };
 
-  const handleRephrase = (target: Item) => {
-    void rephrase.request(target, () => {
-      setGradedCurrent(false);
-      setLastAttempt(null);
-      openedAt.current = Date.now();
-    });
+  const handleRephrase = (baseItem: Item, sourceItem: Item) => {
+    void rephrase.request(
+      sourceItem,
+      () => {
+        setGradedCurrent(false);
+        setLastAttempt(null);
+        openedAt.current = Date.now();
+      },
+      baseItem.id,
+    );
   };
 
   const buildRetryActions = (target: Item): RetryActions | undefined => {
     if (!rephrase.canRephrase(target)) return undefined;
+    const currentPresented = rephrase.rewriteFor(target.id) ?? target;
+    const rephrasedBrand = rephrase.rewriteBrandFor(target.id);
     return {
-      onRephrase: () => handleRephrase(target),
+      onRephrase: () => handleRephrase(target, currentPresented),
       rephrasing: rephrase.isPending(target.id),
       rephraseError: rephrase.errorFor(target.id),
+      onCancelRephrase: rephrase.cancel,
+      rephraseModelLabel: rephrase.modelLabel ?? undefined,
+      rephraseModelId: rephrase.modelId ?? undefined,
+      rephraseProviderLabel: rephrase.providerLabel ?? undefined,
+      rephraseProviderKind: rephrase.providerKindLabel ?? undefined,
+      rephraseModelIcon: rephrase.modelBrand ? (
+        <BrandGlyph brand={rephrase.modelBrand} size={rephrase.modelBrand === "acp" ? 22 : 18} />
+      ) : undefined,
+      rephrasedModelIcon: rephrasedBrand ? (
+        <BrandGlyph brand={rephrasedBrand} size={rephrasedBrand === "acp" ? 15 : 13} />
+      ) : undefined,
     };
   };
 
@@ -1175,7 +1195,6 @@ export function LearnView({
                 <strong>{TYPE_LABEL[recallItems[recallIndex]!.type]}</strong>
               </span>
               <div className="stage-meta-actions">
-                {rephrasedOverride && <StatusBadge status="info" label="AI rephrased" />}
                 <Button variant="quiet" size="sm" onClick={() => jumpToStage("walkthrough")}>
                   Back to notes
                 </Button>
@@ -1214,7 +1233,6 @@ export function LearnView({
                 Applied question, <strong>{TYPE_LABEL[appliedItem.type]}</strong>
               </span>
               <div className="stage-meta-actions">
-                {rephrasedOverride && <StatusBadge status="info" label="AI rephrased" />}
                 <Button variant="quiet" size="sm" onClick={() => jumpToStage("walkthrough")}>
                   Back to notes
                 </Button>
@@ -1253,7 +1271,6 @@ export function LearnView({
                   status={mistakeQueue[0].mode === "sibling" ? "info" : "learning"}
                   label={mistakeQueue[0].reason}
                 />
-                {rephrasedOverride && <StatusBadge status="info" label="AI rephrased" />}
                 {!gradedCurrent && (
                   <Button variant="quiet" size="sm" onClick={finishLesson}>
                     Skip to summary
@@ -1282,7 +1299,7 @@ export function LearnView({
           </section>
         )}
 
-        {stepItem && onOpenSettings && (
+        {stepItem && onOpenSettings && !rephrase.isPending(stepItem.id) && (
           <TutorDrawer
             item={rephrasedOverride ?? stepItem}
             aiConfig={aiConfig}

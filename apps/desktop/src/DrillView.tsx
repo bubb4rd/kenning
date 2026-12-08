@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { AIConfig } from "@kenning/ai";
+import type { AIConfig, DetectedModelEntry, ProviderId } from "@kenning/ai";
 import {
   assessDrillGrasp,
   canProduceVariant,
@@ -39,6 +39,7 @@ import {
   type RetryActions,
 } from "@kenning/ui";
 import { objectiveGroups } from "./pickerOptions.tsx";
+import { BrandGlyph } from "./ProviderBrandLogos.tsx";
 import { MASTERY_TARGET } from "./studyPlan.ts";
 import { TutorDrawer } from "./TutorDrawer.tsx";
 import { useRephrase } from "./useRephrase.ts";
@@ -46,7 +47,7 @@ import { useRephrase } from "./useRephrase.ts";
 interface DrillOverride {
   baseItem: Item;
   item: Item;
-  badge: string;
+  badge?: string;
   key: string;
 }
 
@@ -73,6 +74,7 @@ export function DrillView({
   latestGrades = {},
   historyReady = true,
   aiConfig,
+  detectedModelsByProvider,
   repo,
   onGraded,
   onOpenSettings,
@@ -84,6 +86,7 @@ export function DrillView({
   latestGrades?: Readonly<Record<string, Grade>>;
   historyReady?: boolean;
   aiConfig: AIConfig;
+  detectedModelsByProvider?: Partial<Record<ProviderId, DetectedModelEntry[]>>;
   repo: Repository;
   onGraded: () => Promise<void>;
   onOpenSettings?: () => void;
@@ -153,7 +156,7 @@ export function DrillView({
   const [overrideCard, setOverrideCard] = useState<DrillOverride | null>(null);
   const [retestQueue, setRetestQueue] = useState<DrillRetestEntry[]>([]);
   const [visitedSiblingIds, setVisitedSiblingIds] = useState<string[]>([]);
-  const rephrase = useRephrase(aiConfig);
+  const rephrase = useRephrase(aiConfig, detectedModelsByProvider);
   const openedAt = useRef(Date.now());
   const graspCardRef = useRef<HTMLElement>(null);
   const latestGradesRef = useRef(latestGrades);
@@ -519,27 +522,31 @@ export function DrillView({
     });
   };
 
-  const handleRephrase = (target: Item) => {
+  const handleRephrase = (baseItem: Item, sourceItem: Item) => {
     // Next rep, sibling jump and drill reset all call rephrase.reset(), so a late
     // response is dropped instead of pulling the learner back to an old card.
-    void rephrase.request(target, (rewritten) => {
-      setOverrideCard({
-        baseItem: target,
-        item: rewritten,
-        badge: "AI rephrased",
-        key: `rephrase-${rewritten.id}`,
-      });
-      setGraded(false);
-      setLastAttempt(null);
-      setHasAdvanced(true);
-      setGraspPromptOpen(false);
-      openedAt.current = Date.now();
-    });
+    void rephrase.request(
+      sourceItem,
+      (rewritten) => {
+        setOverrideCard({
+          baseItem,
+          item: rewritten,
+          key: `rephrase-${rewritten.id}`,
+        });
+        setGraded(false);
+        setLastAttempt(null);
+        setHasAdvanced(true);
+        setGraspPromptOpen(false);
+        openedAt.current = Date.now();
+      },
+      baseItem.id,
+    );
   };
 
   const isQueuedForRetest = Boolean(
     activeBaseItem && retestQueue.some((e) => e.baseItem.id === activeBaseItem.id),
   );
+  const rephrasedBrand = rephrase.rewriteBrandFor(activeBaseItem?.id);
 
   const retryActions: RetryActions | undefined = activeBaseItem
     ? {
@@ -547,9 +554,22 @@ export function DrillView({
         onTrySibling: siblingMatch ? handleTrySibling : undefined,
         retestQueued: isQueuedForRetest,
         onRetestLater: handleQueueRetest,
-        onRephrase: rephrase.canRephrase(activeBaseItem) ? () => handleRephrase(activeBaseItem) : undefined,
+        onRephrase: rephrase.canRephrase(activeBaseItem)
+          ? () => handleRephrase(activeBaseItem, currentItem ?? activeBaseItem)
+          : undefined,
         rephrasing: rephrase.isPending(activeBaseItem.id),
         rephraseError: rephrase.errorFor(activeBaseItem.id),
+        onCancelRephrase: rephrase.cancel,
+        rephraseModelLabel: rephrase.modelLabel ?? undefined,
+        rephraseModelId: rephrase.modelId ?? undefined,
+        rephraseProviderLabel: rephrase.providerLabel ?? undefined,
+        rephraseProviderKind: rephrase.providerKindLabel ?? undefined,
+        rephraseModelIcon: rephrase.modelBrand ? (
+          <BrandGlyph brand={rephrase.modelBrand} size={rephrase.modelBrand === "acp" ? 22 : 18} />
+        ) : undefined,
+        rephrasedModelIcon: rephrasedBrand ? (
+          <BrandGlyph brand={rephrasedBrand} size={rephrasedBrand === "acp" ? 15 : 13} />
+        ) : undefined,
       }
     : undefined;
 
@@ -679,7 +699,7 @@ export function DrillView({
               )
             )}
             {overrideCard ? (
-              <StatusBadge status="learning" label={overrideCard.badge} />
+              overrideCard.badge ? <StatusBadge status="learning" label={overrideCard.badge} /> : null
             ) : (
               autoVariant &&
               isRepeatPoolItem &&
@@ -780,7 +800,7 @@ export function DrillView({
             </section>
           )}
 
-          {onOpenSettings && (
+          {onOpenSettings && !rephrase.isPending(activeBaseItem?.id) && (
             <TutorDrawer
               item={currentItem}
               aiConfig={aiConfig}

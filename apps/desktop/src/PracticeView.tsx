@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { AIConfig } from "@kenning/ai";
+import type { AIConfig, DetectedModelEntry, ProviderId } from "@kenning/ai";
 import {
   buildPracticeQueue,
   canProduceVariant,
@@ -58,6 +58,7 @@ import {
   type RetryActions,
 } from "@kenning/ui";
 import { ORIGIN_SHORT } from "./pickerOptions.tsx";
+import { BrandGlyph } from "./ProviderBrandLogos.tsx";
 import { TutorDrawer } from "./TutorDrawer.tsx";
 import { useRephrase } from "./useRephrase.ts";
 
@@ -118,6 +119,8 @@ export interface PracticeActiveSession {
 }
 
 const RETEST_BADGE = "Re-test, shuffled";
+const RETEST_REASON = "Re-test of a missed question (shuffled variant)";
+const RETEST_AI_REASON = "Re-test of a missed question (AI rewrite)";
 
 interface StoredPracticePrefs {
   objectiveIds?: string[];
@@ -240,6 +243,7 @@ export function PracticeView({
   latestGrades,
   reviewSchedule,
   aiConfig,
+  detectedModelsByProvider,
   repo,
   onGraded,
   onOpenSettings,
@@ -255,6 +259,7 @@ export function PracticeView({
   latestGrades: Readonly<Record<string, Grade>>;
   reviewSchedule: ReviewCard[];
   aiConfig: AIConfig;
+  detectedModelsByProvider?: Partial<Record<ProviderId, DetectedModelEntry[]>>;
   repo: Repository | null;
   onGraded: () => Promise<void>;
   onOpenSettings: () => void;
@@ -356,7 +361,7 @@ export function PracticeView({
   const reportTriggerRef = useRef<HTMLButtonElement>(null);
   const reportFormRef = useRef<HTMLFormElement>(null);
 
-  const rephrase = useRephrase(aiConfig);
+  const rephrase = useRephrase(aiConfig, detectedModelsByProvider);
   const resetRephrase = rephrase.reset;
   const itemOpenedAt = useRef<number>(Date.now());
   const queueRef = useRef<HTMLUListElement>(null);
@@ -617,13 +622,18 @@ export function PracticeView({
 
   // Re-tests of a miss get an AI rewrite (new scenario and distractors) when AI is connected.
   // Must run after the reset effect above, which cancels any in-flight rephrase on slot change.
+  // ItemView shows the RephraseStage while pending; cancel or failure falls back to the shuffled variant.
   const retestCard = session?.overrideCard?.badge === RETEST_BADGE ? session.overrideCard : null;
-  const retestRewriting = Boolean(retestCard && rephrase.isPending(retestCard.baseItem.id));
   useEffect(() => {
     if (retestCard && rephrase.canRephrase(retestCard.baseItem)) {
-      void rephrase.request(retestCard.baseItem, () => {
-        itemOpenedAt.current = Date.now();
-      });
+      void rephrase.request(
+        retestCard.baseItem,
+        () => {
+          setLastAttempt(null);
+          itemOpenedAt.current = Date.now();
+        },
+        retestCard.baseItem.id,
+      );
     }
   }, [activeSlotKey]); // once per slot; rephrase identity changes every render
 
@@ -693,12 +703,12 @@ export function PracticeView({
           baseItem,
           item: variantItem,
           badge: RETEST_BADGE,
-          reason: "Re-test of a missed question (shuffled variant)",
+          reason: RETEST_REASON,
           seed: entry.seed,
         },
       };
     });
-    setAdaptiveReason("Re-test of a missed question (shuffled variant)");
+    setAdaptiveReason(RETEST_REASON);
     setAutoFocusStem(true);
     resetRephrase();
   };
@@ -867,11 +877,18 @@ export function PracticeView({
     });
   };
 
-  const handleRephrase = (target: Item) => {
-    void rephrase.request(target, () => {
-      itemOpenedAt.current = Date.now();
-    });
+  const handleRephrase = (baseItem: Item, sourceItem: Item) => {
+    void rephrase.request(
+      sourceItem,
+      () => {
+        setLastAttempt(null);
+        itemOpenedAt.current = Date.now();
+      },
+      baseItem.id,
+    );
   };
+
+  const rephrasedBrand = rephrase.rewriteBrandFor(activeBaseItem?.id);
 
   const retryActions: RetryActions | undefined = activeBaseItem
     ? {
@@ -879,9 +896,22 @@ export function PracticeView({
         onTrySibling: practiceSibling ? handleTrySibling : undefined,
         retestQueued: Boolean(session?.retestQueue.some((e) => e.itemId === activeBaseItem.id)),
         onRetestLater: handleQueueRetest,
-        onRephrase: rephrase.canRephrase(activeBaseItem) ? () => handleRephrase(activeBaseItem) : undefined,
+        onRephrase: rephrase.canRephrase(activeBaseItem)
+          ? () => handleRephrase(activeBaseItem, renderedItem ?? activeBaseItem)
+          : undefined,
         rephrasing: rephrase.isPending(activeBaseItem.id),
         rephraseError: rephrase.errorFor(activeBaseItem.id),
+        onCancelRephrase: rephrase.cancel,
+        rephraseModelLabel: rephrase.modelLabel ?? undefined,
+        rephraseModelId: rephrase.modelId ?? undefined,
+        rephraseProviderLabel: rephrase.providerLabel ?? undefined,
+        rephraseProviderKind: rephrase.providerKindLabel ?? undefined,
+        rephraseModelIcon: rephrase.modelBrand ? (
+          <BrandGlyph brand={rephrase.modelBrand} size={rephrase.modelBrand === "acp" ? 22 : 18} />
+        ) : undefined,
+        rephrasedModelIcon: rephrasedBrand ? (
+          <BrandGlyph brand={rephrasedBrand} size={rephrasedBrand === "acp" ? 15 : 13} />
+        ) : undefined,
       }
     : undefined;
 
@@ -1525,11 +1555,14 @@ export function PracticeView({
 
   const canVariantSelected = Boolean(activeBaseItem && canProduceVariant(activeBaseItem));
   const isCurveballNow = Boolean(activeEntry?.isCurveball && !session.overrideCard);
-  const activeReason = adaptiveReason ?? session.overrideCard?.reason ?? activeEntry?.reason ?? null;
+  const activeReason =
+    retestCard && rephrasedItem
+      ? RETEST_AI_REASON
+      : (adaptiveReason ?? session.overrideCard?.reason ?? activeEntry?.reason ?? null);
 
   const scopeSummary =
     session.config.objectiveIds && session.config.objectiveIds.length === 1
-      ? `objective ${session.config.objectiveIds[0]}`
+      ? session.config.objectiveIds[0]!
       : session.config.objectiveIds && session.config.objectiveIds.length < allExamObjectiveIds.length
         ? `${session.config.objectiveIds.length} subtopics`
         : "all topics";
@@ -1610,13 +1643,13 @@ export function PracticeView({
             />
           )}
           {session.overrideCard && (
-            <StatusBadge status="learning" label={session.overrideCard.badge} title={session.overrideCard.reason} />
+            <StatusBadge
+              status="learning"
+              label={retestCard && rephrasedItem ? "Re-test" : session.overrideCard.badge}
+              title={retestCard && rephrasedItem ? RETEST_AI_REASON : session.overrideCard.reason}
+            />
           )}
-          {rephrasedItem ? (
-            <StatusBadge status="info" label="AI rephrased" />
-          ) : (
-            manualVariantSeed !== null && <StatusBadge status="info" label="Variant" />
-          )}
+          {!rephrasedItem && manualVariantSeed !== null && <StatusBadge status="info" label="Variant" />}
           {session.retestQueue.length > 0 && (
             <StatusBadge
               status="learning"
@@ -1659,14 +1692,10 @@ export function PracticeView({
             spread={1.05}
           />
 
-          {retestRewriting ? (
-            <section className="sheet" role="status" aria-busy="true">
-              Writing a fresh version of this question…
-            </section>
-          ) : activeBaseItem && renderedItem ? (
+          {activeBaseItem && renderedItem ? (
             <>
               <ItemView
-                key={`${activeSlotKey}-${manualVariantSeed ?? activeVariantSeed ?? "base"}-${rephrasedItem ? "ai" : "std"}`}
+                key={`${activeSlotKey}-${manualVariantSeed ?? activeVariantSeed ?? "base"}-${rephrasedItem?.id ?? "std"}`}
                 item={renderedItem}
                 streak={session.streak}
                 retryActions={retryActions}
@@ -1733,66 +1762,70 @@ export function PracticeView({
                 </section>
               )}
 
-              <TutorDrawer
-                key={`tutor-${renderedItem.id}`}
-                item={renderedItem}
-                aiConfig={aiConfig}
-                lastGrade={lastAttempt?.itemId === renderedItem.id ? lastAttempt.grade : null}
-                lastResponse={lastAttempt?.itemId === renderedItem.id ? lastAttempt.response : null}
-                onOpenSettings={onOpenSettings}
-              />
+              {!rephrase.isPending(activeBaseItem.id) && (
+                <>
+                  <TutorDrawer
+                    key={`tutor-${renderedItem.id}`}
+                    item={renderedItem}
+                    aiConfig={aiConfig}
+                    lastGrade={lastAttempt?.itemId === renderedItem.id ? lastAttempt.grade : null}
+                    lastResponse={lastAttempt?.itemId === renderedItem.id ? lastAttempt.response : null}
+                    onOpenSettings={onOpenSettings}
+                  />
 
-              <div className="report-bar">
-                {!reportOpen ? (
-                  <Button
-                    ref={reportTriggerRef}
-                    variant="quiet"
-                    size="sm"
-                    icon={<FlagIcon size={13} />}
-                    onClick={() => setReportOpen(true)}
-                  >
-                    Report an issue with this item
-                  </Button>
-                ) : (
-                  <form
-                    ref={reportFormRef}
-                    className="report-form sheet-compact"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void handleReportSubmit();
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") {
-                        e.preventDefault();
-                        closeReportForm();
-                      }
-                    }}
-                  >
-                    <Select
-                      aria-label="Issue reason"
-                      className="report-reason"
-                      value={reportReason}
-                      options={REPORT_REASONS}
-                      onChange={setReportReason}
-                    />
-                    <input
-                      aria-label="Issue details"
-                      placeholder="Briefly describe the issue…"
-                      value={reportNote}
-                      onChange={(e) => setReportNote(e.target.value)}
-                    />
-                    <Button type="submit" variant="primary" size="sm" disabled={!reportNote.trim()}>
-                      Save report
-                    </Button>
-                    <Button variant="quiet" size="sm" onClick={closeReportForm}>
-                      Cancel
-                    </Button>
-                  </form>
-                )}
-                <span className="k-muted-text" role="status" aria-live="polite">
-                  {reportStatus ?? ""}
-                </span>
-              </div>
+                  <div className="report-bar">
+                    {!reportOpen ? (
+                      <Button
+                        ref={reportTriggerRef}
+                        variant="quiet"
+                        size="sm"
+                        icon={<FlagIcon size={13} />}
+                        onClick={() => setReportOpen(true)}
+                      >
+                        Report an issue with this item
+                      </Button>
+                    ) : (
+                      <form
+                        ref={reportFormRef}
+                        className="report-form sheet-compact"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void handleReportSubmit();
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") {
+                            e.preventDefault();
+                            closeReportForm();
+                          }
+                        }}
+                      >
+                        <Select
+                          aria-label="Issue reason"
+                          className="report-reason"
+                          value={reportReason}
+                          options={REPORT_REASONS}
+                          onChange={setReportReason}
+                        />
+                        <input
+                          aria-label="Issue details"
+                          placeholder="Briefly describe the issue…"
+                          value={reportNote}
+                          onChange={(e) => setReportNote(e.target.value)}
+                        />
+                        <Button type="submit" variant="primary" size="sm" disabled={!reportNote.trim()}>
+                          Save report
+                        </Button>
+                        <Button variant="quiet" size="sm" onClick={closeReportForm}>
+                          Cancel
+                        </Button>
+                      </form>
+                    )}
+                    <span className="k-muted-text" role="status" aria-live="polite">
+                      {reportStatus ?? ""}
+                    </span>
+                  </div>
+                </>
+              )}
             </>
           ) : (
             <section className="sheet">

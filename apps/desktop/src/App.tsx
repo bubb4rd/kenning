@@ -1333,6 +1333,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                   latestGrades={results}
                   reviewSchedule={reviewSchedule}
                   aiConfig={aiConfig}
+                  detectedModelsByProvider={detectedModelsByProvider}
                   repo={storage?.repo ?? null}
                   singleKeyShortcuts={singleKeyShortcuts}
                   launchIntent={practiceLaunchIntent}
@@ -1362,6 +1363,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     examCode={exam.code}
                     masteries={masteriesByExam[exam.code] ?? []}
                     aiConfig={aiConfig}
+                    detectedModelsByProvider={detectedModelsByProvider}
                     repo={storage.repo}
                     singleKeyShortcuts={singleKeyShortcuts}
                     onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
@@ -1378,6 +1380,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     latestGrades={results}
                     historyReady={loadedKey === `${pack.id}:${exam.code}`}
                     aiConfig={aiConfig}
+                    detectedModelsByProvider={detectedModelsByProvider}
                     repo={storage.repo}
                     singleKeyShortcuts={singleKeyShortcuts}
                     onGraded={() => refreshPackData(storage.repo, pack, exam.code)}

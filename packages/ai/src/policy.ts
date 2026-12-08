@@ -70,6 +70,22 @@ export type ModelBrandId =
   | "acp"
   | "qwen";
 
+/** Official brand display name for each model brand glyph. */
+export const MODEL_BRAND_LABEL: Record<ModelBrandId, string> = {
+  anthropic: "Anthropic",
+  claude: "Anthropic",
+  openai: "OpenAI",
+  codex: "OpenAI",
+  gemini: "Google",
+  gemma: "Google",
+  meta: "Meta",
+  openrouter: "OpenRouter",
+  ollama: "Ollama",
+  lmstudio: "LM Studio",
+  acp: "ACP Agent",
+  qwen: "Qwen",
+};
+
 export interface PresetModelEntry {
   id: string;
   label: string;

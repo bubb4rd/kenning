@@ -1,4 +1,5 @@
 export { ItemView, type ItemViewMode, type ItemViewProps, type RetryActions } from "./ItemView.tsx";
+export { RephraseStage, type RephraseStageProps } from "./RephraseStage.tsx";
 export { FirewallEditor, EMPTY_RULE } from "./FirewallEditor.tsx";
 export { inlineCode } from "./inline.tsx";
 export { Markdown, type MarkdownProps } from "./Markdown.tsx";

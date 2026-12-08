@@ -197,7 +197,7 @@ export function TutorDrawer({
     try {
       const provider = buildProvider(providerId, aiConfig);
       const reply = await askTutor(provider, {
-        contextTitle: `${TYPE_LABEL[item.type]} · Objective ${item.objectives.join(", ")}`,
+        contextTitle: `${TYPE_LABEL[item.type]} · ${item.objectives.join(", ")}`,
         contextSummary: summarizeItemForTutor(item, lastGrade, lastResponse),
         question: q,
         history: priorMessages.map((m) => ({ role: m.role, text: m.text })),

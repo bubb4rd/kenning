@@ -32,6 +32,16 @@ export const Provenance = z.object({
   sourceRef: SourceRef.optional(),
   /** AI provider adapter id when method is ai_*; null otherwise. */
   provider: z.string().nullable().optional(),
+  /** True when this item is an AI rephrase of an existing study item. */
+  rephrased: z.boolean().optional(),
+  /** Human-readable AI model brand name (e.g. "Google", "Anthropic", "OpenAI"). */
+  brandLabel: z.string().nullable().optional(),
+  /** Human-readable AI model/version label (e.g. "Gemini 4 Neon (High)", "Claude Sonnet 4.6"). */
+  modelLabel: z.string().nullable().optional(),
+  /** Raw AI model version/slug (e.g. "gemini-4-neon-high", "claude-sonnet-4-6"). */
+  modelId: z.string().nullable().optional(),
+  /** Active provider short label (e.g. "Antigravity CLI", "Anthropic", "OpenAI"). */
+  providerLabel: z.string().nullable().optional(),
   packVersion: z.string().optional(),
   createdAt: z.iso.datetime().optional(),
 });
@@ -60,7 +70,28 @@ const METHOD_LABEL: Record<Method, string> = {
   rule_generated: "Rule-generated",
 };
 
+/**
+ * Format the user-facing model/version attribution string for AI-rephrased or AI-generated items
+ * (e.g. "Claude Sonnet 5.5 (Medium)", "Gemini 4 Neon (High)"), falling back to brand/provider
+ * only when no model name is recorded.
+ */
+export function formatAiModelAttribution(p: Provenance): string | null {
+  const model = (p.modelLabel ?? p.modelId ?? "").trim();
+  if (model) return model;
+  const brand = (p.brandLabel ?? p.providerLabel ?? "").trim();
+  if (brand) return brand;
+  if (p.provider) return p.provider;
+  return null;
+}
+
 export function provenanceLabel(p: Provenance): { badge: string; method: string } {
+  if (p.rephrased) {
+    const modelAttribution = formatAiModelAttribution(p);
+    return {
+      badge: "AI Rephrased",
+      method: modelAttribution ?? METHOD_LABEL[p.method],
+    };
+  }
   let badge = ORIGIN_LABEL[p.origin];
   if (p.sourceRef && (p.origin === "personal_upload" || p.origin === "shared")) {
     badge += ` · ${p.sourceRef.title}`;
