@@ -38,6 +38,10 @@ describe("LibraryView", () => {
       />,
     );
 
+    // Official bundled pack uses the Kenning emblem; personal/custom pack uses the file emblem.
+    const emblems = Array.from(document.querySelectorAll("[data-emblem]")).map((el) => el.getAttribute("data-emblem"));
+    expect(emblems).toEqual(["kenning", "file"]);
+
     // Only the non-bundled pack has a Delete button.
     const deleteButtons = screen.getAllByRole("button", { name: "Delete" });
     expect(deleteButtons).toHaveLength(1);

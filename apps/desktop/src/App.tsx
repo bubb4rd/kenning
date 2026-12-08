@@ -38,14 +38,15 @@ import {
   ChevronUpDownIcon,
   ClipboardCheckIcon,
   CpuIcon,
-  DatabaseIcon,
   Emblem,
   emblemForPack,
+  FileTextIcon,
   FlagIcon,
   GearIcon,
+  isOfficialPack,
   ItemView,
   Kbd,
-  KenningMark,
+  KenningEmblem,
   LibraryIcon,
   MasteryRing,
   MessageIcon,
@@ -1175,6 +1176,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   };
 
   const bundledPackIds = useMemo(() => initialPacks.map((p) => p.id), [initialPacks]);
+  const bundledPackIdSet = useMemo(() => new Set(bundledPackIds), [bundledPackIds]);
 
   const paletteCommands = useMemo<PaletteCommand[]>(() => {
     const list: PaletteCommand[] = [
@@ -1190,7 +1192,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         id: `pack-${p.id}`,
         group: "Course packs" as const,
         label: p.title,
-        Icon: LibraryIcon,
+        Icon: isOfficialPack(p.id, { officialPackIds: bundledPackIdSet, vendor: p.certification.vendor })
+          ? KenningEmblem
+          : FileTextIcon,
         hint: p.id === pack.id ? "Active" : `${p.items.length} items`,
         run: () => guardExamNav(p.title, () => setActivePackId(p.id)),
       })),
@@ -1223,9 +1227,23 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       })),
     ];
     return list;
-  }, [packs, pack.id, sidebarCollapsed, aiConfig, updateAiConfig, exam.objectives, requestTab, guardExamNav, practiceObjective]);
+  }, [
+    packs,
+    pack.id,
+    bundledPackIdSet,
+    sidebarCollapsed,
+    aiConfig,
+    updateAiConfig,
+    exam.objectives,
+    requestTab,
+    guardExamNav,
+    practiceObjective,
+  ]);
 
-  const packEmblem = emblemForPack(pack.id, pack.title);
+  const packEmblem = emblemForPack(pack.id, {
+    officialPackIds: bundledPackIdSet,
+    vendor: pack.certification.vendor,
+  });
   const activeAiEntry =
     !aiConfig.noAiMode &&
     aiConfig.activeProviderId &&
@@ -1289,19 +1307,6 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       </a>
 
       <aside id="app-sidebar" className="sidebar" aria-label="Sidebar">
-        <div className="sidebar-brand">
-          <span className="brand-mark-row">
-            <KenningMark size={24} />
-            <span className="brand-name">Kenning</span>
-          </span>
-          {storage && (
-            <span className="storage-tag" title={`Persisted locally with ${storage.backend}`}>
-              <DatabaseIcon size={12} />
-              <span>{storage.backend === "sqlite" ? "SQLite" : "Local"}</span>
-            </span>
-          )}
-        </div>
-
         <div className="pack-switcher">
           <Select
             aria-label="Course pack and exam"
@@ -1310,7 +1315,15 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             value={`${pack.id}${PACK_EXAM_SEP}${exam.code}`}
             options={packs.map((p) => ({
               label: p.title,
-              leading: <Emblem kind={emblemForPack(p.id, p.title)} size="sm" />,
+              leading: (
+                <Emblem
+                  kind={emblemForPack(p.id, {
+                    officialPackIds: bundledPackIdSet,
+                    vendor: p.certification.vendor,
+                  })}
+                  size="sm"
+                />
+              ),
               options: p.exams.map((ex) => ({
                 value: `${p.id}${PACK_EXAM_SEP}${ex.code}`,
                 label: ex.title.replace(/^CompTIA\s+/i, ""),
@@ -1332,7 +1345,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             }}
             renderTrigger={() => (
               <>
-                <Emblem kind={packEmblem} size="sm" />
+                <Emblem kind={packEmblem} size="md" />
                 <span className="pack-switch-text">
                   <span className="pack-switch-title">{pack.title}</span>
                   <span className="pack-switch-sub">
