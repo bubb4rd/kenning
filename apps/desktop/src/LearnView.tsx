@@ -19,6 +19,7 @@ import {
   CheckCircleIcon,
   ChevronRightIcon,
   ItemView,
+  Markdown,
   MasteryRing,
   PlayIcon,
   RefreshIcon,
@@ -575,8 +576,14 @@ export function LearnView({
                   )}
                 </div>
               )}
+              {objective.lesson && (
+                <div className="learn-notes learn-lesson">
+                  <h3 className="learn-subhead">Lesson</h3>
+                  <Markdown content={objective.lesson} baseHeadingLevel={4} />
+                </div>
+              )}
               <div className="learn-notes">
-                <h3 className="learn-subhead">What to know</h3>
+                <h3 className="learn-subhead">{objective.lesson ? "Key takeaways" : "What to know"}</h3>
                 {takeaways.length > 0 ? (
                   <ul className="learn-notes-list">
                     {takeaways.map((t, i) => (

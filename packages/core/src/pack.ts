@@ -13,6 +13,8 @@ export const Objective = z.object({
   id: z.string().min(1),
   domainId: z.string().min(1),
   title: z.string().min(1),
+  /** Optional Markdown lesson shown in Learn's walkthrough before the recall and applied questions. */
+  lesson: z.string().min(1).optional(),
 });
 
 /** Maps a prior exam version's objective onto a new blueprint so mastery carries over (plan §7). */
