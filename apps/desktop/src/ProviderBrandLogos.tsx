@@ -125,7 +125,8 @@ export const PROVIDER_TO_BRAND: Record<ProviderId, ModelBrandId> = {
 
 export function inferModelBrand(slug: string, fallbackProviderId: ProviderId): ModelBrandId {
   const s = slug.toLowerCase();
-  if (s.includes("claude")) return "claude";
+  if (s.includes("claude") || s === "sonnet" || s === "opus" || s === "haiku") return "claude";
+  if (s.includes("codex")) return "codex";
   if (s.includes("gpt") || s.includes("openai") || /^o[134]/.test(s)) return "openai";
   if (s.includes("gemini")) return "gemini";
   if (s.includes("gemma")) return "gemma";
@@ -134,7 +135,7 @@ export function inferModelBrand(slug: string, fallbackProviderId: ProviderId): M
   return PROVIDER_TO_BRAND[fallbackProviderId] ?? "anthropic";
 }
 
-function BrandGlyph({
+export function BrandGlyph({
   brand,
   size = 19,
   dark = false,

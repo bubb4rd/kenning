@@ -14,16 +14,19 @@ import {
   Button,
   CheckCircleIcon,
   ChevronDownIcon,
+  ChevronUpDownIcon,
   Kbd,
   Markdown,
   PlusIcon,
   RefreshIcon,
   SearchIcon,
+  Select,
   ShieldCheckIcon,
   Switch,
   TerminalIcon,
   WifiOffIcon,
   StatusBadge,
+  type SelectGroup,
 } from "@kenning/ui";
 import {
   buildProvider,
@@ -33,10 +36,11 @@ import {
   verifyProviderConnection,
 } from "./aiRuntime.ts";
 import {
-  BrandSvgDefs,
+  BrandGlyph,
   inferModelBrand,
   MiniBrandChip,
   ModelBrandChip,
+  PROVIDER_TO_BRAND,
   ProviderLogoTile,
   RouteFlowDiagram,
 } from "./ProviderBrandLogos.tsx";
@@ -435,7 +439,9 @@ export function SettingsView({
       disabledProviders: nextDisabled,
       models: { ...config.models, [providerId]: modelId },
     });
-    setMessage(`Switched active model to ${modelId} on ${entry.shortName}.`);
+    const modelLabel =
+      getProviderModels(entry, config, statuses[entry.id]).find((m) => m.id === modelId)?.label ?? modelId;
+    setMessage(`Switched active model to ${modelLabel} on ${entry.shortName}.`);
   };
 
   const handleSaveApiKey = async (entry: ProviderCatalogEntry) => {
@@ -740,6 +746,32 @@ export function SettingsView({
         getProviderModels(activeEntry, config, statuses[activeEntry.id]),
       )}`
     : "";
+
+  const heroSelectOptions = useMemo<Array<SelectGroup<string>>>(() => {
+    return heroSwitcherGroups.map(({ entry, models }) => ({
+      label: entry.shortName,
+      leading: <BrandGlyph brand={PROVIDER_TO_BRAND[entry.id]} size={13} />,
+      options: models.map((m) => ({
+        value: `${entry.id}::${m.id}`,
+        label: m.label,
+        textValue: `${entry.shortName} ${m.label} ${m.id}`,
+        leading: <BrandGlyph brand={m.brand} size={14} />,
+        meta: m.meta.includes(",") ? m.meta.split(",").slice(1).join(",").trim() : m.meta,
+      })),
+    }));
+  }, [heroSwitcherGroups]);
+
+  const heroModelCount = useMemo(
+    () => heroSwitcherGroups.reduce((sum, g) => sum + g.models.length, 0),
+    [heroSwitcherGroups],
+  );
+
+  const heroSelectedBrand = useMemo(() => {
+    if (!activeEntry) return null;
+    const models = getProviderModels(activeEntry, config, statuses[activeEntry.id]);
+    const selectedId = getSelectedModelId(activeEntry, config, models);
+    return models.find((m) => m.id === selectedId)?.brand ?? inferModelBrand(selectedId, activeEntry.id);
+  }, [activeEntry, config, statuses]);
 
   const tabs: Array<{ id: SettingsTabId; label: string; count?: number }> = [
     { id: "ai", label: "AI & providers", count: enabledConfiguredProviders.length },
@@ -1138,7 +1170,7 @@ export function SettingsView({
             )}
 
             {/* Group 3: Per-model cards with authentic model logos, Default pill, per-model switches, and + Custom model ID */}
-            {(entry.kind === "api_key" || entry.kind === "local") && (
+            {(entry.kind === "api_key" || entry.kind === "local" || entry.kind === "cli_bridge") && (
               <div className="st-field-group">
                 <div className="st-field-label">
                   <span>Models</span>
@@ -1330,8 +1362,6 @@ export function SettingsView({
 
   return (
     <div className="stack-page st-settings">
-      <BrandSvgDefs />
-
       <header className="screen-head">
         <div>
           <h1 className="screen-title">Settings</h1>
@@ -1434,28 +1464,32 @@ export function SettingsView({
 
             <div className="st-route-strip">
               <RouteFlowDiagram mode={routeMode} midLabel={routeMid} targetLabel={routeTarget} />
-              {heroSwitcherGroups.length > 0 && (
-                <select
-                  className="st-hero-model-select"
+              {heroSelectOptions.length > 0 && (
+                <Select
                   aria-label="Quick switch active provider and model"
+                  size="sm"
+                  searchable={heroModelCount > 8}
+                  className="st-hero-model-select"
                   value={heroSelectValue}
-                  onChange={(e) => handleHeroSwitch(e.target.value)}
-                >
-                  {!activeEntry && (
-                    <option value="" disabled>
-                      Choose active model…
-                    </option>
+                  placeholder="Choose active model…"
+                  options={heroSelectOptions}
+                  onChange={handleHeroSwitch}
+                  renderTrigger={(selected) => (
+                    <>
+                      <span className="k-select-value">
+                        {heroSelectedBrand && (
+                          <span className="k-select-lead">
+                            <BrandGlyph brand={heroSelectedBrand} size={14} dark />
+                          </span>
+                        )}
+                        <span className="k-select-text">
+                          {selected ? selected.label : "Choose active model…"}
+                        </span>
+                      </span>
+                      <ChevronUpDownIcon size={12} className="k-select-chevron" />
+                    </>
                   )}
-                  {heroSwitcherGroups.map(({ entry, models }) => (
-                    <optgroup key={entry.id} label={entry.shortName}>
-                      {models.map((m) => (
-                        <option key={`${entry.id}::${m.id}`} value={`${entry.id}::${m.id}`}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                />
               )}
             </div>
           </section>

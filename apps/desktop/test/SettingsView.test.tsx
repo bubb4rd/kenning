@@ -186,7 +186,7 @@ describe("SettingsView", () => {
     expect(screen.getByText(/Routing through Anthropic/i)).toBeTruthy();
   });
 
-  it("switches across providers via the hero grouped model select and supports custom model IDs", async () => {
+  it("switches across providers via the hero grouped custom Select and supports custom model IDs", async () => {
     const user = userEvent.setup();
     mocks.keys.set("anthropic-api", "sk-ant-saved");
     let latest: AIConfig = {
@@ -197,12 +197,11 @@ describe("SettingsView", () => {
     };
 
     render(<Harness initialConfig={latest} onLatestConfig={(c) => (latest = c)} />);
-    await waitFor(() => {
-      expect(screen.getByLabelText(/Quick switch active provider and model/i)).toBeTruthy();
+    const heroTrigger = await screen.findByRole("combobox", {
+      name: /Quick switch active provider and model/i,
     });
-
-    const heroSelect = screen.getByLabelText(/Quick switch active provider and model/i) as HTMLSelectElement;
-    await user.selectOptions(heroSelect, "ollama::gemma3:4b");
+    await user.click(heroTrigger);
+    await user.click(await screen.findByRole("option", { name: /gemma3:4b/i }));
     expect(latest.activeProviderId).toBe("ollama");
     expect(latest.models.ollama).toBe("gemma3:4b");
 
@@ -216,6 +215,32 @@ describe("SettingsView", () => {
 
     expect(latest.customModels?.["anthropic-api"]).toContain("claude-custom-preview");
     expect(latest.models["anthropic-api"]).toBe("claude-custom-preview");
+  });
+
+  it("exposes selectable Claude models in both the hero Select and the Claude Code CLI drawer", async () => {
+    const user = userEvent.setup();
+    let latest: AIConfig = {
+      ...DEFAULT_AI_CONFIG,
+      activeProviderId: "claude-cli",
+      configuredProviders: { "claude-cli": true },
+      bridgeOptIn: { "claude-cli": true },
+    };
+
+    render(<Harness initialConfig={latest} onLatestConfig={(c) => (latest = c)} />);
+    const heroTrigger = await screen.findByRole("combobox", {
+      name: /Quick switch active provider and model/i,
+    });
+    expect(heroTrigger.textContent).toContain("Claude Sonnet");
+
+    await user.click(heroTrigger);
+    await user.click(await screen.findByRole("option", { name: /Claude Opus/i }));
+    expect(latest.models["claude-cli"]).toBe("opus");
+
+    // Expand Claude Code CLI drawer and verify per-model cards and custom model ID exist
+    const yourProviders = screen.getByRole("heading", { name: "Your providers" }).closest("section")!;
+    await user.click(within(yourProviders).getByRole("button", { name: "Expand Claude Code CLI" }));
+    expect(within(yourProviders).getByRole("button", { name: /Claude Haiku/i })).toBeTruthy();
+    expect(within(yourProviders).getByRole("button", { name: /Custom model ID/i })).toBeTruthy();
   });
 
   it("switches cleanly between Privacy, Study, and App & updates tabs", async () => {

@@ -90,9 +90,14 @@ export function getCliBridgeRunner(): CliBridgeRunner | undefined {
       const { invoke } = await import("@tauri-apps/api/core");
       return invoke<ProviderStatus>("detect_cli_bridge", { provider });
     },
-    async run(provider, prompt, jsonSchema): Promise<string> {
+    async run(provider, prompt, jsonSchema, model): Promise<string> {
       const { invoke } = await import("@tauri-apps/api/core");
-      return invoke<string>("run_cli_bridge", { provider, prompt, jsonSchema });
+      return invoke<string>("run_cli_bridge", {
+        provider,
+        prompt,
+        jsonSchema,
+        model: model ?? null,
+      });
     },
   };
 }

@@ -105,15 +105,17 @@ describe("AI provider adapters", () => {
     expect(chatCalls).toBe(2);
   });
 
-  it("invokes CLI bridge only when opted in, strips $schema metadata, and returns structured output", async () => {
+  it("invokes CLI bridge only when opted in, strips $schema metadata, forwards selected model, and returns structured output", async () => {
     const cfg = { ...DEFAULT_AI_CONFIG, bridgeOptIn: { "claude-cli": true } };
     let capturedSchema = "";
+    let capturedModel: string | undefined;
     const adapter = createProviderAdapter("claude-cli", cfg, {
       secrets: { getKey: async () => null },
       cliBridge: {
         detect: async () => ({ available: true, detail: "claude 1.x" }),
-        run: async (_bridgeId, _prompt, schema) => {
+        run: async (_bridgeId, _prompt, schema, model) => {
           capturedSchema = schema;
+          capturedModel = model;
           return JSON.stringify({ structured_output: { answer: "from-cli", score: 0.9 } });
         },
       },
@@ -122,6 +124,26 @@ describe("AI provider adapters", () => {
     const out = await adapter.generate({ system: "sys", prompt: "hi", schema: SampleSchema });
     expect(out).toEqual({ answer: "from-cli", score: 0.9 });
     expect(JSON.parse(capturedSchema)).not.toHaveProperty("$schema");
+    expect(capturedModel).toBe("sonnet");
+
+    // Explicit "default" omits --model so the CLI uses its own configured default.
+    const defaultCfg = {
+      ...cfg,
+      models: { "claude-cli": "default" },
+    };
+    let capturedDefaultModel: string | undefined = "sentinel";
+    const defaultAdapter = createProviderAdapter("claude-cli", defaultCfg, {
+      secrets: { getKey: async () => null },
+      cliBridge: {
+        detect: async () => ({ available: true, detail: "claude 1.x" }),
+        run: async (_bridgeId, _prompt, _schema, model) => {
+          capturedDefaultModel = model;
+          return JSON.stringify({ structured_output: { answer: "from-default", score: 1 } });
+        },
+      },
+    });
+    await defaultAdapter.generate({ system: "sys", prompt: "hi", schema: SampleSchema });
+    expect(capturedDefaultModel).toBeUndefined();
   });
 
   it("extracts fenced JSON and retries Zod failures over the locked-down ACP client", async () => {

@@ -242,15 +242,34 @@ fn detect_cli_bridge_sync(provider: &str) -> BridgeStatus {
     }
 }
 
+fn sanitize_cli_model(model: Option<&str>) -> Result<Option<&str>, String> {
+    let Some(raw) = model else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("default") {
+        return Ok(None);
+    }
+    if trimmed.starts_with('-')
+        || !trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '/'))
+    {
+        return Err("Invalid CLI model identifier".into());
+    }
+    Ok(Some(trimmed))
+}
+
 /// Runs the user's own CLI in an empty temp directory with tools disabled (plan §10a).
 #[tauri::command]
 async fn run_cli_bridge(
     provider: String,
     prompt: String,
     json_schema: String,
+    model: Option<String>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        run_cli_bridge_sync(&provider, &prompt, &json_schema)
+        run_cli_bridge_sync(&provider, &prompt, &json_schema, model.as_deref())
     })
     .await
     .map_err(|e| format!("CLI task failed: {e}"))?
@@ -260,7 +279,9 @@ fn run_cli_bridge_sync(
     provider: &str,
     prompt: &str,
     json_schema: &str,
+    model: Option<&str>,
 ) -> Result<String, String> {
+    let resolved_model = sanitize_cli_model(model)?;
     let sandbox = SandboxDir::new("kenning-bridge")?;
 
     let cmd = match provider {
@@ -278,6 +299,9 @@ fn run_cli_bridge_sync(
                     "--tools",
                     "",
                 ]);
+            if let Some(m) = resolved_model {
+                c.args(["--model", m]);
+            }
             c
         }
         "codex-cli" => {
@@ -293,8 +317,11 @@ fn run_cli_bridge_sync(
                     "read-only",
                     "--output-schema",
                 ])
-                .arg(&schema_path)
-                .arg(prompt);
+                .arg(&schema_path);
+            if let Some(m) = resolved_model {
+                c.args(["--model", m]);
+            }
+            c.arg(prompt);
             c
         }
         _ => return Err("Only claude-cli and codex-cli bridges are permitted".into()),
@@ -700,6 +727,20 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cli_model_sanitization_allows_aliases_and_rejects_flags() {
+        assert_eq!(sanitize_cli_model(None).unwrap(), None);
+        assert_eq!(sanitize_cli_model(Some("")).unwrap(), None);
+        assert_eq!(sanitize_cli_model(Some("default")).unwrap(), None);
+        assert_eq!(sanitize_cli_model(Some("sonnet")).unwrap(), Some("sonnet"));
+        assert_eq!(
+            sanitize_cli_model(Some("claude-sonnet-4-6")).unwrap(),
+            Some("claude-sonnet-4-6")
+        );
+        assert!(sanitize_cli_model(Some("--dangerously-skip-permissions")).is_err());
+        assert!(sanitize_cli_model(Some("sonnet; rm -rf /")).is_err());
+    }
 
     #[test]
     fn acp_command_validation_blocks_gemini_and_shell_metachars() {

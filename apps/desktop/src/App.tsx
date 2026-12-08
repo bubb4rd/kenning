@@ -37,7 +37,6 @@ import {
   ChevronRightIcon,
   ChevronUpDownIcon,
   ClipboardCheckIcon,
-  CpuIcon,
   Emblem,
   emblemForPack,
   FileTextIcon,
@@ -55,6 +54,7 @@ import {
   SearchIcon,
   Segmented,
   Select,
+  ShieldCheckIcon,
   SidebarIcon,
   StatusBadge,
   StreakPill,
@@ -68,6 +68,7 @@ import {
 import { loadAIConfig, saveAIConfig } from "./aiRuntime.ts";
 import { loadBundledPacks } from "./bundledPacks.ts";
 import { objectiveGroups, ORIGIN_SHORT } from "./pickerOptions.tsx";
+import { BrandGlyph, BrandSvgDefs, PROVIDER_TO_BRAND } from "./ProviderBrandLogos.tsx";
 import { TodayView } from "./TodayView.tsx";
 import { openRepository, type StorageHandle } from "./storage.ts";
 import { TutorDrawer } from "./TutorDrawer.tsx";
@@ -1250,13 +1251,18 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     !aiConfig.disabledProviders?.[aiConfig.activeProviderId]
       ? PROVIDER_CATALOG.find((p) => p.id === aiConfig.activeProviderId) ?? null
       : null;
+  const activeAiModelId = activeAiEntry
+    ? aiConfig.models[activeAiEntry.id]?.trim() || activeAiEntry.defaultModel
+    : null;
+  const activeAiModelLabel = activeAiEntry && activeAiModelId
+    ? activeAiEntry.presetModels.find((m) => m.id === activeAiModelId)?.label ?? activeAiModelId
+    : null;
   const aiOff = !activeAiEntry;
   const aiStatusLabel = aiConfig.noAiMode
     ? "No-AI mode"
     : activeAiEntry
-      ? `AI: ${activeAiEntry.shortName}`
+      ? `${activeAiEntry.shortName} · ${activeAiModelLabel}`
       : "Offline (no AI)";
-  const aiStatusShort = aiConfig.noAiMode ? "No-AI" : activeAiEntry ? activeAiEntry.shortName : "Offline";
   const currentNav = NAV_ITEMS.find((n) => n.id === tab) ?? NAV_ITEMS[0]!;
   const solvedCount = examItems.filter((i) => results[i.id]?.correct).length;
   const tabNeedsStorage =
@@ -1279,22 +1285,33 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     <button
       type="button"
       className={`foot-row foot-settings ${tab === "settings" ? "is-active" : ""} ${aiOff ? "is-quiet" : "is-live"}`}
+      aria-label={`${SETTINGS_ENTRY.label}: ${aiStatusLabel}`}
       aria-current={tab === "settings" ? "page" : undefined}
       onClick={() => requestTab("settings")}
       /* tells-ok: fake-shortcut Cmd+, opens this screen via global keydown listener */
       title={!sidebarCollapsed ? `${SETTINGS_ENTRY.label}: ${aiStatusLabel} (${MOD_GLYPH},)` : undefined}
     >
       <GearIcon size={15} />
-      <span className="foot-text">{SETTINGS_ENTRY.label}</span>
-      <span className="foot-status" title={!sidebarCollapsed ? aiStatusLabel : undefined}>
-        {aiOff ? <WifiOffIcon size={12} /> : <CpuIcon size={12} />}
-        <span>{aiStatusShort}</span>
-      </span>
+      <span className="foot-ai-sep" aria-hidden="true" />
+      {activeAiEntry ? (
+        <span className="foot-ai-active">
+          <span className="foot-ai-logo" aria-hidden="true">
+            <BrandGlyph brand={PROVIDER_TO_BRAND[activeAiEntry.id]} size={13} />
+          </span>
+          <span className="foot-ai-model">{activeAiModelLabel}</span>
+        </span>
+      ) : (
+        <span className="foot-status">
+          {aiConfig.noAiMode ? <ShieldCheckIcon size={12} /> : <WifiOffIcon size={12} />}
+          <span>{aiConfig.noAiMode ? "No-AI mode" : "Offline"}</span>
+        </span>
+      )}
     </button>
   );
 
   return (
     <div className={`app ${sidebarCollapsed ? "is-collapsed" : ""}`}>
+      <BrandSvgDefs />
       <a
         className="skip-link"
         href="#main"
