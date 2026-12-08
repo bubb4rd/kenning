@@ -23,7 +23,7 @@ import {
   type Origin,
   type ReviewCard,
 } from "@kenning/core";
-import type { AIConfig } from "@kenning/ai";
+import { PROVIDER_CATALOG, type AIConfig } from "@kenning/ai";
 import { syncBundledPack, type ItemReportInput, type Repository } from "@kenning/storage";
 import {
   AlertCircleIcon,
@@ -1211,7 +1211,6 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
           updateAiConfig({
             ...aiConfig,
             noAiMode: !aiConfig.noAiMode,
-            activeProviderId: !aiConfig.noAiMode ? null : aiConfig.activeProviderId,
           }),
       },
       ...exam.objectives.map((o) => ({
@@ -1227,13 +1226,19 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   }, [packs, pack.id, sidebarCollapsed, aiConfig, updateAiConfig, exam.objectives, requestTab, guardExamNav, practiceObjective]);
 
   const packEmblem = emblemForPack(pack.id, pack.title);
-  const aiOff = aiConfig.noAiMode || !aiConfig.activeProviderId;
+  const activeAiEntry =
+    !aiConfig.noAiMode &&
+    aiConfig.activeProviderId &&
+    !aiConfig.disabledProviders?.[aiConfig.activeProviderId]
+      ? PROVIDER_CATALOG.find((p) => p.id === aiConfig.activeProviderId) ?? null
+      : null;
+  const aiOff = !activeAiEntry;
   const aiStatusLabel = aiConfig.noAiMode
     ? "No-AI mode"
-    : aiConfig.activeProviderId
-      ? `AI: ${aiConfig.activeProviderId}`
+    : activeAiEntry
+      ? `AI: ${activeAiEntry.shortName}`
       : "Offline (no AI)";
-  const aiStatusShort = aiConfig.noAiMode ? "No-AI" : aiConfig.activeProviderId ? "AI on" : "Offline";
+  const aiStatusShort = aiConfig.noAiMode ? "No-AI" : activeAiEntry ? activeAiEntry.shortName : "Offline";
   const currentNav = NAV_ITEMS.find((n) => n.id === tab) ?? NAV_ITEMS[0]!;
   const solvedCount = examItems.filter((i) => results[i.id]?.correct).length;
   const tabNeedsStorage =

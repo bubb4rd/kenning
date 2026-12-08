@@ -1,12 +1,14 @@
 import {
   createProviderAdapter,
   DEFAULT_AI_CONFIG,
+  testProviderConnection,
   type AcpClientRunner,
   type AIConfig,
   type AIProvider,
   type CliBridgeRunner,
   type ProviderId,
   type ProviderStatus,
+  type ProviderTestResult,
   type SecretResolver,
 } from "@kenning/ai";
 
@@ -32,6 +34,10 @@ export function loadAIConfig(): AIConfig {
       baseUrls: parsed.baseUrls ?? {},
       bridgeOptIn: parsed.bridgeOptIn ?? {},
       killSwitches: parsed.killSwitches ?? {},
+      disabledProviders: parsed.disabledProviders ?? {},
+      disabledModels: parsed.disabledModels ?? {},
+      customModels: parsed.customModels ?? {},
+      configuredProviders: parsed.configuredProviders ?? {},
     };
   } catch {
     return { ...DEFAULT_AI_CONFIG };
@@ -110,5 +116,18 @@ export function buildProvider(providerId: ProviderId, config: AIConfig): AIProvi
     secrets: desktopSecrets,
     cliBridge: getCliBridgeRunner(),
     acp: getAcpClientRunner(),
+  });
+}
+
+export async function verifyProviderConnection(
+  providerId: ProviderId,
+  config: AIConfig,
+  overrideKey?: string,
+): Promise<ProviderTestResult> {
+  return testProviderConnection(providerId, config, {
+    secrets: desktopSecrets,
+    cliBridge: getCliBridgeRunner(),
+    acp: getAcpClientRunner(),
+    overrideKey,
   });
 }

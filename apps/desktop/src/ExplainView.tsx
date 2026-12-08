@@ -96,7 +96,10 @@ export function ExplainView({
     if (onMasteryChanged) await onMasteryChanged();
   };
 
-  const canUseAi = !aiConfig.noAiMode && aiConfig.activeProviderId !== null;
+  const canUseAi =
+    !aiConfig.noAiMode &&
+    aiConfig.activeProviderId !== null &&
+    !aiConfig.disabledProviders?.[aiConfig.activeProviderId];
 
   const handleGradeWithAi = async () => {
     if (!canUseAi || !aiConfig.activeProviderId || !draft.trim()) return;

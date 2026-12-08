@@ -38,7 +38,12 @@ export function useRephrase(aiConfig: AIConfig): RephraseController {
   const [state, setState] = useState<RephraseState>(IDLE);
   const tokenRef = useRef(0);
 
-  const providerId = aiConfig.noAiMode ? null : aiConfig.activeProviderId;
+  const providerId =
+    aiConfig.noAiMode ||
+    !aiConfig.activeProviderId ||
+    aiConfig.disabledProviders?.[aiConfig.activeProviderId]
+      ? null
+      : aiConfig.activeProviderId;
   const configRef = useRef(aiConfig);
   configRef.current = aiConfig;
 
