@@ -1,6 +1,6 @@
 [package]
 name = "kenning"
-version = "0.5.3"
+version = "0.5.4"
 description = "Kenning study engine"
 license = "MIT"
 edition = "2021"
