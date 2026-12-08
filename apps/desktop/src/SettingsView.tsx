@@ -21,11 +21,15 @@ import {
   ChevronUpDownIcon,
   Kbd,
   Markdown,
+  MonitorIcon,
+  MoonIcon,
   PlusIcon,
   RefreshIcon,
   SearchIcon,
+  Segmented,
   Select,
   ShieldCheckIcon,
+  SunIcon,
   Switch,
   TerminalIcon,
   WifiOffIcon,
@@ -50,6 +54,7 @@ import {
   ProviderLogoTile,
   RouteFlowDiagram,
 } from "./ProviderBrandLogos.tsx";
+import type { ResolvedTheme, ThemePreference } from "./theme.ts";
 import {
   checkForAppUpdate,
   getAppVersion,
@@ -246,12 +251,18 @@ export function SettingsView({
   onChange,
   singleKeyShortcuts = true,
   onSingleKeyShortcutsChange,
+  theme = "system",
+  resolvedTheme = "light",
+  onThemeChange,
   onDetectedModels,
 }: {
   config: AIConfig;
   onChange: (next: AIConfig) => void;
   singleKeyShortcuts?: boolean;
   onSingleKeyShortcutsChange?: (v: boolean) => void;
+  theme?: ThemePreference;
+  resolvedTheme?: ResolvedTheme;
+  onThemeChange?: (next: ThemePreference) => void;
   onDetectedModels?: (updates: Partial<Record<ProviderId, DetectedModelEntry[]>>) => void;
 }) {
   const noAiId = useId();
@@ -1884,6 +1895,45 @@ export function SettingsView({
           aria-labelledby={`${tabBaseId}-tab-updates`}
           className="st-panel"
         >
+          <section className="sheet">
+            <div className="st-sheet-head">
+              <div>
+                <h2 className="sheet-title">Appearance</h2>
+                <p className="st-sheet-sub">
+                  Choose how Kenning looks. System follows your macOS or Windows appearance automatically.
+                </p>
+              </div>
+            </div>
+
+            <div className="st-kv-list">
+              <div className="st-kv-row st-theme-row">
+                <div>
+                  <div className="st-kv-title">Theme</div>
+                  <p className="st-kv-desc">
+                    {theme === "system"
+                      ? `Following system appearance (${resolvedTheme === "dark" ? "Dark" : "Light"}).`
+                      : theme === "dark"
+                        ? "Always use the warm dark studio palette."
+                        : "Always use the daylight archival paper palette."}
+                  </p>
+                </div>
+                <div className="st-theme-control">
+                  <Segmented<ThemePreference>
+                    label="Theme"
+                    size="sm"
+                    value={theme}
+                    onChange={(next) => onThemeChange?.(next)}
+                    options={[
+                      { value: "system", label: "System", icon: <MonitorIcon size={14} /> },
+                      { value: "light", label: "Light", icon: <SunIcon size={14} /> },
+                      { value: "dark", label: "Dark", icon: <MoonIcon size={14} /> },
+                    ]}
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+
           <section className="sheet">
             <div className="st-sheet-head">
               <div>

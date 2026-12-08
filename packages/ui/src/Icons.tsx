@@ -545,8 +545,8 @@ export const SparkleIcon: React.FC<IconProps> = ({ size = 15, className }) => (
   </svg>
 );
 
-export const SunIcon: React.FC<IconProps> = ({ size = 15 }) => (
-  <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+export const SunIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" className={className}>
     <circle cx="10" cy="10" r="3.4" stroke="currentColor" strokeWidth="1.6" />
     <path
       d="M10 2.6v1.9M10 15.5v1.9M2.6 10h1.9M15.5 10h1.9M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M15.2 4.8l-1.3 1.3M6.1 13.9l-1.3 1.3"
@@ -554,5 +554,24 @@ export const SunIcon: React.FC<IconProps> = ({ size = 15 }) => (
       strokeWidth="1.6"
       strokeLinecap="round"
     />
+  </svg>
+);
+
+export const MoonIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" className={className}>
+    <path
+      d="M16.2 12.2A6.4 6.4 0 0 1 7.8 3.8a6.6 6.6 0 1 0 8.4 8.4z"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+export const MonitorIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" className={className}>
+    <rect x="2.6" y="3.5" width="14.8" height="10.2" rx="1.8" stroke="currentColor" strokeWidth="1.6" />
+    <path d="M7.2 16.5h5.6M10 13.7v2.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );

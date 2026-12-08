@@ -23,7 +23,7 @@ button {
 
 button:hover:not(:disabled) {
   background: var(--bg-canvas);
-  border-color: #b8b8ae;
+  border-color: var(--border-hover);
 }
 
 button:active:not(:disabled) {
@@ -103,7 +103,7 @@ code {
 
 /* Inline code inside pack prose. Translucent so it sits on tinted choices and feedback alike. */
 .k-code {
-  background: rgba(20, 20, 19, 0.06);
+  background: var(--bg-code-inline);
   overflow-wrap: anywhere;
 }
 
@@ -144,18 +144,18 @@ pre code {
 .k-btn-primary,
 .k-primary {
   background: var(--accent-cobalt);
-  border-color: #6d28d9;
+  border-color: var(--accent-cobalt-hover);
   color: #ffffff;
   font-weight: 500;
   box-shadow:
     var(--shadow-key-primary),
-    0 1px 2px rgba(124, 58, 237, 0.24);
+    0 1px 2px var(--accent-violet-glow);
 }
 
 .k-btn-primary:hover:not(:disabled),
 .k-primary:hover:not(:disabled) {
   background: var(--accent-cobalt-hover);
-  border-color: #5b21b6;
+  border-color: var(--accent-violet-border-strong);
 }
 
 .k-btn-secondary,
@@ -169,7 +169,7 @@ pre code {
 .k-btn-secondary:hover:not(:disabled),
 .k-secondary:hover:not(:disabled) {
   background: var(--bg-canvas);
-  border-color: #b8b8ae;
+  border-color: var(--border-hover);
 }
 
 .k-btn-quiet {
@@ -180,7 +180,7 @@ pre code {
 }
 
 .k-btn-quiet:hover:not(:disabled) {
-  background: rgba(20, 20, 19, 0.05);
+  background: var(--bg-hover);
   border-color: transparent;
   color: var(--ink-primary);
 }
@@ -204,7 +204,7 @@ pre code {
 .k-btn-kbd {
   margin-left: 2px;
   padding: 0 5px;
-  border: 1px solid rgba(20, 20, 19, 0.14);
+  border: 1px solid var(--border-ghost);
   border-radius: 4px;
   background: transparent;
   font-family: var(--font-mono);
@@ -230,7 +230,7 @@ pre code {
 }
 
 .k-icon-btn:hover:not(:disabled) {
-  background: rgba(20, 20, 19, 0.05);
+  background: var(--bg-hover);
   color: var(--ink-primary);
 }
 
@@ -420,9 +420,9 @@ pre code {
 }
 
 .k-prov-ai-rephrased {
-  background: #eef6ff;
-  color: #0369a1;
-  border: 1px solid #bae6fd;
+  background: var(--sem-sky-soft);
+  color: var(--sem-sky);
+  border: 1px solid var(--sem-sky-border);
   font-weight: 600;
 }
 
@@ -860,7 +860,7 @@ pre code {
 
 .k-switch.is-on {
   background: var(--accent-cobalt);
-  border-color: #6d28d9;
+  border-color: var(--accent-cobalt-hover);
 }
 
 .k-switch-knob {
@@ -1212,8 +1212,8 @@ pre code {
 }
 
 .k-choice.k-opt-right .k-choice-key {
-  background: var(--sem-emerald);
-  border-color: var(--sem-emerald);
+  background: var(--sem-emerald-fill);
+  border-color: var(--sem-emerald-fill);
   color: #ffffff;
 }
 
@@ -2217,7 +2217,7 @@ tr.k-fail,
 }
 
 .k-pin-idle > text {
-  fill: var(--accent-cobalt);
+  fill: var(--accent-cobalt-text);
 }
 
 .k-pin-active > circle {
@@ -2239,8 +2239,8 @@ tr.k-fail,
 }
 
 .k-pin-pass > circle {
-  fill: var(--sem-emerald);
-  stroke: var(--sem-emerald);
+  fill: var(--sem-emerald-fill);
+  stroke: var(--sem-emerald-fill);
 }
 
 .k-pin-pass > text {
@@ -2264,11 +2264,11 @@ tr.k-fail,
 }
 
 .k-pin-badge.is-pass circle {
-  fill: var(--sem-emerald);
+  fill: var(--sem-emerald-fill);
 }
 
 .k-pin-badge.is-fail circle {
-  fill: var(--sem-rose);
+  fill: var(--sem-rose-fill);
 }
 
 .k-pin-badge text {
@@ -3012,7 +3012,7 @@ tr.k-fail,
 }
 
 .k-hint-narrow-btn:hover:not(:disabled) {
-  background: #ffffff;
+  background: var(--bg-surface);
   border-color: var(--sem-amber);
   transform: translateY(-1px);
 }
@@ -3111,7 +3111,7 @@ tr.k-fail,
   padding: 0 8px;
   margin-left: 4px;
   border-radius: var(--radius-sm);
-  background: rgba(15, 157, 104, 0.14);
+  background: var(--sem-emerald-wash);
   color: var(--sem-emerald);
   font-size: var(--type-micro);
   font-weight: 600;
@@ -3234,7 +3234,7 @@ tr.k-fail,
 .k-retry-bar {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(20, 20, 19, 0.08);
+  border-top: 1px solid var(--border-divider-soft);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -3526,13 +3526,13 @@ tr.k-fail,
   color: transparent;
   background: linear-gradient(
     90deg,
-    #4c4c46 0%,
-    #4c4c46 32%,
-    #141413 46%,
-    #5b38b5 50%,
-    #141413 54%,
-    #4c4c46 68%,
-    #4c4c46 100%
+    var(--rephrase-shimmer-base) 0%,
+    var(--rephrase-shimmer-base) 32%,
+    var(--rephrase-shimmer-mid) 46%,
+    var(--rephrase-shimmer-peak) 50%,
+    var(--rephrase-shimmer-mid) 54%,
+    var(--rephrase-shimmer-base) 68%,
+    var(--rephrase-shimmer-base) 100%
   );
   background-size: 280% 100%;
   -webkit-background-clip: text;
@@ -3603,7 +3603,7 @@ tr.k-fail,
 
 .k-rephrase-cancel-link:hover {
   color: var(--ink-primary);
-  background: rgba(20, 20, 19, 0.045);
+  background: var(--bg-hover);
   box-shadow: none;
 }
 

@@ -39,6 +39,8 @@ import {
   KenningEmblem,
   LibraryIcon,
   MessageIcon,
+  MonitorIcon,
+  MoonIcon,
   PencilIcon,
   SearchIcon,
   Select,
@@ -67,6 +69,15 @@ import {
 import { BrandGlyph, BrandSvgDefs, PROVIDER_TO_BRAND } from "./ProviderBrandLogos.tsx";
 import { TodayView } from "./TodayView.tsx";
 import { openRepository, type StorageHandle } from "./storage.ts";
+import {
+  applyThemePreference,
+  getSystemTheme,
+  normalizeThemePreference,
+  resolveTheme,
+  subscribeSystemTheme,
+  type ResolvedTheme,
+  type ThemePreference,
+} from "./theme.ts";
 import { TutorProvider } from "./tutor/TutorContext.tsx";
 import { ToolbarTutorToggle, TutorPanel } from "./tutor/TutorPanel.tsx";
 
@@ -166,6 +177,7 @@ interface UiPrefs {
   packId?: string;
   examCode?: string;
   sidebarCollapsed?: boolean;
+  theme?: ThemePreference;
 }
 
 function loadUiPrefs(): UiPrefs {
@@ -234,6 +246,7 @@ interface PaletteCommand {
   label: string;
   Icon: React.FC<{ size?: number }>;
   hint?: string;
+  keywords?: string;
   run: () => void;
 }
 
@@ -270,7 +283,8 @@ function CommandPalette({
       (c) =>
         c.label.toLowerCase().includes(q) ||
         c.group.toLowerCase().includes(q) ||
-        (c.hint ?? "").toLowerCase().includes(q),
+        (c.hint ?? "").toLowerCase().includes(q) ||
+        (c.keywords ?? "").toLowerCase().includes(q),
     );
   }, [commands, query]);
 
@@ -605,6 +619,22 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(Boolean(savedPrefs.sidebarCollapsed));
 
+  const [theme, setThemeState] = useState<ThemePreference>(() => normalizeThemePreference(savedPrefs.theme));
+  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => getSystemTheme());
+  const resolvedTheme = resolveTheme(theme, systemTheme);
+
+  useLayoutEffect(() => {
+    applyThemePreference(theme, systemTheme);
+  }, [theme, systemTheme]);
+
+  useEffect(() => subscribeSystemTheme(setSystemTheme), []);
+
+  const updateTheme = useCallback((next: ThemePreference) => {
+    setThemeState(next);
+    const current = loadUiPrefs();
+    saveUiPrefs({ ...current, theme: next });
+  }, []);
+
   // Single-key study shortcuts preference (WCAG 2.1.4 opt-out)
   const [singleKeyShortcuts, setSingleKeyShortcuts] = useState<boolean>(() => {
     try {
@@ -700,11 +730,11 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pack.exams is derived from pack.id
   }, [pack.id]);
 
-  // Reopen on the same pack, exam and sidebar state next launch.
+  // Reopen on the same pack, exam, sidebar and theme state next launch.
   useEffect(() => {
     if (!storage) return;
-    saveUiPrefs({ packId: pack.id, examCode: exam.code, sidebarCollapsed });
-  }, [storage, pack.id, exam.code, sidebarCollapsed]);
+    saveUiPrefs({ packId: pack.id, examCode: exam.code, sidebarCollapsed, theme });
+  }, [storage, pack.id, exam.code, sidebarCollapsed, theme]);
 
   // Global keyboard shortcuts (Cmd/Ctrl+K palette, Cmd/Ctrl+\ sidebar, Cmd/Ctrl+[ / ] history, Cmd/Ctrl+1..9 and Cmd/Ctrl+, tabs)
   useEffect(() => {
@@ -982,6 +1012,33 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             noAiMode: !aiConfig.noAiMode,
           }),
       },
+      {
+        id: "act-theme-light",
+        group: "Actions",
+        label: "Switch to light mode",
+        Icon: SunIcon,
+        hint: theme === "light" ? "Active" : undefined,
+        keywords: "theme appearance color light mode",
+        run: () => updateTheme("light"),
+      },
+      {
+        id: "act-theme-dark",
+        group: "Actions",
+        label: "Switch to dark mode",
+        Icon: MoonIcon,
+        hint: theme === "dark" ? "Active" : undefined,
+        keywords: "theme appearance color dark mode",
+        run: () => updateTheme("dark"),
+      },
+      {
+        id: "act-theme-system",
+        group: "Actions",
+        label: "Use system theme",
+        Icon: MonitorIcon,
+        hint: theme === "system" ? `Active (${resolvedTheme === "dark" ? "Dark" : "Light"})` : undefined,
+        keywords: "theme appearance color system auto mode",
+        run: () => updateTheme("system"),
+      },
       ...exam.objectives.map((o) => ({
         id: `obj-${o.id}`,
         group: "Objectives" as const,
@@ -999,6 +1056,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     sidebarCollapsed,
     aiConfig,
     updateAiConfig,
+    theme,
+    resolvedTheme,
+    updateTheme,
     exam.objectives,
     requestTab,
     guardExamNav,
@@ -1586,6 +1646,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     onChange={updateAiConfig}
                     singleKeyShortcuts={singleKeyShortcuts}
                     onSingleKeyShortcutsChange={updateSingleKeyShortcuts}
+                    theme={theme}
+                    resolvedTheme={resolvedTheme}
+                    onThemeChange={updateTheme}
                     onDetectedModels={(updates) =>
                       setDetectedModelsByProvider((prev) => ({ ...prev, ...updates }))
                     }
