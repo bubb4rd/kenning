@@ -1282,8 +1282,8 @@
         },
         {
           "id": "2",
-          "text": "Shorter lease duration",
-          "why": "A shorter lease only changes renewal timing."
+          "text": "Shorter DHCP lease duration",
+          "why": "A shorter lease only changes renewal timing and does not pin an address."
         }
       ],
       "answer": "1"
@@ -2369,8 +2369,8 @@
         },
         {
           "id": "1",
-          "text": "Replace the monitor stand",
-          "why": "A stand has no effect on the display driver."
+          "text": "Install the newest beta display driver",
+          "why": "A beta driver adds more untested change; rolling back to the last stable version is the targeted fix."
         },
         {
           "id": "2",
@@ -8134,8 +8134,8 @@
         },
         {
           "id": "d",
-          "text": "In-plane switching (IPS) edge-lit panel",
-          "why": "IPS delivers wide viewing angles and accurate color, yet it requires a backlight layer and cannot turn pixels fully off."
+          "text": "Mini-LED (light-emitting diode) backlit LCD panel",
+          "why": "Mini-LED panels dim zones of a separate backlight; the LCD pixels themselves never emit light."
         }
       ],
       "answer": "a",
@@ -20517,6 +20517,198 @@
         }
       ],
       "explanation": "Resilient small-office IT operations pair 3-2-1 immutable offsite backups and tested restores with UPS battery protection for servers, wall AC power (never UPS battery) for laser printers, and Class C fire extinguishers in server closets."
+    },
+    {
+      "id": "aplus-c2-mcq-app-install-requirements",
+      "objectives": [
+        "220-1202:1.10"
+      ],
+      "concepts": [
+        "objective-1.10"
+      ],
+      "difficulty": 0.4,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "anthropic",
+        "packVersion": "aplus-1201-1202@0.5.0",
+        "createdAt": "2026-12-07T20:00:00Z",
+        "sourceRef": {
+          "title": "CompTIA A+ (220-1201 & 220-1202) Exam Objectives",
+          "publisher": "CompTIA",
+          "url": "https://www.comptia.org/certifications/a"
+        }
+      },
+      "type": "mcq.single",
+      "explanation": "Check system requirements (CPU, RAM, GPU, storage, OS version and architecture) before installing an application.",
+      "stem": "A design team needs a new 3D modeling suite. Before deploying it, what should the technician confirm first?",
+      "choices": [
+        {
+          "id": "0",
+          "text": "The workstations meet the vendor's RAM, GPU, and OS requirements",
+          "why": "Hardware and OS compatibility must be confirmed before installation, or the suite may not run."
+        },
+        {
+          "id": "1",
+          "text": "The desktop wallpaper matches the corporate theme",
+          "why": "Wallpaper has no bearing on whether an application can run."
+        },
+        {
+          "id": "2",
+          "text": "Every user has a personal printer attached",
+          "why": "Printers are unrelated to meeting an application's system requirements."
+        },
+        {
+          "id": "3",
+          "text": "The monitors are all the same brand",
+          "why": "Monitor brand does not determine whether software is supported."
+        }
+      ],
+      "answer": "0"
+    },
+    {
+      "id": "aplus-c2-mcq-cloud-sync-files",
+      "objectives": [
+        "220-1202:1.11"
+      ],
+      "concepts": [
+        "objective-1.11"
+      ],
+      "difficulty": 0.45,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "anthropic",
+        "packVersion": "aplus-1201-1202@0.5.0",
+        "createdAt": "2026-12-07T20:00:00Z",
+        "sourceRef": {
+          "title": "CompTIA A+ (220-1201 & 220-1202) Exam Objectives",
+          "publisher": "CompTIA",
+          "url": "https://www.comptia.org/certifications/a"
+        }
+      },
+      "type": "mcq.single",
+      "explanation": "Cloud productivity suites rely on a signed-in sync client; check that it is running before troubleshooting deeper.",
+      "stem": "A user edits a spreadsheet on a laptop, but the changes never appear on their phone. Both devices use the same cloud productivity account. What should the technician check first?",
+      "choices": [
+        {
+          "id": "0",
+          "text": "Whether the sync client on the laptop is signed in and running",
+          "why": "If the sync client is paused or signed out, local edits never upload to the cloud."
+        },
+        {
+          "id": "1",
+          "text": "Whether the phone's screen brightness is set too low",
+          "why": "Brightness does not affect whether files sync."
+        },
+        {
+          "id": "2",
+          "text": "Whether the laptop has a discrete graphics card",
+          "why": "Graphics hardware does not control cloud storage."
+        },
+        {
+          "id": "3",
+          "text": "Whether the phone is charging over USB-C",
+          "why": "Charging state does not block file synchronization."
+        }
+      ],
+      "answer": "0"
+    },
+    {
+      "id": "aplus-c2-mcq-wpa3-sae",
+      "objectives": [
+        "220-1202:2.3"
+      ],
+      "concepts": [
+        "objective-2.3"
+      ],
+      "difficulty": 0.5,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "anthropic",
+        "packVersion": "aplus-1201-1202@0.5.0",
+        "createdAt": "2026-12-07T20:00:00Z",
+        "sourceRef": {
+          "title": "CompTIA A+ (220-1201 & 220-1202) Exam Objectives",
+          "publisher": "CompTIA",
+          "url": "https://www.comptia.org/certifications/a"
+        }
+      },
+      "type": "mcq.single",
+      "explanation": "WPA3-Personal uses SAE, which protects the passphrase from offline dictionary attacks even if the handshake is captured.",
+      "stem": "A small office wants its wireless network to resist offline dictionary attacks against the shared passphrase. Which option should the technician choose?",
+      "choices": [
+        {
+          "id": "0",
+          "text": "WPA3-Personal using SAE",
+          "why": "SAE (Simultaneous Authentication of Equals) replaces the PSK handshake and resists offline dictionary attacks."
+        },
+        {
+          "id": "1",
+          "text": "WPA2-Personal using TKIP",
+          "why": "TKIP is deprecated and the WPA2 four-way handshake can be captured for offline guessing."
+        },
+        {
+          "id": "2",
+          "text": "WEP with a 128-bit key",
+          "why": "WEP is broken and can be cracked in minutes."
+        },
+        {
+          "id": "3",
+          "text": "An open network with MAC filtering",
+          "why": "MAC addresses are easily spoofed and an open network has no encryption."
+        }
+      ],
+      "answer": "0"
+    },
+    {
+      "id": "aplus-c2-mcq-ai-hallucination",
+      "objectives": [
+        "220-1202:4.10"
+      ],
+      "concepts": [
+        "objective-4.10"
+      ],
+      "difficulty": 0.4,
+      "provenance": {
+        "origin": "kenning_curated",
+        "method": "ai_generated",
+        "provider": "anthropic",
+        "packVersion": "aplus-1201-1202@0.5.0",
+        "createdAt": "2026-12-07T20:00:00Z",
+        "sourceRef": {
+          "title": "CompTIA A+ (220-1201 & 220-1202) Exam Objectives",
+          "publisher": "CompTIA",
+          "url": "https://www.comptia.org/certifications/a"
+        }
+      },
+      "type": "mcq.single",
+      "explanation": "AI hallucinations are confident but incorrect or fabricated outputs; verify AI answers against authoritative sources.",
+      "stem": "A help desk chatbot confidently cites a company policy that does not exist. What is this behavior called?",
+      "choices": [
+        {
+          "id": "0",
+          "text": "Hallucination",
+          "why": "Generative models can produce fluent, confident output that is factually wrong or invented."
+        },
+        {
+          "id": "1",
+          "text": "Overclocking",
+          "why": "Overclocking raises processor speed beyond rated limits; it is a hardware term."
+        },
+        {
+          "id": "2",
+          "text": "Phishing",
+          "why": "Phishing is a social engineering attack by a person, not a model output error."
+        },
+        {
+          "id": "3",
+          "text": "Throttling",
+          "why": "Throttling reduces performance to manage heat or usage limits."
+        }
+      ],
+      "answer": "0"
     }
   ]
 }
