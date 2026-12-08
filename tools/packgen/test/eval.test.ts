@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Item, Pack } from "@kenning/core";
+import rawAPlus from "../../../packs/aplus/pack.json";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
 import { createKpackBundle } from "../src/bundle.ts";
 import { formatEvalMarkdown, formatEvalTerminal } from "../src/eval/report.ts";
@@ -258,5 +259,97 @@ describe("kenning-eval Tier 1 static rules", () => {
     const md = formatEvalMarkdown(full);
     expect(term).toContain("kenning-eval · Security+ (SY0-701)");
     expect(md).toContain("# kenning-eval Report");
+  });
+
+  it("catches mcq/length-bias above 1.35x (>=12 char delta) without flagging short acronyms", () => {
+    const biased = cleanMcq("q-len-bias", {
+      choices: [
+        {
+          id: "a",
+          text: "Configure stateful packet filtering allowlist rules on the boundary gateway",
+          why: "Correct. Stateful firewall allowlists restrict inbound database ports.",
+        },
+        { id: "b", text: "Public DNS wildcard record", why: "DNS wildcard records map hostnames and do not filter ports." },
+        { id: "c", text: "Browser cookie SameSite flag", why: "SameSite cookies defend against CSRF rather than TCP sockets." },
+        { id: "d", text: "Endpoint full-disk encryption", why: "Disk encryption protects data at rest rather than live flows." },
+      ],
+      answer: "a",
+    });
+    const shortAcronym = cleanMcq("q-len-acronym", {
+      stem: "Which protocol secures standard web traffic over TLS on TCP port 443?",
+      choices: [
+        { id: "a", text: "HTTPS", why: "Correct. HTTPS wraps HTTP inside TLS on TCP 443." },
+        { id: "b", text: "FTP", why: "FTP transfers files over TCP 20/21 without TLS by default." },
+        { id: "c", text: "SSH", why: "SSH provides encrypted remote shell sessions on TCP 22." },
+        { id: "d", text: "DNS", why: "DNS resolves domain names over UDP/TCP 53." },
+      ],
+      answer: "a",
+    });
+    const report = evaluatePackStatic(makeMiniPack([biased, shortAcronym]));
+    expect(report.findings.some((f) => f.ruleId === "mcq/length-bias" && f.itemId === "q-len-bias")).toBe(true);
+    expect(report.findings.some((f) => f.ruleId === "mcq/length-bias" && f.itemId === "q-len-acronym")).toBe(false);
+  });
+
+  it("catches pack-wide mcq/longest-choice-skew when >32% of single MCQs have strictly longest answers", () => {
+    const answers = ["a", "b", "c", "d"] as const;
+    const skewedItems = Array.from({ length: 12 }, (_, i) => {
+      const ans = answers[i % 4]!;
+      const choices = answers.map((id) => ({
+        id,
+        text:
+          id === ans
+            ? `Targeted policy control option ${i + 1} with extra detail`
+            : `Alternative standard control ${id.toUpperCase()} option ${i + 1}`,
+        why:
+          id === ans
+            ? "Correct. Matches the required control for this network scenario."
+            : "Does not satisfy the specific technical constraint described in the prompt.",
+      }));
+      return cleanMcq(`q-skew-${i + 1}`, {
+        objectives: [i % 2 === 0 ? "1.1" : "2.1"],
+        difficulty: i < 4 ? 0.3 : i < 8 ? 0.5 : 0.75,
+        stem: `Scenario ${i + 1}: A branch site needs segmented control ${i + 100} on its internal server subnet. Which measure applies?`,
+        choices,
+        answer: ans,
+      });
+    });
+    const skewedReport = evaluatePackStatic(makeMiniPack(skewedItems));
+    expect(skewedReport.findings.some((f) => f.ruleId === "mcq/longest-choice-skew")).toBe(true);
+
+    const balancedItems = skewedItems.map((item, i) => ({
+      ...item,
+      id: `q-bal-${i + 1}`,
+      choices: item.choices.map((c) => ({
+        ...c,
+        text:
+          c.id === item.answer && i >= 3
+            ? `Targeted control option ${i + 1}`
+            : c.text,
+      })),
+    }));
+    const balancedReport = evaluatePackStatic(makeMiniPack(balancedItems));
+    expect(balancedReport.findings.some((f) => f.ruleId === "mcq/longest-choice-skew")).toBe(false);
+  });
+
+  it("passes strict static eval with zero warnings and connected same-exam concepts on aplus pack", () => {
+    const report = evaluatePackStatic(rawAPlus, { strict: true });
+    expect(report.errorCount).toBe(0);
+    expect(report.warningCount).toBe(0);
+    expect(report.exitCode).toBe(0);
+    expect(report.passed).toBe(true);
+
+    const examConceptCounts = new Map<string, number>();
+    for (const item of (rawAPlus as Pack).items) {
+      const exam = item.objectives[0]?.split(":")[0] ?? "";
+      for (const concept of item.concepts) {
+        const key = `${exam}::${concept}`;
+        examConceptCounts.set(key, (examConceptCounts.get(key) ?? 0) + 1);
+      }
+    }
+    const orphanItems = (rawAPlus as Pack).items.filter((item) => {
+      const exam = item.objectives[0]?.split(":")[0] ?? "";
+      return item.concepts.every((c) => (examConceptCounts.get(`${exam}::${c}`) ?? 0) <= 1);
+    });
+    expect(orphanItems).toHaveLength(0);
   });
 });

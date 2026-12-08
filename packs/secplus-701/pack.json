@@ -1524,7 +1524,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Insider threat",
+          "text": "Insider",
           "why": "Correct. The engineer is an authorized employee abusing legitimate internal access."
         },
         {
@@ -1834,12 +1834,12 @@
         },
         {
           "id": "b",
-          "text": "Patching the guest OS and configuring firewall security groups",
+          "text": "Patching the guest OS and security groups",
           "why": "Correct. In IaaS, the customer manages everything from the guest operating system upward, including OS patches, network rules, and data."
         },
         {
           "id": "c",
-          "text": "Patching the hypervisor firmware",
+          "text": "Updating the bare-metal hypervisor firmware",
           "why": "In IaaS, the provider manages the physical host hardware and hypervisor layer."
         },
         {
@@ -2448,17 +2448,17 @@
         },
         {
           "id": "b",
-          "text": "Cloud Access Security Broker (CASB)",
+          "text": "Cloud Access Security Broker (CASB) proxy",
           "why": "A CASB enforces visibility and policy over SaaS usage rather than orchestrating EDR/IdP playbooks."
         },
         {
           "id": "c",
-          "text": "Network Access Control (NAC / 802.1X)",
+          "text": "Network Access Control (NAC / 802.1X) gate",
           "why": "NAC governs port-level network admission rather than cross-tool incident orchestration."
         },
         {
           "id": "d",
-          "text": "Security Orchestration, Automation, and Response (SOAR)",
+          "text": "Security Orchestration and Response (SOAR)",
           "why": "Correct. SOAR connects EDR, IdP, firewalls, and ticketing through automated playbooks."
         }
       ],
@@ -2743,22 +2743,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Data minimization, checked against SLA uptime",
+          "text": "Data minimization, checked against SLA uptime targets",
           "why": "Data minimization limits collection up front rather than handling user deletion requests."
         },
         {
           "id": "b",
-          "text": "Right to erasure, checked against legal retention requirements",
+          "text": "Right to erasure, checked against legal retention",
           "why": "Correct. GDPR grants the right to erasure ('right to be forgotten'), subject to statutory retention obligations such as tax or legal holds."
         },
         {
           "id": "c",
-          "text": "Right to audit, checked against NDA duration",
+          "text": "Right to audit, checked against active NDA duration",
           "why": "Right to audit applies to vendor contracts, not individual consumer deletion requests."
         },
         {
           "id": "d",
-          "text": "Data sovereignty, checked against BCP tests",
+          "text": "Data sovereignty, checked against annual BCP exercises",
           "why": "Data sovereignty governs which jurisdiction's laws apply based on geographic storage location."
         }
       ],
@@ -2793,17 +2793,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Chain of custody",
+          "text": "Forensic chain of custody",
           "why": "Chain of custody documents handling of forensic evidence to preserve admissibility."
         },
         {
           "id": "b",
-          "text": "Risk register",
+          "text": "Enterprise risk register",
           "why": "A risk register tracks identified organizational risks, owners, and treatment plans."
         },
         {
           "id": "c",
-          "text": "Rules of Engagement (RoE)",
+          "text": "Rules of Engagement",
           "why": "Correct. Rules of Engagement define boundaries, permitted techniques, timing, and escalation contacts before testing starts."
         },
         {
@@ -3851,17 +3851,17 @@
         },
         {
           "id": "b",
-          "text": "Internal process improvement",
+          "text": "Internal operational improvement",
           "why": "Ransomware syndicates are external criminal enterprises."
         },
         {
           "id": "c",
-          "text": "Accidental misconfiguration",
+          "text": "Accidental system misconfiguration",
           "why": "Running an affiliate extortion portal is deliberate criminal activity."
         },
         {
           "id": "d",
-          "text": "Financial gain (organized crime / RaaS)",
+          "text": "Financial gain via RaaS",
           "why": "Correct. Ransomware-as-a-Service syndicates operate as financially motivated organized crime businesses."
         }
       ],
@@ -4959,17 +4959,17 @@
         },
         {
           "id": "b",
-          "text": "Disabling screen lock timeouts",
+          "text": "Disabling mobile screen lock timeouts",
           "why": "Removing screen locks weakens device security."
         },
         {
           "id": "c",
-          "text": "Containerization (work profile) with selective wipe",
+          "text": "Work-profile container with selective wipe",
           "why": "Correct. Containerization separates corporate data into an encrypted work profile that IT can selectively wipe without touching personal data."
         },
         {
           "id": "d",
-          "text": "Allowing sideloaded APK installs",
+          "text": "Allowing untrusted sideloaded APK apps",
           "why": "Sideloading increases mobile malware risk and does not separate personal/work data."
         }
       ],
@@ -5832,7 +5832,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Partially known environment (gray-box testing)",
+          "text": "Partially known (gray-box)",
           "why": "Correct. Providing partial internal knowledge (such as a standard user account and API docs) balances realism and thoroughness in gray-box testing."
         },
         {
@@ -5847,7 +5847,7 @@
         },
         {
           "id": "d",
-          "text": "Passive tabletop discussion",
+          "text": "Passive tabletop walkthrough",
           "why": "A tabletop is a verbal walkthrough, not an active technical penetration test."
         }
       ],
@@ -7406,7 +7406,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Updating the application allowlist hash or publisher rule",
+          "text": "Updating the allowlist hash or publisher rule",
           "why": "Correct. Replacing an executable changes its cryptographic hash, causing application allowlisting to block the new version until updated."
         },
         {
@@ -7416,7 +7416,7 @@
         },
         {
           "id": "c",
-          "text": "Flushing the switch MAC address table",
+          "text": "Flushing the access switch MAC address table",
           "why": "Layer 2 switch forwarding tables have no effect on local operating system execution blocking."
         },
         {
@@ -7606,17 +7606,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "A Certificate Signing Request containing the public key and subject info",
+          "text": "Certificate Signing Request with public key and subject",
           "why": "Correct. A CSR bundles the public key and identity fields, signed by the private key to prove possession without exposing it."
         },
         {
           "id": "b",
-          "text": "A symmetric session key encrypted with SHA-256",
+          "text": "Symmetric session key encrypted with SHA-256 hashing",
           "why": "SHA-256 is a hash function, and X.509 certificates bind asymmetric public keys rather than symmetric keys."
         },
         {
           "id": "c",
-          "text": "The server's unencrypted private key file",
+          "text": "The web server's unencrypted private key file",
           "why": "Private keys must stay on the generating host and never be transmitted to the CA."
         },
         {
@@ -7656,12 +7656,12 @@
       "choices": [
         {
           "id": "a",
-          "text": "Wildcard certificate (`*.example.org`)",
+          "text": "Wildcard certificate covering `*.example.org`",
           "why": "A wildcard covers only single-level subdomains of one domain and increases blast radius if its private key is compromised."
         },
         {
           "id": "b",
-          "text": "Subject Alternative Name (SAN) certificate listing the exact hostnames",
+          "text": "SAN certificate listing the exact hostnames",
           "why": "Correct. A SAN certificate explicitly binds multiple distinct FQDNs across different domains without wildcard overreach."
         },
         {
@@ -7962,7 +7962,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Service disruption",
+          "text": "Public service disruption",
           "why": "Disruption actors aim to take operations offline rather than quietly exfiltrating bid documents."
         },
         {
@@ -7972,12 +7972,12 @@
         },
         {
           "id": "c",
-          "text": "Competitive intelligence theft",
+          "text": "Competitive espionage",
           "why": "Correct. Selective exfiltration of trade secrets and bid pricing reflects industrial espionage for commercial advantage."
         },
         {
           "id": "d",
-          "text": "Philosophical protest",
+          "text": "Philosophical hacktivism",
           "why": "Ideological actors typically publicize leaked material to embarrass targets rather than silently stealing pricing sheets."
         }
       ],
@@ -8164,12 +8164,12 @@
         },
         {
           "id": "b",
-          "text": "Watering-hole attack",
+          "text": "Watering-hole exploit",
           "why": "Watering-hole attacks infect websites frequented by targets rather than injecting fraudulent payment details into email threads."
         },
         {
           "id": "c",
-          "text": "Business Email Compromise",
+          "text": "Business email fraud",
           "why": "Correct. BEC uses hijacked or closely spoofed business email threads to divert legitimate wire or ACH payments."
         },
         {
@@ -8258,12 +8258,12 @@
       "choices": [
         {
           "id": "a",
-          "text": "Unsecured remote management service",
+          "text": "Exposed management service",
           "why": "Correct. Exposing RDP (TCP 3389) directly to the internet without VPN or MFA creates a high-value brute-force and credential-stuffing vector."
         },
         {
           "id": "b",
-          "text": "Physical media drop",
+          "text": "Physical USB media drop",
           "why": "No removable media was involved; entry occurred over an exposed network management port."
         },
         {
@@ -8312,7 +8312,7 @@
         },
         {
           "id": "b",
-          "text": "Default credentials left unchanged",
+          "text": "Unchanged default logins",
           "why": "Correct. Leaving factory passwords active on deployed devices allows immediate unauthorized takeover."
         },
         {
@@ -8322,7 +8322,7 @@
         },
         {
           "id": "d",
-          "text": "Memory buffer overflow",
+          "text": "Stack memory buffer overflow",
           "why": "The attacker authenticated legitimately using factory credentials rather than corrupting memory."
         }
       ],
@@ -8406,7 +8406,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "ARP cache poisoning",
+          "text": "Local ARP cache poisoning",
           "why": "ARP poisoning intercepts local LAN traffic rather than spreading coordinated false public announcements."
         },
         {
@@ -8421,7 +8421,7 @@
         },
         {
           "id": "d",
-          "text": "Disinformation combined with urgency",
+          "text": "Disinformation and urgency",
           "why": "Correct. Deliberately fabricated crisis narratives create panic and urgency that drive victims into phishing traps."
         }
       ],
@@ -8612,17 +8612,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Directory traversal",
+          "text": "Directory path traversal",
           "why": "Directory traversal uses `../` paths to read arbitrary server files rather than forging authenticated browser requests."
         },
         {
           "id": "b",
-          "text": "UI redressing attack",
+          "text": "UI clickjacking attack",
           "why": "Clickjacking tricks users into clicking hidden UI overlays rather than auto-submitting a silent cross-origin POST form."
         },
         {
           "id": "c",
-          "text": "Cross-site request forgery",
+          "text": "CSRF session forging",
           "why": "Correct. CSRF abuses a browser's automatic inclusion of session cookies on cross-origin state-changing requests lacking anti-CSRF tokens."
         },
         {
@@ -8911,17 +8911,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Unpatched network appliance firmware",
+          "text": "Unpatched appliance firmware",
           "why": "Correct. Embedded device firmware requires its own patching lifecycle independent of server operating system updates."
         },
         {
           "id": "b",
-          "text": "Insecure deserialization",
+          "text": "Insecure object deserialization",
           "why": "While an app could have deserialization bugs, the systemic issue here is unpatched legacy appliance firmware."
         },
         {
           "id": "c",
-          "text": "Cryptographic collision",
+          "text": "Cryptographic hash collision",
           "why": "Hash collisions affect weak digest algorithms like MD5 rather than unpatched firewall firmware."
         },
         {
@@ -9110,7 +9110,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Cryptojacking",
+          "text": "Cryptomining",
           "why": "Correct. Unauthorized cryptocurrency miners consume near-100% CPU/GPU and communicate with mining pools over Stratum protocols."
         },
         {
@@ -9433,17 +9433,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Enable jumbo frames on the distribution switch",
+          "text": "Enable jumbo frames across the distribution switch",
           "why": "MTU tuning affects packet throughput and provides no network isolation."
         },
         {
           "id": "b",
-          "text": "Separate payment, corporate, and guest subnets into firewalled VLANs",
+          "text": "Isolate payment, staff, and guest VLANs via firewall",
           "why": "Correct. Network segmentation with ACLs/firewalls blocks unauthorized east-west paths into the cardholder environment."
         },
         {
           "id": "c",
-          "text": "Disable ICMP echo replies on the guest kiosks",
+          "text": "Disable ICMP echo replies on all lobby guest kiosks",
           "why": "Blocking ping hides basic reachability probes but leaves TCP/UDP attack paths wide open on a flat VLAN."
         },
         {
@@ -9482,17 +9482,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Job rotation",
+          "text": "Mandatory job rotation",
           "why": "Job rotation periodically shifts personnel roles to deter fraud rather than limiting workstation execution rights."
         },
         {
           "id": "b",
-          "text": "Data minimization",
+          "text": "Strict data minimization",
           "why": "Data minimization limits how much personal data is collected rather than restricting local administrator privileges."
         },
         {
           "id": "c",
-          "text": "Principle of least privilege",
+          "text": "Least privilege access",
           "why": "Correct. Restricting daily accounts to standard user rights prevents user-space malware from modifying protected OS controls."
         },
         {
@@ -9680,22 +9680,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Extend the password expiration policy to 180 days",
+          "text": "Extend the corporate password expiration policy to 180 days",
           "why": "Password rotation policies do not block an unauthenticated web application RCE exploit."
         },
         {
           "id": "b",
-          "text": "Enable RAID 5 on the ERP application host",
+          "text": "Configure RAID 5 parity striping on the application host",
           "why": "RAID protects against drive failure, not remote code execution over HTTP."
         },
         {
           "id": "c",
-          "text": "Deploy a targeted WAF rule (virtual patch) blocking the exploit pattern",
+          "text": "Deploy a targeted WAF virtual patch blocking the exploit",
           "why": "Correct. Virtual patching at a WAF or IPS filters malicious exploit payloads in transit until the vendor patch can be applied."
         },
         {
           "id": "d",
-          "text": "Archive the web server logs to cold storage",
+          "text": "Archive historical web server access logs to cold storage",
           "why": "Archiving logs preserves history but does not prevent active exploitation."
         }
       ],
@@ -9951,7 +9951,7 @@
         },
         {
           "id": "b",
-          "text": "No OS patching is required, but over-privileged function IAM roles and vulnerable dependencies remain critical risks",
+          "text": "No OS patching, but over-privileged IAM roles and vulnerable packages remain",
           "why": "Correct. The provider manages runtime OS patching, while customers must lock down per-function IAM roles, input validation, and libraries."
         },
         {
@@ -10146,22 +10146,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "OT networks do not use TCP/IP or Ethernet anywhere in modern facilities",
+          "text": "OT networks do not use TCP/IP or Ethernet anywhere in modern plants",
           "why": "Modern SCADA/ICS networks frequently use Ethernet and TCP/IP protocols such as Modbus TCP and EtherNet/IP."
         },
         {
           "id": "b",
-          "text": "Legacy PLCs can crash on malformed packets, risking physical safety hazards and costly plant shutdowns",
+          "text": "Legacy PLCs can crash on scan traffic, risking safety and downtime",
           "why": "Correct. In OT/ICS, human safety and real-time physical availability take priority; active scans can freeze deterministic controllers."
         },
         {
           "id": "c",
-          "text": "Regulatory frameworks prohibit documenting OT asset inventories",
+          "text": "Regulatory frameworks prohibit maintaining OT asset inventories",
           "why": "NIST SP 800-82 and critical-infrastructure standards explicitly require thorough OT asset inventories."
         },
         {
           "id": "d",
-          "text": "SCADA systems are immune to software flaws and therefore need no assessment",
+          "text": "SCADA controllers are immune to software flaws and need no testing",
           "why": "OT devices often have serious vulnerabilities, so teams use passive discovery and staged maintenance windows."
         }
       ],
@@ -10609,7 +10609,7 @@
         },
         {
           "id": "b",
-          "text": "Next-Generation Firewall (NGFW) with Layer 7 application and user awareness",
+          "text": "NGFW with Layer 7 application and user awareness",
           "why": "Correct. NGFWs perform deep packet inspection, TLS decryption, application identification, and directory user-ID policy enforcement."
         },
         {
@@ -10619,7 +10619,7 @@
         },
         {
           "id": "d",
-          "text": "Spanning Tree Protocol BPDU Guard",
+          "text": "Layer 2 Spanning Tree Protocol BPDU Guard",
           "why": "BPDU Guard prevents Layer 2 switching loops and does not inspect Layer 7 HTTPS applications."
         }
       ],
@@ -10654,7 +10654,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Passive vulnerability scanner",
+          "text": "Passive network vulnerability scanner",
           "why": "A vulnerability scanner audits configurations rather than providing inline firewalling and VPN connectivity."
         },
         {
@@ -10664,7 +10664,7 @@
         },
         {
           "id": "c",
-          "text": "Unified Threat Management (UTM) appliance",
+          "text": "Unified Threat Management (UTM)",
           "why": "Correct. A UTM consolidates firewall, IPS, web filtering, VPN, and gateway AV into one simplified device tailored for SMB/branch sites."
         },
         {
@@ -11059,7 +11059,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Protected Health Information (PHI) and Cardholder Data",
+          "text": "PHI and payment cardholder data",
           "why": "Correct. Diagnosis codes linked to patient identities are PHI (HIPAA), while payment card numbers are cardholder data (PCI DSS)."
         },
         {
@@ -11367,22 +11367,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Cold disaster-recovery site",
+          "text": "Cold disaster-recovery failover site",
           "why": "A cold site has only space and power without pre-provisioned live servers or data."
         },
         {
           "id": "b",
-          "text": "Active-active multi-region deployment",
+          "text": "Active-active multi-region design",
           "why": "Correct. Active-active runs live production load across multiple sites concurrently for minimal failover latency."
         },
         {
           "id": "c",
-          "text": "Single-instance vertical scaling",
+          "text": "Single-instance vertical host scaling",
           "why": "Scaling one node vertically leaves a single regional point of failure."
         },
         {
           "id": "d",
-          "text": "Warm standby site",
+          "text": "Warm standby recovery facility",
           "why": "A warm standby keeps partially provisioned infrastructure idle until failover rather than serving live traffic continuously."
         }
       ],
@@ -11729,7 +11729,7 @@
         },
         {
           "id": "b",
-          "text": "Unmanaged guest access",
+          "text": "Unmanaged public guest access",
           "why": "Unmanaged guest access applies no corporate ownership or MDM profile management."
         },
         {
@@ -11739,7 +11739,7 @@
         },
         {
           "id": "d",
-          "text": "Corporate-Owned, Personally Enabled (COPE)",
+          "text": "Corporate-Owned, Personally Enabled",
           "why": "Correct. Under COPE, the organization owns and manages the hardware while allowing separated personal use."
         }
       ],
@@ -11774,22 +11774,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "SAE uses a zero-knowledge Dragonfly handshake that prevents passive capture of crackable 4-way handshake hashes",
+          "text": "Dragonfly handshake prevents offline capture of crackable hashes",
           "why": "Correct. SAE requires live interaction per guess and provides forward secrecy, defeating offline dictionary attacks on captured handshakes."
         },
         {
           "id": "b",
-          "text": "SAE requires every home router to join an enterprise Active Directory domain",
+          "text": "Every home wireless router joins an enterprise Active Directory domain",
           "why": "WPA3-Personal uses a shared passphrase without requiring RADIUS or Active Directory."
         },
         {
           "id": "c",
-          "text": "SAE replaces AES-CCMP encryption with unencrypted MAC filtering",
+          "text": "Replaces AES-CCMP wireless encryption with unencrypted MAC filtering",
           "why": "WPA3 retains strong AES encryption and does not rely on easily spoofed MAC filtering."
         },
         {
           "id": "d",
-          "text": "SAE hides the wireless SSID so packet sniffers cannot detect frames",
+          "text": "Suppresses the wireless SSID so passive sniffers cannot detect frames",
           "why": "Hidden SSIDs are still visible in probe/association frames and are unrelated to SAE's cryptographic protection."
         }
       ],
@@ -11924,22 +11924,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "SSH banner customization",
+          "text": "SSH login banner customization",
           "why": "SSH banners display legal warnings at login and do not confine web server syscalls."
         },
         {
           "id": "b",
-          "text": "NTP time synchronization",
+          "text": "NTP clock time synchronization",
           "why": "NTP keeps system clocks accurate for logs and Kerberos rather than restricting file syscalls."
         },
         {
           "id": "c",
-          "text": "Swap partition compression",
+          "text": "Swap partition memory compression",
           "why": "Swap compression manages memory paging and enforces no process confinement."
         },
         {
           "id": "d",
-          "text": "Enforcing SELinux / AppArmor MAC",
+          "text": "SELinux or AppArmor MAC",
           "why": "Correct. SELinux and AppArmor confine processes to explicit label/path profiles, blocking out-of-policy reads and writes even when DAC fails."
         }
       ],
@@ -12029,7 +12029,7 @@
         },
         {
           "id": "b",
-          "text": "Certificate of Destruction listing serial numbers and witness sign-off",
+          "text": "Certificate of Destruction with serials and sign-off",
           "why": "Correct. A Certificate of Destruction provides verifiable audit proof of chain of custody and irreversible disposal for each serialized drive."
         },
         {
@@ -12039,7 +12039,7 @@
         },
         {
           "id": "d",
-          "text": "Network topology diagram of the imaging clinic",
+          "text": "Physical network topology diagram of the clinic",
           "why": "Network diagrams document connectivity rather than proving retired drives were shredded."
         }
       ],
@@ -12084,7 +12084,7 @@
         },
         {
           "id": "c",
-          "text": "Automated active and passive hardware/software asset discovery feeding a CMDB",
+          "text": "Automated active and passive discovery into a CMDB",
           "why": "Correct. You cannot protect or patch assets you do not know exist; continuous automated discovery keeps the CMDB accurate."
         },
         {
@@ -12174,7 +12174,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Mandatory IaC resource tagging (`owner`, `environment`, `data-classification`) enforced at deploy time",
+          "text": "Mandatory IaC tags (`owner`, `env`, `classification`) at deploy",
           "why": "Correct. Enforced metadata tags immediately identify business owners, criticality, and data sensitivity during patching or triage."
         },
         {
@@ -12189,7 +12189,7 @@
         },
         {
           "id": "d",
-          "text": "Disabling CloudTrail API audit logs in non-production accounts",
+          "text": "Disabling CloudTrail API audit logging in non-production accounts",
           "why": "Removing audit telemetry makes ownership tracking worse rather than faster."
         }
       ],
@@ -12474,17 +12474,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Complete risk elimination",
+          "text": "Complete technical risk elimination",
           "why": "Residual risk remains until the legacy device is actually decommissioned."
         },
         {
           "id": "b",
-          "text": "Unilateral risk transfer to the printer vendor",
+          "text": "Unilateral risk transfer to the vendor",
           "why": "Isolating the printer internally does not legally transfer liability to the vendor."
         },
         {
           "id": "c",
-          "text": "Time-bound risk exception with compensating controls",
+          "text": "Time-bound exception with safeguards",
           "why": "Correct. Formal, time-boxed exceptions pair compensating segmentation with documented owner sign-off and an expiry review date."
         },
         {
@@ -12679,12 +12679,12 @@
         },
         {
           "id": "b",
-          "text": "Border Gateway Protocol (BGP)",
+          "text": "Border Gateway Protocol (BGP) routing",
           "why": "BGP exchanges autonomous system routing tables across internet routers."
         },
         {
           "id": "c",
-          "text": "Security Content Automation Protocol (SCAP)",
+          "text": "SCAP security automation protocol",
           "why": "Correct. SCAP integrates CVE, CPE, CVSS, XCCDF, and OVAL for automated continuous configuration and vulnerability compliance."
         },
         {
@@ -12775,7 +12775,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Real-time encrypted log forwarding to a centralized append-only (WORM) log server",
+          "text": "Real-time forwarding to a central WORM log server",
           "why": "Correct. Streaming logs immediately over TLS to a segregated, immutable collector preserves evidence even if the source host is wiped."
         },
         {
@@ -12785,7 +12785,7 @@
         },
         {
           "id": "c",
-          "text": "Disabling `rsyslog` to prevent log injection",
+          "text": "Disabling `rsyslog` on the database host to stop log injection",
           "why": "Stopping the logging daemon eliminates audit visibility entirely."
         },
         {
@@ -12976,22 +12976,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Quarantine VLAN assignment",
+          "text": "Quarantine VLAN placement",
           "why": "Correct. NAC evaluates endpoint health compliance and isolates non-compliant devices into a remediation VLAN until patched."
         },
         {
           "id": "b",
-          "text": "DNS zone transfer",
+          "text": "Authoritative DNS transfer",
           "why": "Zone transfers replicate DNS records between authoritative servers rather than checking endpoint health."
         },
         {
           "id": "c",
-          "text": "Port mirroring",
+          "text": "Switch SPAN port mirroring",
           "why": "Port mirroring copies frames to an IDS sensor without quarantining unhealthy endpoints."
         },
         {
           "id": "d",
-          "text": "BGP prefix hijacking",
+          "text": "BGP route prefix hijacking",
           "why": "BGP operates between internet autonomous systems rather than local switch port posture enforcement."
         }
       ],
@@ -13026,22 +13026,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Static ARP table entries",
+          "text": "Static ARP address table entries",
           "why": "Static ARP mitigates local LAN spoofing rather than controlling cloud SaaS file sharing."
         },
         {
           "id": "b",
-          "text": "Cloud Access Security Broker (CASB)",
+          "text": "Cloud Access Security Broker",
           "why": "Correct. A CASB discovers shadow SaaS usage and enforces API/proxy DLP, sharing, and compliance policies across cloud apps."
         },
         {
           "id": "c",
-          "text": "Local BIOS password",
+          "text": "Local UEFI firmware password",
           "why": "BIOS passwords protect laptop startup and have no visibility into cloud SaaS sharing."
         },
         {
           "id": "d",
-          "text": "Internal NTP stratum-1 clock",
+          "text": "Internal NTP stratum-1 time server",
           "why": "NTP synchronizes time and does not inspect or govern SaaS collaboration permissions."
         }
       ],
@@ -13363,17 +13363,17 @@
         },
         {
           "id": "b",
-          "text": "Crossover Error Rate (CER) becomes higher than 100%",
+          "text": "Crossover Error Rate (CER) climbs above 100%",
           "why": "CER is an intrinsic accuracy metric of a biometric system where FAR equals FRR, always between 0% and 100%."
         },
         {
           "id": "c",
-          "text": "The False Rejection Rate (FRR) will rise, causing more authorized employees to be rejected",
+          "text": "FRR rises, rejecting more authorized employees",
           "why": "Correct. Tightening biometric thresholds reduces False Acceptance Rate (FAR) at the trade-off of increasing False Rejection Rate (FRR)."
         },
         {
           "id": "d",
-          "text": "The scanner will stop requiring fingerprint templates completely",
+          "text": "The scanner stops requiring fingerprint templates completely",
           "why": "Adjusting sensitivity still compares live scans against enrolled templates."
         }
       ],
@@ -13471,17 +13471,17 @@
         },
         {
           "id": "b",
-          "text": "During annual external financial audits only",
+          "text": "During scheduled annual external financial audits only",
           "why": "Annual audits happen far too late—exposed cloud keys are exploited within minutes."
         },
         {
           "id": "c",
-          "text": "Inside the office lobby visitor sign-in tablet",
+          "text": "Inside the headquarters lobby visitor sign-in tablet",
           "why": "Physical visitor systems have no connection to code repositories or container registries."
         },
         {
           "id": "d",
-          "text": "As automated CI/CD pipeline gates that fail builds on secrets or critical findings",
+          "text": "As CI/CD pipeline gates failing builds on critical flaws",
           "why": "Correct. Integrating secret scanning, SAST, and container SCA directly into CI/CD blocks flawed artifacts before production."
         }
       ],
@@ -13766,17 +13766,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Incident containment",
+          "text": "Active incident containment",
           "why": "Containment isolates affected hosts during active response rather than reviewing timelines afterward."
         },
         {
           "id": "b",
-          "text": "Post-incident lessons learned",
+          "text": "Lessons learned review",
           "why": "Correct. Blameless post-incident reviews convert hard-won findings into durable detection, tooling, and process improvements."
         },
         {
           "id": "c",
-          "text": "Evidence acquisition",
+          "text": "Forensic evidence capture",
           "why": "Evidence acquisition happens during live triage and forensics rather than the post-closure review meeting."
         },
         {
@@ -14212,7 +14212,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "`Received:` headers along with `Authentication-Results:`",
+          "text": "`Received:` and `Authentication-Results:`",
           "why": "Correct. Each mail relay prepends a `Received:` header, so reading bottom-to-top reveals the earliest genuine hop alongside SPF/DKIM/DMARC verdicts."
         },
         {
@@ -14227,7 +14227,7 @@
         },
         {
           "id": "d",
-          "text": "The `Subject:` and `Importance:` headers",
+          "text": "The `Subject:` and `Importance:` fields",
           "why": "Subject lines and urgency flags are attacker-controlled text with no routing provenance."
         }
       ],
@@ -14262,22 +14262,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Switch Spanning Tree topology logs",
+          "text": "Switch Spanning Tree topology change logs",
           "why": "STP logs track Layer 2 loop-prevention state changes with zero HTTP visibility."
         },
         {
           "id": "b",
-          "text": "Forward web proxy / Secure Web Gateway logs",
+          "text": "Forward web proxy / SWG access logs",
           "why": "Correct. Corporate SWG/proxy logs record full URLs, HTTP status codes, User-Agents, bytes transferred, and user identities for outbound web traffic."
         },
         {
           "id": "c",
-          "text": "External authoritative DNS zone file",
+          "text": "External authoritative DNS zone transfer",
           "why": "Authoritative DNS zone files publish your own domain records and do not log outbound employee HTTP URIs."
         },
         {
           "id": "d",
-          "text": "UPS battery event logs",
+          "text": "Datacenter UPS battery status event logs",
           "why": "UPS logs track power events rather than HTTP requests."
         }
       ],
@@ -14610,7 +14610,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Trigger an out-of-cycle policy review and harmonization to cover new regulatory, cloud, and architectural realities",
+          "text": "Run an out-of-cycle review to align cloud and regulatory policies",
           "why": "Correct. Major business events such as M&A, new jurisdictions, or major incidents warrant immediate policy review beyond the annual cycle."
         },
         {
@@ -14625,7 +14625,7 @@
         },
         {
           "id": "d",
-          "text": "Wait three years until the next routine policy refresh to avoid disrupting acquired engineers",
+          "text": "Wait three years until the next routine policy refresh to avoid disrupting teams",
           "why": "Leaving unharmonized controls and GDPR gaps unaddressed for years creates severe regulatory and breach exposure."
         }
       ],
@@ -15009,17 +15009,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Interconnection Security Agreement (ISA)",
+          "text": "Interconnection Security Agreement",
           "why": "Correct. An ISA documents technical security requirements, architecture, and incident contacts for directly interconnected systems."
         },
         {
           "id": "b",
-          "text": "Statement of Work (SOW)",
+          "text": "Project Statement of Work (SOW)",
           "why": "An SOW scopes project deliverables and milestones rather than technical link-security requirements."
         },
         {
           "id": "c",
-          "text": "Acceptable Use Policy (AUP)",
+          "text": "Corporate Acceptable Use Policy",
           "why": "An AUP governs individual employee conduct rather than inter-organization VPN technical specifications."
         },
         {
@@ -15159,7 +15159,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Business Impact Analysis paired with a Runbook",
+          "text": "Business Impact Analysis paired with an IR Runbook",
           "why": "BIAs and runbooks are internal continuity and operations artifacts rather than commercial legal contracts."
         },
         {
@@ -15174,7 +15174,7 @@
         },
         {
           "id": "d",
-          "text": "Master Service Agreement (MSA) paired with Statements of Work (SOW)",
+          "text": "Master Service Agreement with Statements of Work",
           "why": "Correct. An MSA sets reusable legal and security baseline terms, while each SOW defines specific project scope, deliverables, and pricing."
         }
       ],
@@ -15466,17 +15466,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Data Protection Impact Assessment (DPIA / PIA)",
+          "text": "Data Protection Impact Assessment",
           "why": "Correct. A DPIA/PIA systematically assesses privacy risks and required mitigations before launching high-risk personal-data processing."
         },
         {
           "id": "b",
-          "text": "Change advisory backout plan",
+          "text": "Change advisory rollback schedule",
           "why": "Backout plans specify technical rollback commands rather than privacy impact assessments."
         },
         {
           "id": "c",
-          "text": "Vulnerability scan report",
+          "text": "Authenticated vulnerability scan",
           "why": "A vulnerability scan probes software ports and packages rather than evaluating statutory privacy proportionality."
         },
         {
@@ -15766,22 +15766,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Internal assessments are illegal under international standards",
+          "text": "Internal security assessments are prohibited under international law",
           "why": "Internal audits are explicitly required by standards like ISO 27001 alongside external certification audits."
         },
         {
           "id": "b",
-          "text": "External auditors automatically repair every misconfigured server they find",
+          "text": "External auditors automatically remediate every misconfigured server found",
           "why": "Auditors evaluate and report findings; they do not remediate production systems (which would break independence)."
         },
         {
           "id": "c",
-          "text": "Independent third-party auditors eliminate organizational conflicts of interest and provide objective attestation",
+          "text": "Third-party auditors remove conflicts of interest with objective attestation",
           "why": "Correct. External auditors have no reporting bias toward management, giving stakeholders objective assurance."
         },
         {
           "id": "d",
-          "text": "Internal audit teams are not allowed to examine their own company's security controls",
+          "text": "Internal audit teams are barred from examining their own security controls",
           "why": "Internal audits are vital for continuous readiness and gap discovery before external audits."
         }
       ],
@@ -15921,7 +15921,7 @@
         },
         {
           "id": "b",
-          "text": "Provide an enterprise password manager and train staff to use unique, long passphrases per site plus MFA",
+          "text": "Deploy an enterprise password manager with unique passphrases and MFA",
           "why": "Correct. Password managers remove memory burden so employees effortlessly generate unique credentials everywhere, neutralizing credential stuffing."
         },
         {
@@ -16121,7 +16121,7 @@
         },
         {
           "id": "b",
-          "text": "Mandatory out-of-band callback using a verified internal directory number and dual-person payment approval",
+          "text": "Out-of-band callback via verified directory plus dual approval",
           "why": "Correct. Verifying via an independent trusted channel and requiring dual authorization stops even flawless voice or video deepfakes."
         },
         {
@@ -16131,7 +16131,7 @@
         },
         {
           "id": "d",
-          "text": "Sending the wire immediately if the caller mentions a real recent company announcement",
+          "text": "Sending the wire immediately if the caller mentions a real recent company news item",
           "why": "Public news and OSINT make it easy for social engineers to weave real company facts into a pretext."
         }
       ],

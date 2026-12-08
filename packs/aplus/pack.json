@@ -412,7 +412,9 @@
         "220-1202:4.7"
       ],
       "concepts": [
-        "lesson-1.1"
+        "lesson-1.1",
+        "professionalism",
+        "operational-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -437,12 +439,12 @@
         },
         {
           "id": "1",
-          "text": "Why did you change the settings?",
+          "text": "Why did you modify those system settings?",
           "why": "This question assumes the caller caused the issue."
         },
         {
           "id": "2",
-          "text": "Which component should we replace?",
+          "text": "Which hardware component should we replace?",
           "why": "Replacement is premature until the symptoms are clear."
         }
       ],
@@ -454,7 +456,9 @@
         "220-1202:4.1"
       ],
       "concepts": [
-        "lesson-1.2"
+        "lesson-1.2",
+        "operational-procedures",
+        "documentation"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -496,7 +500,9 @@
         "220-1201:3.1"
       ],
       "concepts": [
-        "lesson-2.1"
+        "lesson-2.1",
+        "displays",
+        "display-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -538,7 +544,9 @@
         "220-1201:3.5"
       ],
       "concepts": [
-        "lesson-2.2"
+        "lesson-2.2",
+        "motherboard",
+        "cpu"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -580,7 +588,9 @@
         "220-1201:3.2"
       ],
       "concepts": [
-        "lesson-2.3"
+        "lesson-2.3",
+        "connectors",
+        "displays"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -622,7 +632,9 @@
         "220-1201:3.6"
       ],
       "concepts": [
-        "lesson-3.1"
+        "lesson-3.1",
+        "psu",
+        "hardware-upgrades"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -664,7 +676,9 @@
         "220-1201:3.4"
       ],
       "concepts": [
-        "lesson-3.2"
+        "lesson-3.2",
+        "raid",
+        "storage-redundancy"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -706,7 +720,9 @@
         "220-1201:3.3"
       ],
       "concepts": [
-        "lesson-3.3"
+        "lesson-3.3",
+        "ram",
+        "hardware-upgrades"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -748,7 +764,9 @@
         "220-1201:3.5"
       ],
       "concepts": [
-        "lesson-3.4"
+        "lesson-3.4",
+        "cooling-thermal",
+        "cpu"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -790,7 +808,9 @@
         "220-1201:3.5"
       ],
       "concepts": [
-        "lesson-4.1"
+        "lesson-4.1",
+        "uefi",
+        "windows-boot"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -832,7 +852,9 @@
         "220-1201:5.2"
       ],
       "concepts": [
-        "lesson-4.2"
+        "lesson-4.2",
+        "raid",
+        "storage-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -874,7 +896,9 @@
         "220-1201:5.1"
       ],
       "concepts": [
-        "lesson-4.2"
+        "lesson-4.2",
+        "psu",
+        "hardware-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -894,17 +918,17 @@
       "choices": [
         {
           "id": "0",
-          "text": "Windows startup services",
+          "text": "Windows startup service settings",
           "why": "Startup services run only after the system powers on."
         },
         {
           "id": "1",
-          "text": "Graphics driver version",
+          "text": "Installed graphics driver version",
           "why": "A graphics driver loads after power-on and boot."
         },
         {
           "id": "2",
-          "text": "Outlet, cable, and external PSU switch",
+          "text": "Wall outlet, power cord, and PSU switch",
           "why": "First establish that power reaches the system before investigating internal faults."
         }
       ],
@@ -916,7 +940,9 @@
         "220-1201:5.3"
       ],
       "concepts": [
-        "lesson-4.3"
+        "lesson-4.3",
+        "displays",
+        "display-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -958,7 +984,9 @@
         "220-1201:2.7"
       ],
       "concepts": [
-        "lesson-5.1"
+        "lesson-5.1",
+        "network-troubleshooting",
+        "soho-router"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1000,7 +1028,9 @@
         "220-1201:2.5"
       ],
       "concepts": [
-        "lesson-5.2"
+        "lesson-5.2",
+        "ethernet-cabling",
+        "vlan"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1042,7 +1072,10 @@
         "220-1201:2.8"
       ],
       "concepts": [
-        "lesson-5.3"
+        "lesson-5.3",
+        "cable-tester",
+        "ethernet-cabling",
+        "network-tools"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1084,7 +1117,9 @@
         "220-1201:2.2"
       ],
       "concepts": [
-        "lesson-5.4"
+        "lesson-5.4",
+        "wifi",
+        "wireless-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1126,7 +1161,9 @@
         "220-1201:2.7"
       ],
       "concepts": [
-        "lesson-6.1"
+        "lesson-6.1",
+        "fiber-optic",
+        "soho-router"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1168,7 +1205,9 @@
         "220-1201:2.6"
       ],
       "concepts": [
-        "lesson-6.2"
+        "lesson-6.2",
+        "default-gateway",
+        "ip-addressing"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1210,7 +1249,9 @@
         "220-1201:2.1"
       ],
       "concepts": [
-        "lesson-6.3"
+        "lesson-6.3",
+        "tcp-udp",
+        "ports"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1252,7 +1293,9 @@
         "220-1201:2.4"
       ],
       "concepts": [
-        "lesson-6.4"
+        "lesson-6.4",
+        "dhcp",
+        "ip-addressing"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1294,7 +1337,9 @@
         "220-1201:2.3"
       ],
       "concepts": [
-        "lesson-7.1"
+        "lesson-7.1",
+        "dns",
+        "ip-addressing"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1336,7 +1381,9 @@
         "220-1201:2.3"
       ],
       "concepts": [
-        "lesson-7.2"
+        "lesson-7.2",
+        "network-security",
+        "firewall"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1378,7 +1425,9 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "lesson-7.3"
+        "lesson-7.3",
+        "ethernet-troubleshooting",
+        "network-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1420,7 +1469,8 @@
         "220-1201:4.1"
       ],
       "concepts": [
-        "lesson-8.1"
+        "lesson-8.1",
+        "virtualization"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1462,7 +1512,9 @@
         "220-1201:4.2"
       ],
       "concepts": [
-        "lesson-8.2"
+        "lesson-8.2",
+        "cloud-models",
+        "iaas"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1504,7 +1556,9 @@
         "220-1201:1.2"
       ],
       "concepts": [
-        "lesson-9.1"
+        "lesson-9.1",
+        "docking-stations",
+        "laptop-hardware"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1546,7 +1600,9 @@
         "220-1201:1.3"
       ],
       "concepts": [
-        "lesson-9.2"
+        "lesson-9.2",
+        "mobile-connectivity",
+        "email-protocols"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1588,7 +1644,9 @@
         "220-1201:1.1"
       ],
       "concepts": [
-        "lesson-9.3"
+        "lesson-9.3",
+        "laptop-hardware",
+        "safety-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1630,7 +1688,9 @@
         "220-1201:5.4"
       ],
       "concepts": [
-        "lesson-9.4"
+        "lesson-9.4",
+        "mobile-troubleshooting",
+        "safety-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1672,7 +1732,8 @@
         "220-1201:3.7"
       ],
       "concepts": [
-        "lesson-10.1"
+        "lesson-10.1",
+        "printers"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1714,7 +1775,9 @@
         "220-1201:3.8"
       ],
       "concepts": [
-        "lesson-10.2"
+        "lesson-10.2",
+        "printers",
+        "print-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1756,7 +1819,9 @@
         "220-1201:5.6"
       ],
       "concepts": [
-        "lesson-10.3"
+        "lesson-10.3",
+        "laser-printer",
+        "print-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1798,7 +1863,9 @@
         "220-1202:4.1"
       ],
       "concepts": [
-        "lesson-11.1"
+        "lesson-11.1",
+        "operational-procedures",
+        "documentation"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1840,7 +1907,9 @@
         "220-1202:4.7"
       ],
       "concepts": [
-        "lesson-11.2"
+        "lesson-11.2",
+        "professionalism",
+        "operational-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1882,7 +1951,9 @@
         "220-1202:1.1"
       ],
       "concepts": [
-        "lesson-11.3"
+        "lesson-11.3",
+        "windows-editions",
+        "windows-update"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1924,7 +1995,9 @@
         "220-1202:1.6"
       ],
       "concepts": [
-        "lesson-12.1"
+        "lesson-12.1",
+        "windows-admin-tools",
+        "windows-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -1966,7 +2039,9 @@
         "220-1202:1.6"
       ],
       "concepts": [
-        "lesson-12.2"
+        "lesson-12.2",
+        "windows-admin-tools",
+        "power-protection"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2008,7 +2083,9 @@
         "220-1202:1.10"
       ],
       "concepts": [
-        "lesson-12.3"
+        "lesson-12.3",
+        "os-installation",
+        "app-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2050,7 +2127,9 @@
         "220-1202:1.11"
       ],
       "concepts": [
-        "lesson-12.4"
+        "lesson-12.4",
+        "licensing",
+        "access-control"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2092,7 +2171,9 @@
         "220-1202:1.4"
       ],
       "concepts": [
-        "lesson-13.1"
+        "lesson-13.1",
+        "device-manager",
+        "drivers"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2134,7 +2215,9 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "lesson-13.2"
+        "lesson-13.2",
+        "windows-cli",
+        "network-tools"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2176,7 +2259,9 @@
         "220-1202:1.7"
       ],
       "concepts": [
-        "lesson-13.3"
+        "lesson-13.3",
+        "firewall",
+        "network-security"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2218,7 +2303,10 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "lesson-14.1"
+        "lesson-14.1",
+        "dns",
+        "windows-cli",
+        "network-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2260,7 +2348,9 @@
         "220-1202:4.9"
       ],
       "concepts": [
-        "lesson-14.2"
+        "lesson-14.2",
+        "rdp",
+        "remote-access"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2302,7 +2392,9 @@
         "220-1202:1.4"
       ],
       "concepts": [
-        "lesson-14.3"
+        "lesson-14.3",
+        "task-manager",
+        "process-management"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2344,7 +2436,10 @@
         "220-1202:3.1"
       ],
       "concepts": [
-        "lesson-14.4"
+        "lesson-14.4",
+        "drivers",
+        "safe-mode",
+        "windows-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2386,7 +2481,9 @@
         "220-1202:2.1"
       ],
       "concepts": [
-        "lesson-15.1"
+        "lesson-15.1",
+        "access-control",
+        "ntfs-permissions"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2428,7 +2525,9 @@
         "220-1202:2.2"
       ],
       "concepts": [
-        "lesson-15.2"
+        "lesson-15.2",
+        "uac",
+        "least-privilege"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2470,7 +2569,9 @@
         "220-1202:2.2"
       ],
       "concepts": [
-        "lesson-15.3"
+        "lesson-15.3",
+        "ntfs-permissions",
+        "file-sharing"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2512,7 +2613,9 @@
         "220-1202:1.3"
       ],
       "concepts": [
-        "lesson-16.1"
+        "lesson-16.1",
+        "windows-editions",
+        "directory-services"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2554,7 +2657,8 @@
         "220-1202:1.2"
       ],
       "concepts": [
-        "lesson-16.2"
+        "lesson-16.2",
+        "os-installation"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2596,7 +2700,9 @@
         "220-1202:1.9"
       ],
       "concepts": [
-        "lesson-17.1"
+        "lesson-17.1",
+        "linux",
+        "linux-cli"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2638,7 +2744,9 @@
         "220-1202:1.9"
       ],
       "concepts": [
-        "lesson-17.2"
+        "lesson-17.2",
+        "linux",
+        "linux-cli"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2680,7 +2788,9 @@
         "220-1202:1.8"
       ],
       "concepts": [
-        "lesson-17.3"
+        "lesson-17.3",
+        "macos",
+        "backups"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2722,7 +2832,9 @@
         "220-1202:2.5"
       ],
       "concepts": [
-        "lesson-18.1"
+        "lesson-18.1",
+        "social-engineering",
+        "authentication"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2764,7 +2876,10 @@
         "220-1202:2.3"
       ],
       "concepts": [
-        "lesson-18.2"
+        "lesson-18.2",
+        "wifi",
+        "authentication",
+        "network-security"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2806,7 +2921,9 @@
         "220-1202:2.10"
       ],
       "concepts": [
-        "lesson-18.3"
+        "lesson-18.3",
+        "soho-router",
+        "soho-hardening"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2848,7 +2965,9 @@
         "220-1202:2.1"
       ],
       "concepts": [
-        "lesson-18.4"
+        "lesson-18.4",
+        "physical-security",
+        "access-control"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2890,7 +3009,8 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "lesson-19.1"
+        "lesson-19.1",
+        "authentication"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2932,7 +3052,9 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "lesson-19.2"
+        "lesson-19.2",
+        "workstation-hardening",
+        "access-control"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -2974,7 +3096,9 @@
         "220-1202:2.11"
       ],
       "concepts": [
-        "lesson-19.3"
+        "lesson-19.3",
+        "browser-security",
+        "workstation-hardening"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3016,7 +3140,9 @@
         "220-1202:2.4"
       ],
       "concepts": [
-        "lesson-19.4"
+        "lesson-19.4",
+        "malware",
+        "malware-types"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3058,7 +3184,10 @@
         "220-1202:2.6"
       ],
       "concepts": [
-        "lesson-19.4"
+        "lesson-19.4",
+        "malware",
+        "malware-removal",
+        "incident-response"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3078,17 +3207,17 @@
       "choices": [
         {
           "id": "0",
-          "text": "Reconnect its backup drive",
+          "text": "Reconnect the workstation's backup drive",
           "why": "An attached backup could be exposed to the infection."
         },
         {
           "id": "1",
-          "text": "Continue normal shared-folder access",
+          "text": "Continue allowing normal shared-folder use",
           "why": "Continued access can expose shared data and other hosts."
         },
         {
           "id": "2",
-          "text": "Isolate the affected workstation from the network",
+          "text": "Isolate the workstation from the network",
           "why": "Isolation limits spread and communication while the technician plans remediation."
         }
       ],
@@ -3100,7 +3229,9 @@
         "220-1202:3.4"
       ],
       "concepts": [
-        "lesson-19.4"
+        "lesson-19.4",
+        "malware",
+        "browser-security"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3142,7 +3273,9 @@
         "220-1202:2.8"
       ],
       "concepts": [
-        "lesson-20.1"
+        "lesson-20.1",
+        "mdm",
+        "mobile-security"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3184,7 +3317,9 @@
         "220-1202:3.2"
       ],
       "concepts": [
-        "lesson-20.2"
+        "lesson-20.2",
+        "mobile-troubleshooting",
+        "app-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3226,7 +3361,10 @@
         "220-1202:3.3"
       ],
       "concepts": [
-        "lesson-20.3"
+        "lesson-20.3",
+        "mobile-security",
+        "sideloading",
+        "malware"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3268,7 +3406,9 @@
         "220-1202:4.3"
       ],
       "concepts": [
-        "lesson-21.1"
+        "lesson-21.1",
+        "backups",
+        "3-2-1-backup"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3288,7 +3428,7 @@
       "choices": [
         {
           "id": "0",
-          "text": "The full backup and all three incrementals in sequence",
+          "text": "The full backup and all three incrementals",
           "why": "Each incremental contains changes since the preceding backup."
         },
         {
@@ -3298,7 +3438,7 @@
         },
         {
           "id": "2",
-          "text": "Only the last incremental",
+          "text": "Only the most recent incremental backup",
           "why": "The last incremental excludes earlier changes."
         }
       ],
@@ -3310,7 +3450,9 @@
         "220-1202:2.9"
       ],
       "concepts": [
-        "lesson-21.2"
+        "lesson-21.2",
+        "data-sanitization",
+        "compliance"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3352,7 +3494,9 @@
         "220-1202:4.6"
       ],
       "concepts": [
-        "lesson-21.2"
+        "lesson-21.2",
+        "chain-of-custody",
+        "incident-response"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3394,7 +3538,9 @@
         "220-1202:4.10"
       ],
       "concepts": [
-        "lesson-21.3"
+        "lesson-21.3",
+        "operational-procedures",
+        "policy"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3414,17 +3560,17 @@
       "choices": [
         {
           "id": "0",
-          "text": "Verify it against authoritative documentation before acting",
+          "text": "Verify it against official documentation first",
           "why": "A model can produce a plausible but fabricated citation."
         },
         {
           "id": "1",
-          "text": "Assume specific wording proves accuracy",
+          "text": "Assume specific wording confirms its accuracy",
           "why": "Detailed wording can still be fabricated."
         },
         {
           "id": "2",
-          "text": "Apply it immediately if it sounds familiar",
+          "text": "Apply the fix immediately if it sounds right",
           "why": "Familiarity is not verification of a proposed fix."
         }
       ],
@@ -3436,7 +3582,9 @@
         "220-1202:4.2"
       ],
       "concepts": [
-        "lesson-22.1"
+        "lesson-22.1",
+        "change-management",
+        "operational-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3478,7 +3626,9 @@
         "220-1202:4.4"
       ],
       "concepts": [
-        "lesson-22.2"
+        "lesson-22.2",
+        "esd",
+        "safety-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3520,7 +3670,9 @@
         "220-1202:4.5"
       ],
       "concepts": [
-        "lesson-22.2"
+        "lesson-22.2",
+        "environmental-safety",
+        "safety-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3562,7 +3714,9 @@
         "220-1202:4.8"
       ],
       "concepts": [
-        "lesson-22.3"
+        "lesson-22.3",
+        "scripting",
+        "automation"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -3604,7 +3758,10 @@
         "220-1201:2.6"
       ],
       "concepts": [
-        "lesson-6.2"
+        "lesson-6.2",
+        "ip-addressing",
+        "default-gateway",
+        "dns"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -3683,7 +3840,9 @@
         "220-1201:5.2"
       ],
       "concepts": [
-        "lesson-4.2"
+        "lesson-4.2",
+        "storage-troubleshooting",
+        "raid"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -3750,7 +3909,8 @@
         "220-1201:3.7"
       ],
       "concepts": [
-        "lesson-10.1"
+        "lesson-10.1",
+        "printers"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -3814,7 +3974,9 @@
         "220-1202:2.2"
       ],
       "concepts": [
-        "lesson-15.3"
+        "lesson-15.3",
+        "ntfs-permissions",
+        "file-sharing"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -3880,7 +4042,9 @@
         "220-1202:4.3"
       ],
       "concepts": [
-        "lesson-21.1"
+        "lesson-21.1",
+        "backups",
+        "event-viewer"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -3947,7 +4111,9 @@
         "220-1202:2.10"
       ],
       "concepts": [
-        "lesson-18.3"
+        "lesson-18.3",
+        "soho-router",
+        "soho-hardening"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -4011,7 +4177,9 @@
         "220-1202:4.1"
       ],
       "concepts": [
-        "lesson-1.2"
+        "lesson-1.2",
+        "operational-procedures",
+        "documentation"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4036,7 +4204,8 @@
         "220-1201:3.1"
       ],
       "concepts": [
-        "lesson-2.1"
+        "lesson-2.1",
+        "displays"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4061,7 +4230,9 @@
         "220-1201:3.4"
       ],
       "concepts": [
-        "lesson-3.2"
+        "lesson-3.2",
+        "raid",
+        "backups"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4086,7 +4257,9 @@
         "220-1201:5.2"
       ],
       "concepts": [
-        "lesson-4.2"
+        "lesson-4.2",
+        "raid",
+        "storage-troubleshooting"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4111,7 +4284,9 @@
         "220-1201:2.8"
       ],
       "concepts": [
-        "lesson-5.3"
+        "lesson-5.3",
+        "cable-tester",
+        "network-tools"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4136,7 +4311,9 @@
         "220-1201:2.4"
       ],
       "concepts": [
-        "lesson-6.4"
+        "lesson-6.4",
+        "dhcp",
+        "ip-addressing"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4161,7 +4338,9 @@
         "220-1201:2.3"
       ],
       "concepts": [
-        "lesson-7.1"
+        "lesson-7.1",
+        "dns",
+        "ipv6"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4186,7 +4365,8 @@
         "220-1201:4.1"
       ],
       "concepts": [
-        "lesson-8.1"
+        "lesson-8.1",
+        "virtualization"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4211,7 +4391,9 @@
         "220-1201:1.3"
       ],
       "concepts": [
-        "lesson-9.2"
+        "lesson-9.2",
+        "mobile-connectivity",
+        "mobile-troubleshooting"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4236,7 +4418,9 @@
         "220-1201:5.6"
       ],
       "concepts": [
-        "lesson-10.3"
+        "lesson-10.3",
+        "printers",
+        "print-troubleshooting"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4261,7 +4445,9 @@
         "220-1202:4.1"
       ],
       "concepts": [
-        "lesson-11.1"
+        "lesson-11.1",
+        "operational-procedures",
+        "documentation"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4286,7 +4472,9 @@
         "220-1202:1.10"
       ],
       "concepts": [
-        "lesson-12.3"
+        "lesson-12.3",
+        "os-installation",
+        "app-troubleshooting"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4311,7 +4499,9 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "lesson-13.2"
+        "lesson-13.2",
+        "windows-cli",
+        "network-tools"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4336,7 +4526,9 @@
         "220-1202:1.4"
       ],
       "concepts": [
-        "lesson-14.3"
+        "lesson-14.3",
+        "task-manager",
+        "windows-performance"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4361,7 +4553,9 @@
         "220-1202:2.2"
       ],
       "concepts": [
-        "lesson-15.3"
+        "lesson-15.3",
+        "ntfs-permissions",
+        "ntfs"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4386,7 +4580,9 @@
         "220-1202:1.2"
       ],
       "concepts": [
-        "lesson-16.2"
+        "lesson-16.2",
+        "os-installation",
+        "backups"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4411,7 +4607,9 @@
         "220-1202:1.9"
       ],
       "concepts": [
-        "lesson-17.1"
+        "lesson-17.1",
+        "linux",
+        "linux-cli"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4436,7 +4634,9 @@
         "220-1202:2.3"
       ],
       "concepts": [
-        "lesson-18.2"
+        "lesson-18.2",
+        "wifi",
+        "authentication"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4461,7 +4661,9 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "lesson-19.1"
+        "lesson-19.1",
+        "least-privilege",
+        "access-control"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4486,7 +4688,9 @@
         "220-1202:2.8"
       ],
       "concepts": [
-        "lesson-20.1"
+        "lesson-20.1",
+        "mdm",
+        "mobile-security"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4511,7 +4715,9 @@
         "220-1202:4.3"
       ],
       "concepts": [
-        "lesson-21.1"
+        "lesson-21.1",
+        "backups",
+        "3-2-1-backup"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4536,7 +4742,9 @@
         "220-1202:4.2"
       ],
       "concepts": [
-        "lesson-22.1"
+        "lesson-22.1",
+        "change-management",
+        "operational-procedures"
       ],
       "provenance": {
         "origin": "kenning_curated",
@@ -4563,9 +4771,10 @@
         "220-1201:2.6"
       ],
       "concepts": [
-        "soho-wireless",
-        "wpa3",
-        "dhcp-reservation"
+        "wifi",
+        "soho-router",
+        "wireless-security",
+        "dhcp"
       ],
       "difficulty": 0.62,
       "provenance": {
@@ -4719,11 +4928,12 @@
         "220-1201:3.5"
       ],
       "concepts": [
-        "motherboard-layout",
+        "motherboard",
         "pcie",
-        "dimm",
-        "m2-nvme",
-        "atx-power"
+        "ram",
+        "nvme",
+        "storage-drives",
+        "psu"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -4945,7 +5155,7 @@
         "220-1201:3.2"
       ],
       "concepts": [
-        "cables",
+        "ethernet-cabling",
         "connectors"
       ],
       "difficulty": 0.35,
@@ -5018,7 +5228,7 @@
       ],
       "concepts": [
         "laptop-hardware",
-        "display-types"
+        "displays"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -5136,22 +5346,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "DNS recursion is disabled on the external ISP router",
+          "text": "DNS recursion is disabled on the external ISP edge router",
           "why": "DNS issues do not prevent a host from obtaining a valid DHCP IPv4 lease and gateway."
         },
         {
           "id": "b",
-          "text": "The workstation has a valid public IPv4 address",
+          "text": "The workstation received a valid routable public IPv4 address",
           "why": "169.254.x.x is non-routable link-local, not a public IP."
         },
         {
           "id": "c",
-          "text": "DHCP discovery failed and the host self-assigned an APIPA address",
+          "text": "DHCP failed and the host self-assigned an APIPA address",
           "why": "Correct. 169.254.0.0/16 is the APIPA link-local range assigned when DHCP discovery fails."
         },
         {
           "id": "d",
-          "text": "Port 443 is blocked by the host firewall",
+          "text": "Outbound TCP port 443 is blocked by the local host firewall",
           "why": "Blocking HTTPS does not cause APIPA address assignment."
         }
       ],
@@ -5166,7 +5376,7 @@
       ],
       "concepts": [
         "dns",
-        "mx-record",
+        "email-protocols",
         "ports"
       ],
       "difficulty": 0.4,
@@ -5216,8 +5426,8 @@
       ],
       "concepts": [
         "printers",
-        "laser-printing",
-        "fuser"
+        "laser-printer",
+        "print-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -5315,8 +5525,7 @@
       ],
       "concepts": [
         "virtualization",
-        "type-2-hypervisor",
-        "vt-x"
+        "uefi"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -5366,7 +5575,8 @@
       "concepts": [
         "network-troubleshooting",
         "cable-tester",
-        "loopback"
+        "network-tools",
+        "ethernet-troubleshooting"
       ],
       "difficulty": 0.62,
       "provenance": {
@@ -5442,22 +5652,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Run a full disk defragmentation overnight",
+          "text": "Run a full disk defragmentation pass on the drive overnight",
           "why": "Defragmenting stresses a mechanically failing drive and accelerates total failure."
         },
         {
           "id": "b",
-          "text": "Disable S.M.A.R.T. reporting in BIOS to silence the alert",
+          "text": "Disable S.M.A.R.T. reporting in BIOS to silence the warning",
           "why": "Hiding the warning risks permanent data loss when the drive fails."
         },
         {
           "id": "c",
-          "text": "Reinstall the graphics driver",
+          "text": "Download and reinstall the latest discrete graphics driver",
           "why": "Graphics drivers are unrelated to mechanical hard drive failure."
         },
         {
           "id": "d",
-          "text": "Immediately back up critical user data before replacing the drive",
+          "text": "Back up critical user data before replacing the drive",
           "why": "Correct. A clicking HDD with a S.M.A.R.T. failure alert can die completely at any moment; preserve data first."
         }
       ],
@@ -5473,6 +5683,7 @@
       "concepts": [
         "workstation-hardening",
         "bitlocker",
+        "disk-encryption",
         "uac",
         "least-privilege"
       ],
@@ -5552,8 +5763,9 @@
         "220-1202:2.2"
       ],
       "concepts": [
-        "windows-event-viewer",
-        "log-analysis",
+        "event-viewer",
+        "windows-admin-tools",
+        "linux-cli",
         "account-lockout"
       ],
       "difficulty": 0.65,
@@ -5618,9 +5830,10 @@
       "concepts": [
         "windows-cli",
         "ipconfig",
+        "network-tools",
         "ping",
-        "nslookup",
-        "dns-troubleshooting"
+        "dns",
+        "network-troubleshooting"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -5698,7 +5911,8 @@
         "220-1202:2.6"
       ],
       "concepts": [
-        "malware-removal-process"
+        "malware-removal",
+        "malware"
       ],
       "difficulty": 0.62,
       "provenance": {
@@ -5758,7 +5972,7 @@
       ],
       "concepts": [
         "windows-cli",
-        "troubleshooting-commands"
+        "network-tools"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -5830,7 +6044,7 @@
       ],
       "concepts": [
         "windows-editions",
-        "active-directory"
+        "directory-services"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -5879,7 +6093,7 @@
       ],
       "concepts": [
         "linux-permissions",
-        "chmod"
+        "linux-cli"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -5927,8 +6141,7 @@
         "220-1202:2.1"
       ],
       "concepts": [
-        "physical-security",
-        "access-control-vestibule"
+        "physical-security"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -6027,7 +6240,8 @@
       ],
       "concepts": [
         "mobile-troubleshooting",
-        "battery-safety"
+        "safety-procedures",
+        "environmental-safety"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -6075,8 +6289,8 @@
         "220-1202:4.3"
       ],
       "concepts": [
-        "backup-strategy",
-        "3-2-1-rule"
+        "backups",
+        "3-2-1-backup"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -6124,8 +6338,8 @@
         "220-1202:4.4"
       ],
       "concepts": [
-        "esd-prevention",
-        "hardware-safety"
+        "esd",
+        "safety-procedures"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -6232,7 +6446,7 @@
       ],
       "concepts": [
         "malware-removal",
-        "quarantine"
+        "malware"
       ],
       "difficulty": 0.25,
       "provenance": {
@@ -6258,10 +6472,11 @@
         "220-1201:3.1"
       ],
       "concepts": [
-        "laptop-displays",
-        "oled",
-        "ips",
-        "backlight"
+        "displays",
+        "laptop-hardware",
+        "firewall",
+        "network-security",
+        "display-troubleshooting"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -6311,6 +6526,7 @@
       "concepts": [
         "mobile-connectivity",
         "usb-c",
+        "connectors",
         "nfc",
         "bluetooth"
       ],
@@ -6361,9 +6577,7 @@
       ],
       "concepts": [
         "ports",
-        "email-protocols",
-        "imap",
-        "smtp"
+        "email-protocols"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -6413,8 +6627,7 @@
       "concepts": [
         "dhcp",
         "dns",
-        "apipa",
-        "ip-services"
+        "apipa"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -6462,7 +6675,7 @@
         "220-1201:2.4"
       ],
       "concepts": [
-        "dhcp-reservation",
+        "dhcp",
         "soho-router",
         "port-forwarding"
       ],
@@ -6513,8 +6726,8 @@
       ],
       "concepts": [
         "cable-tester",
-        "crimper",
-        "network-tools"
+        "network-tools",
+        "ethernet-cabling"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -6571,8 +6784,8 @@
       ],
       "concepts": [
         "ram",
-        "ecc",
-        "so-dimm",
+        "hardware-upgrades",
+        "laptop-hardware",
         "dual-channel"
       ],
       "difficulty": 0.4,
@@ -6622,8 +6835,6 @@
       ],
       "concepts": [
         "raid",
-        "raid-10",
-        "raid-5",
         "storage-redundancy"
       ],
       "difficulty": 0.62,
@@ -6673,8 +6884,7 @@
       ],
       "concepts": [
         "laser-printer",
-        "fuser",
-        "electrophotographic-process"
+        "print-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -6723,9 +6933,7 @@
       ],
       "concepts": [
         "psu",
-        "power-supply",
-        "wattage",
-        "pcie-power"
+        "pcie"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -6824,9 +7032,9 @@
         "220-1201:5.1"
       ],
       "concepts": [
-        "post",
-        "troubleshooting-hardware",
-        "ram-seating"
+        "motherboard",
+        "hardware-troubleshooting",
+        "ram"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -6874,9 +7082,10 @@
         "220-1201:5.2"
       ],
       "concepts": [
-        "hdd-failure",
+        "storage-troubleshooting",
         "smart",
-        "data-recovery"
+        "backups",
+        "disaster-recovery"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -6924,9 +7133,8 @@
         "220-1201:5.6"
       ],
       "concepts": [
-        "printer-troubleshooting",
-        "imaging-drum",
-        "ghosting"
+        "print-troubleshooting",
+        "laser-printer"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -6975,8 +7183,7 @@
       ],
       "concepts": [
         "wireless-troubleshooting",
-        "2.4ghz-interference",
-        "5ghz"
+        "wifi"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -7024,9 +7231,9 @@
         "220-1201:5.1"
       ],
       "concepts": [
-        "thermal-management",
-        "cpu-cooling",
-        "throttling"
+        "cooling-thermal",
+        "hardware-troubleshooting",
+        "cpu"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -7101,8 +7308,7 @@
         "220-1201:3.2"
       ],
       "concepts": [
-        "ethernet-cabling",
-        "cat6a"
+        "ethernet-cabling"
       ],
       "difficulty": 0.25,
       "provenance": {
@@ -7134,8 +7340,8 @@
       ],
       "concepts": [
         "bitlocker",
-        "tpm",
-        "full-disk-encryption"
+        "disk-encryption",
+        "tpm"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -7233,8 +7439,7 @@
       ],
       "concepts": [
         "macos",
-        "time-machine",
-        "backup"
+        "backups"
       ],
       "difficulty": 0.3,
       "provenance": {
@@ -7283,9 +7488,9 @@
       ],
       "concepts": [
         "linux-cli",
-        "grep",
-        "ps",
-        "logs"
+        "linux",
+        "process-management",
+        "event-viewer"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -7333,9 +7538,7 @@
         "220-1202:2.5"
       ],
       "concepts": [
-        "social-engineering",
-        "vishing",
-        "impersonation"
+        "social-engineering"
       ],
       "difficulty": 0.3,
       "provenance": {
@@ -7384,8 +7587,7 @@
       ],
       "concepts": [
         "least-privilege",
-        "uac",
-        "standard-user"
+        "uac"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -7433,10 +7635,9 @@
         "220-1202:3.4"
       ],
       "concepts": [
-        "browser-hijacker",
-        "pup",
-        "adware",
-        "malware"
+        "browser-security",
+        "malware",
+        "malware-types"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -7485,8 +7686,8 @@
       ],
       "concepts": [
         "soho-hardening",
-        "firmware-updates",
-        "default-credentials"
+        "uefi",
+        "authentication"
       ],
       "difficulty": 0.3,
       "provenance": {
@@ -7535,8 +7736,9 @@
       ],
       "concepts": [
         "workstation-hardening",
-        "bios-password",
-        "screen-lock"
+        "uefi",
+        "mobile-security",
+        "authentication"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -7594,7 +7796,7 @@
       "concepts": [
         "windows-troubleshooting",
         "task-manager",
-        "startup-apps"
+        "windows-boot"
       ],
       "difficulty": 0.3,
       "provenance": {
@@ -7643,8 +7845,7 @@
       ],
       "concepts": [
         "windows-troubleshooting",
-        "user-profile",
-        "temp-profile"
+        "user-profile"
       ],
       "difficulty": 0.62,
       "provenance": {
@@ -7693,7 +7894,7 @@
       ],
       "concepts": [
         "windows-troubleshooting",
-        "application-crash",
+        "app-troubleshooting",
         "sfc"
       ],
       "difficulty": 0.4,
@@ -7743,7 +7944,8 @@
       ],
       "concepts": [
         "mobile-security",
-        "excessive-permissions",
+        "ntfs-permissions",
+        "least-privilege",
         "sideloading"
       ],
       "difficulty": 0.35,
@@ -7793,8 +7995,7 @@
       ],
       "concepts": [
         "change-management",
-        "rollback-plan",
-        "maintenance-window"
+        "operational-procedures"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -7843,9 +8044,8 @@
       ],
       "concepts": [
         "scripting",
-        "powershell",
-        "bash",
-        "python"
+        "windows-cli",
+        "linux-cli"
       ],
       "difficulty": 0.35,
       "provenance": {
@@ -7894,8 +8094,7 @@
       ],
       "concepts": [
         "chain-of-custody",
-        "incident-handling",
-        "prohibited-content"
+        "incident-response"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -7943,8 +8142,7 @@
         "220-1202:1.4"
       ],
       "concepts": [
-        "windows-admin-tools",
-        "msc"
+        "windows-admin-tools"
       ],
       "difficulty": 0.25,
       "provenance": {
@@ -7971,8 +8169,8 @@
       ],
       "concepts": [
         "linux-cli",
-        "sudo",
-        "privilege-elevation"
+        "least-privilege",
+        "uac"
       ],
       "difficulty": 0.2,
       "provenance": {
@@ -8002,8 +8200,6 @@
       ],
       "concepts": [
         "virtualization",
-        "virtual-switch",
-        "bridged-networking",
         "host-only"
       ],
       "difficulty": 0.5,
@@ -8051,7 +8247,6 @@
       ],
       "concepts": [
         "troubleshooting-methodology",
-        "verify-functionality",
         "documentation"
       ],
       "difficulty": 0.4,
@@ -8098,9 +8293,8 @@
         "220-1201:3.1"
       ],
       "concepts": [
-        "oled",
-        "laptop-displays",
-        "panel-types"
+        "displays",
+        "laptop-hardware"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -8148,8 +8342,9 @@
         "220-1201:5.4"
       ],
       "concepts": [
-        "digitizer",
         "touchscreen",
+        "displays",
+        "mobile-troubleshooting",
         "laptop-hardware"
       ],
       "difficulty": 0.45,
@@ -8198,9 +8393,10 @@
         "220-1201:1.1"
       ],
       "concepts": [
-        "wireless-antennas",
-        "laptop-bezel",
-        "hardware-replacement"
+        "wifi",
+        "laptop-hardware",
+        "hardware-troubleshooting",
+        "hardware-upgrades"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -8219,22 +8415,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Embedded DisplayPort video ribbon cable",
+          "text": "Embedded DisplayPort internal video ribbon",
           "why": "An unseated eDP video ribbon causes blank, flickering, or distorted display output rather than weak wireless reception."
         },
         {
           "id": "b",
-          "text": "SATA data and power harness",
+          "text": "Internal SATA storage data and power cable",
           "why": "Storage harnesses carry disk I/O and do not affect wireless radio reception."
         },
         {
           "id": "c",
-          "text": "Mini-coaxial antenna leads on the WLAN card",
+          "text": "WLAN card mini-coaxial antenna leads",
           "why": "Correct. Laptop Wi-Fi antennas are routed around the upper display bezel and snap onto tiny coaxial connectors on the wireless card."
         },
         {
           "id": "d",
-          "text": "CMOS coin-cell battery lead",
+          "text": "Motherboard CMOS coin-cell battery lead",
           "why": "A disconnected CMOS battery resets firmware time and settings rather than degrading Wi-Fi signal strength."
         }
       ],
@@ -8248,8 +8444,8 @@
         "220-1201:1.1"
       ],
       "concepts": [
-        "sodimm",
-        "laptop-ram",
+        "ram",
+        "laptop-hardware",
         "hardware-upgrades"
       ],
       "difficulty": 0.32,
@@ -8298,9 +8494,9 @@
         "220-1201:1.1"
       ],
       "concepts": [
-        "m2-ssd",
         "nvme",
-        "laptop-storage"
+        "storage-drives",
+        "laptop-hardware"
       ],
       "difficulty": 0.55,
       "provenance": {
@@ -8348,9 +8544,8 @@
         "220-1201:1.1"
       ],
       "concepts": [
-        "biometrics",
-        "windows-hello",
-        "laptop-camera"
+        "authentication",
+        "laptop-hardware"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -8369,22 +8564,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Mechanical sliding privacy shutter cover",
+          "text": "Mechanical sliding webcam privacy shutter cover",
           "why": "A privacy shutter physically blocks the lens when idle and does not perform biometric authentication."
         },
         {
           "id": "b",
-          "text": "Infrared (IR) camera sensor alongside the webcam",
+          "text": "Infrared (IR) depth sensor beside the webcam",
           "why": "Correct. Near-infrared sensors capture depth and thermal-reflective facial patterns in low light and reject flat printed photographs."
         },
         {
           "id": "c",
-          "text": "Dual-array directional microphone module",
+          "text": "Dual-array directional beamforming microphone",
           "why": "Microphone arrays reduce background noise during calls rather than performing facial authentication."
         },
         {
           "id": "d",
-          "text": "Ambient light brightness sensor",
+          "text": "Display ambient light brightness photodiode",
           "why": "An ambient light sensor adjusts screen luminance automatically and cannot map facial geometry."
         }
       ],
@@ -8399,7 +8594,8 @@
       ],
       "concepts": [
         "usb-c",
-        "power-delivery",
+        "connectors",
+        "laptop-hardware",
         "docking-stations"
       ],
       "difficulty": 0.5,
@@ -8448,9 +8644,8 @@
         "220-1201:1.2"
       ],
       "concepts": [
-        "docking-station",
-        "port-replicator",
-        "laptop-accessories"
+        "docking-stations",
+        "laptop-hardware"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -8499,8 +8694,9 @@
       ],
       "concepts": [
         "bluetooth",
-        "pairing",
-        "mobile-accessories"
+        "mobile-connectivity",
+        "laptop-hardware",
+        "connectors"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -8548,7 +8744,6 @@
         "220-1201:1.3"
       ],
       "concepts": [
-        "esim",
         "cellular",
         "mobile-connectivity"
       ],
@@ -8598,9 +8793,9 @@
         "220-1201:1.3"
       ],
       "concepts": [
-        "cellular-updates",
-        "mdm",
-        "mobile-connectivity"
+        "cellular",
+        "mobile-connectivity",
+        "mdm"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -8648,9 +8843,8 @@
         "220-1201:1.2"
       ],
       "concepts": [
-        "tethering",
-        "hotspot",
-        "mobile-connectivity"
+        "mobile-connectivity",
+        "wifi"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -8699,8 +8893,7 @@
       ],
       "concepts": [
         "mdm",
-        "byod",
-        "work-profile"
+        "byod"
       ],
       "difficulty": 0.55,
       "provenance": {
@@ -8748,9 +8941,9 @@
         "220-1201:1.3"
       ],
       "concepts": [
-        "activesync",
         "mobile-sync",
-        "exchange"
+        "email-protocols",
+        "mobile-connectivity"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -8769,12 +8962,12 @@
       "choices": [
         {
           "id": "a",
-          "text": "POP3 mail retrieval over port 110",
+          "text": "POP3 mail retrieval over TCP port 110",
           "why": "POP3 downloads messages only without native calendar, contact, or security-policy synchronization, and port 110 is unencrypted."
         },
         {
           "id": "b",
-          "text": "Exchange ActiveSync / Modern Auth over HTTPS",
+          "text": "Exchange ActiveSync over HTTPS",
           "why": "Correct. Exchange ActiveSync and modern Microsoft 365 protocols synchronize mail, calendars, contacts, and MDM/wipe policies over HTTPS."
         },
         {
@@ -8784,7 +8977,7 @@
         },
         {
           "id": "d",
-          "text": "Trivial File Transfer Protocol (TFTP)",
+          "text": "Trivial File Transfer Protocol (TFTP) sync",
           "why": "TFTP is an unauthenticated UDP file-transfer utility for network boot images, not mobile PIM synchronization."
         }
       ],
@@ -8798,9 +8991,10 @@
         "220-1201:1.1"
       ],
       "concepts": [
-        "laptop-battery",
-        "hardware-maintenance",
-        "field-replacement"
+        "laptop-hardware",
+        "safety-procedures",
+        "hardware-troubleshooting",
+        "environmental-controls"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -8858,8 +9052,7 @@
       "concepts": [
         "mdm",
         "byod",
-        "mobile-connectivity",
-        "work-profile"
+        "mobile-connectivity"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -9045,7 +9238,7 @@
       "concepts": [
         "ports",
         "dhcp",
-        "udp"
+        "tcp-udp"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -9094,8 +9287,6 @@
       ],
       "concepts": [
         "ports",
-        "ldap",
-        "ldaps",
         "directory-services"
       ],
       "difficulty": 0.5,
@@ -9145,9 +9336,9 @@
       ],
       "concepts": [
         "ssh",
-        "telnet",
+        "remote-access",
         "ports",
-        "encryption"
+        "disk-encryption"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -9195,9 +9386,8 @@
         "220-1201:2.1"
       ],
       "concepts": [
-        "tcp",
-        "udp",
-        "transport-layer"
+        "tcp-udp",
+        "ports"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -9245,9 +9435,11 @@
         "220-1201:2.5"
       ],
       "concepts": [
-        "managed-switch",
         "vlan",
-        "network-devices"
+        "switch-troubleshooting",
+        "network-security",
+        "soho-router",
+        "network-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -9296,8 +9488,7 @@
       ],
       "concepts": [
         "poe",
-        "poe-injector",
-        "ieee-8023"
+        "ethernet-cabling"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -9345,9 +9536,8 @@
         "220-1201:2.7"
       ],
       "concepts": [
-        "ont",
-        "fiber",
-        "isp-demarc"
+        "fiber-optic",
+        "network-troubleshooting"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -9397,7 +9587,7 @@
       "concepts": [
         "network-tools",
         "cable-tester",
-        "t568b"
+        "ethernet-cabling"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -9445,8 +9635,7 @@
         "220-1201:2.2"
       ],
       "concepts": [
-        "wifi-6e",
-        "6ghz",
+        "wifi",
         "wireless-standards"
       ],
       "difficulty": 0.5,
@@ -9495,9 +9684,8 @@
         "220-1201:2.2"
       ],
       "concepts": [
-        "wifi-channels",
-        "24ghz",
-        "wireless-design"
+        "wifi",
+        "wireless-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -9546,8 +9734,8 @@
       ],
       "concepts": [
         "port-forwarding",
-        "nat",
-        "soho-router"
+        "soho-router",
+        "nat"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -9566,22 +9754,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "DHCP lease exclusion for 192.168.1.40",
+          "text": "DHCP scope exclusion for `192.168.1.40`",
           "why": "DHCP exclusions reserve addresses on the LAN but do not route unsolicited inbound WAN packets."
         },
         {
           "id": "b",
-          "text": "MAC address cloning on the WAN port",
+          "text": "WAN interface MAC address cloning rule",
           "why": "MAC cloning copies a device's hardware address to satisfy ISP provisioning and does not route inbound ports."
         },
         {
           "id": "c",
-          "text": "APIPA link-local addressing mode",
+          "text": "APIPA link-local automatic addressing",
           "why": "APIPA assigns non-routable 169.254.x.x addresses when DHCP fails and cannot expose a web server."
         },
         {
           "id": "d",
-          "text": "Port forwarding rule for TCP 443 to 192.168.1.40",
+          "text": "TCP 443 port forwarding to `192.168.1.40`",
           "why": "Correct. Port forwarding (destination NAT) maps unsolicited inbound connections on WAN TCP 443 to the specified LAN host."
         }
       ],
@@ -9595,9 +9783,8 @@
         "220-1201:2.6"
       ],
       "concepts": [
-        "upnp",
         "soho-hardening",
-        "router-security"
+        "soho-router"
       ],
       "difficulty": 0.55,
       "provenance": {
@@ -9645,9 +9832,8 @@
         "220-1201:2.2"
       ],
       "concepts": [
-        "wpa3-enterprise",
-        "radius",
-        "8021x"
+        "wireless-security",
+        "authentication"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -9696,8 +9882,9 @@
       ],
       "concepts": [
         "qos",
+        "soho-router",
         "voip",
-        "soho-router"
+        "network-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -9721,17 +9908,17 @@
         },
         {
           "id": "b",
-          "text": "Dynamic DNS hostname registration",
+          "text": "Dynamic DNS public hostname mapping",
           "why": "DDNS updates a domain name when the ISP changes the public IP; it has no effect on packet queuing."
         },
         {
           "id": "c",
-          "text": "Quality of Service (QoS) traffic prioritization",
+          "text": "Quality of Service (QoS) priority",
           "why": "Correct. QoS classifies and queues latency-sensitive voice and video packets ahead of bulk background uploads."
         },
         {
           "id": "d",
-          "text": "SSID broadcast suppression toggle",
+          "text": "Wireless SSID broadcast suppression",
           "why": "Hiding the SSID affects beacon frames only and does not regulate upload congestion."
         }
       ],
@@ -9745,9 +9932,8 @@
         "220-1201:2.6"
       ],
       "concepts": [
-        "rfc1918",
-        "private-ipv4",
-        "ip-addressing"
+        "ip-addressing",
+        "nat"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -9796,8 +9982,7 @@
       ],
       "concepts": [
         "subnetting",
-        "cidr",
-        "ipv4"
+        "ip-addressing"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -9846,8 +10031,8 @@
       ],
       "concepts": [
         "ipv6",
-        "link-local",
-        "fe80"
+        "ip-addressing",
+        "apipa"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -9896,8 +10081,7 @@
       ],
       "concepts": [
         "dns",
-        "mx-record",
-        "email-routing"
+        "email-protocols"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -9946,9 +10130,7 @@
       ],
       "concepts": [
         "dns",
-        "txt-record",
-        "spf",
-        "dmarc"
+        "email-protocols"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -9997,8 +10179,8 @@
       ],
       "concepts": [
         "dns",
-        "aaaa-record",
-        "ipv6"
+        "ipv6",
+        "ip-addressing"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -10046,9 +10228,7 @@
         "220-1201:2.4"
       ],
       "concepts": [
-        "dhcp",
-        "dora",
-        "lease"
+        "dhcp"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -10096,9 +10276,9 @@
         "220-1201:2.4"
       ],
       "concepts": [
-        "dhcp-scope",
-        "lease-duration",
-        "guest-wifi"
+        "dhcp",
+        "guest-wifi",
+        "soho-hardening"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -10147,8 +10327,9 @@
       ],
       "concepts": [
         "vlan",
-        "network-segmentation",
-        "dns-dhcp"
+        "network-security",
+        "dns",
+        "dhcp"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -10197,9 +10378,10 @@
         "220-1201:2.1"
       ],
       "concepts": [
-        "firewall-rules",
+        "firewall",
         "ports",
-        "soho-security"
+        "soho-hardening",
+        "soho-router"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -10298,7 +10480,6 @@
       ],
       "concepts": [
         "ports",
-        "protocols",
         "tcp-udp"
       ],
       "difficulty": 0.68,
@@ -10379,9 +10560,9 @@
         "220-1201:3.2"
       ],
       "concepts": [
-        "plenum-cable",
-        "fire-safety",
-        "ethernet-cabling"
+        "ethernet-cabling",
+        "safety-procedures",
+        "fire-safety"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -10429,9 +10610,7 @@
         "220-1201:3.2"
       ],
       "concepts": [
-        "stp",
-        "emi",
-        "twisted-pair"
+        "ethernet-cabling"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -10450,22 +10629,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Unshielded Cat 5e patch cable (UTP)",
+          "text": "Unshielded Cat 5e twisted-pair patch cable",
           "why": "UTP relies on pair twists alone and suffers packet loss near intense industrial EMI sources."
         },
         {
           "id": "b",
-          "text": "Shielded Twisted Pair (STP / S/FTP) with grounded ends",
+          "text": "Grounded Shielded Twisted Pair (STP) cable",
           "why": "Correct. Foil/braid shielding grounded at the patch panel drains electromagnetic interference away from the twisted data pairs."
         },
         {
           "id": "c",
-          "text": "Four-conductor flat silver satin cable",
+          "text": "Four-conductor flat unshielded silver satin",
           "why": "Untwisted flat phone cable offers virtually no crosstalk or electromagnetic noise rejection."
         },
         {
           "id": "d",
-          "text": "RG-59 analog baseband coaxial cable",
+          "text": "RG-59 analog baseband coaxial video cabling",
           "why": "RG-59 is legacy analog video cabling rather than modern shielded Ethernet twisted-pair cabling."
         }
       ],
@@ -10479,9 +10658,7 @@
         "220-1201:3.2"
       ],
       "concepts": [
-        "fiber-optic",
-        "single-mode",
-        "multimode"
+        "fiber-optic"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -10500,22 +10677,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Multimode OM3 fiber with LED optics",
+          "text": "Multimode OM3 fiber with LED transceivers",
           "why": "Multimode OM3 tops out around 300 meters at 10 Gbps due to modal dispersion."
         },
         {
           "id": "b",
-          "text": "Cat 6A shielded twisted-pair copper",
+          "text": "Cat 6A shielded twisted-pair copper cable",
           "why": "Twisted-pair copper Ethernet is limited to 100 meters per run, far short of 3.5 kilometers."
         },
         {
           "id": "c",
-          "text": "Single-mode fiber (SMF) with laser transceivers",
+          "text": "Single-mode fiber (SMF) with laser optics",
           "why": "Correct. Single-mode fiber uses a tiny ~9-micron core and laser optics to span multi-kilometer campus links with minimal dispersion."
         },
         {
           "id": "d",
-          "text": "Twinaxial direct-attach copper (DAC)",
+          "text": "Twinaxial direct-attach copper (DAC) cable",
           "why": "Twinax DAC cables are used for very short top-of-rack data center links of roughly 1–7 meters."
         }
       ],
@@ -10529,9 +10706,7 @@
         "220-1201:3.2"
       ],
       "concepts": [
-        "t568a",
-        "t568b",
-        "straight-through"
+        "ethernet-cabling"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -10580,8 +10755,7 @@
       ],
       "concepts": [
         "ram",
-        "dual-channel",
-        "dimm-slots"
+        "dual-channel"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -10600,22 +10774,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Matching paired slots across channels (typically A2 and B2)",
+          "text": "Paired slots across channels (such as A2 and B2)",
           "why": "Correct. Populating one matching slot on Channel A and one on Channel B lets the memory controller interleave both 64-bit channels in parallel."
         },
         {
           "id": "b",
-          "text": "Both slots on the first channel (A1 and A2 only)",
+          "text": "Both adjacent slots on channel A (A1 and A2 only)",
           "why": "Installing both modules on Channel A forces single-channel operation and halves peak memory bandwidth."
         },
         {
           "id": "c",
-          "text": "One DDR5 stick in A1 and one DDR4 stick in B1",
+          "text": "One DDR5 module in A1 paired with DDR4 in B1",
           "why": "DDR4 and DDR5 have different pin notches, voltages, and signaling and cannot be mixed on the same motherboard."
         },
         {
           "id": "d",
-          "text": "Any two slots once XMP is disabled in firmware",
+          "text": "Any two slots once XMP profiles are disabled",
           "why": "Dual-channel mode depends on physical channel population across both A and B channels, not disabling XMP."
         }
       ],
@@ -10629,7 +10803,6 @@
         "220-1201:3.3"
       ],
       "concepts": [
-        "ddr5",
         "ram",
         "hardware-upgrades"
       ],
@@ -10679,9 +10852,8 @@
         "220-1201:3.2"
       ],
       "concepts": [
-        "displayport",
-        "mst",
-        "display-cables"
+        "displays",
+        "connectors"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -10729,9 +10901,9 @@
         "220-1201:3.2"
       ],
       "concepts": [
-        "usb",
         "connectors",
-        "peripherals"
+        "usb-c",
+        "hardware-troubleshooting"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -10780,8 +10952,7 @@
       ],
       "concepts": [
         "nvme",
-        "sata",
-        "m2-ssd"
+        "storage-drives"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -10800,7 +10971,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "NVMe communicates directly over PCIe lanes with parallel queues",
+          "text": "NVMe runs over PCIe lanes with parallel queues",
           "why": "Correct. NVMe bypasses the 6 Gbps SATA/AHCI bottleneck by using direct PCIe lanes and thousands of parallel command queues."
         },
         {
@@ -10810,12 +10981,12 @@
         },
         {
           "id": "c",
-          "text": "NVMe transmits block storage over Gigabit Ethernet frames",
+          "text": "NVMe transmits block storage over Gigabit Ethernet",
           "why": "Internal M.2 NVMe drives attach directly to the motherboard PCIe bus, not Ethernet."
         },
         {
           "id": "d",
-          "text": "NVMe stores files permanently inside volatile DDR5 RAM",
+          "text": "NVMe stores files permanently in volatile DDR5 RAM",
           "why": "NVMe drives use non-volatile NAND flash memory so data persists across power loss."
         }
       ],
@@ -10829,9 +11000,10 @@
         "220-1201:3.4"
       ],
       "concepts": [
-        "raid-5",
-        "storage-capacity",
-        "parity"
+        "raid",
+        "storage-redundancy",
+        "storage-drives",
+        "disk-space"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -10879,9 +11051,9 @@
         "220-1201:3.4"
       ],
       "concepts": [
-        "raid-1",
-        "mirroring",
-        "redundancy"
+        "raid",
+        "storage-redundancy",
+        "availability"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -10931,7 +11103,8 @@
       "concepts": [
         "raid",
         "backups",
-        "ransomware"
+        "ransomware",
+        "malware"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -10979,9 +11152,10 @@
         "220-1201:3.4"
       ],
       "concepts": [
-        "gpt",
-        "mbr",
-        "partitions"
+        "filesystems",
+        "uefi",
+        "windows-boot",
+        "disk-management"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -11030,8 +11204,7 @@
       ],
       "concepts": [
         "ssd",
-        "trim",
-        "storage-maintenance"
+        "storage-drives"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -11079,9 +11252,7 @@
         "220-1201:3.5"
       ],
       "concepts": [
-        "motherboard",
-        "mini-itx",
-        "form-factors"
+        "motherboard"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -11130,8 +11301,9 @@
       ],
       "concepts": [
         "pcie",
-        "expansion-slots",
-        "gpu"
+        "motherboard",
+        "displays",
+        "hardware-upgrades"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -11150,22 +11322,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "PCI Express x1 auxiliary slot",
+          "text": "PCI Express x1 auxiliary expansion slot",
           "why": "PCIe x1 slots provide only a single lane for low-bandwidth cards like audio or gigabit NICs."
         },
         {
           "id": "b",
-          "text": "SATA III 7-pin motherboard header",
+          "text": "SATA III 7-pin internal storage header",
           "why": "SATA headers connect storage drives rather than discrete graphics cards."
         },
         {
           "id": "c",
-          "text": "USB 3.2 internal front-panel header",
+          "text": "USB 3.2 internal front-panel board header",
           "why": "Internal USB headers wire front-case USB ports and cannot host a PCIe graphics card."
         },
         {
           "id": "d",
-          "text": "PCI Express x16 slot closest to the CPU",
+          "text": "Primary PCI Express x16 graphics slot",
           "why": "Correct. The primary PCIe x16 slot wires 16 full-duplex lanes directly to the CPU for peak GPU bandwidth and lowest latency."
         }
       ],
@@ -11180,8 +11352,7 @@
       ],
       "concepts": [
         "uefi",
-        "secure-boot",
-        "firmware"
+        "secure-boot"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -11230,7 +11401,8 @@
       ],
       "concepts": [
         "tpm",
-        "hardware-security",
+        "physical-security",
+        "workstation-hardening",
         "uefi"
       ],
       "difficulty": 0.45,
@@ -11280,9 +11452,9 @@
       ],
       "concepts": [
         "cpu",
+        "hardware-upgrades",
         "virtualization",
-        "intel-vt",
-        "amd-v"
+        "uefi"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -11301,22 +11473,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Fast Boot USB peripheral skipping",
+          "text": "Fast Boot USB peripheral initialization skip",
           "why": "Fast Boot reduces POST initialization checks and has no effect on CPU virtualization support."
         },
         {
           "id": "b",
-          "text": "Legacy IDE drive emulation mode",
+          "text": "Legacy IDE storage controller emulation mode",
           "why": "Legacy IDE emulation degrades SATA storage performance and is unrelated to CPU hypervisor extensions."
         },
         {
           "id": "c",
-          "text": "Intel VT-x or AMD-V processor virtualization extensions",
+          "text": "Intel VT-x or AMD-V virtualization support",
           "why": "Correct. Hardware-assisted virtualization extensions (Intel VT-x / AMD-V) must be enabled in UEFI so hypervisors can run 64-bit guests."
         },
         {
           "id": "d",
-          "text": "Chassis intrusion detection switch alert",
+          "text": "Motherboard chassis intrusion detection alert",
           "why": "Chassis intrusion sensors log when the side panel is opened and do not enable VM execution."
         }
       ],
@@ -11331,8 +11503,8 @@
       ],
       "concepts": [
         "psu",
-        "atx-power",
-        "motherboard-installation"
+        "motherboard",
+        "hardware-upgrades"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -11351,12 +11523,12 @@
       "choices": [
         {
           "id": "a",
-          "text": "15-pin SATA optical drive power lead",
+          "text": "15-pin SATA optical drive power cable",
           "why": "SATA power connectors supply drives only and do not power the processor VRM."
         },
         {
           "id": "b",
-          "text": "4-pin legacy Molex fan power plug",
+          "text": "4-pin legacy Molex chassis fan connector",
           "why": "Molex plugs power legacy accessories or case fans rather than the CPU voltage regulator."
         },
         {
@@ -11366,7 +11538,7 @@
         },
         {
           "id": "d",
-          "text": "4/8-pin EPS12V CPU auxiliary power connector",
+          "text": "4/8-pin EPS12V CPU power connector",
           "why": "Correct. Modern processors draw primary 12V power from the dedicated 4-pin or 8-pin EPS12V header near the CPU socket."
         }
       ],
@@ -11380,9 +11552,7 @@
         "220-1201:3.6"
       ],
       "concepts": [
-        "psu",
-        "voltage",
-        "active-pfc"
+        "psu"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -11401,22 +11571,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Severe overvoltage damages the PSU and potentially internal components",
+          "text": "Overvoltage damages the PSU and internal parts",
           "why": "Correct. Supplying 230V mains power into a PSU set for 115V overloads the primary stage, blowing fuses or capacitors immediately."
         },
         {
           "id": "b",
-          "text": "The CPU automatically downclocks to half frequency safely",
+          "text": "The CPU automatically downclocks to half speed safely",
           "why": "Manual-switch PSUs lack auto-ranging circuits and cannot safely step down double input voltage."
         },
         {
           "id": "c",
-          "text": "The computer boots normally with brighter monitor output",
+          "text": "The workstation boots normally with brighter video",
           "why": "Overvolting a 115V-selected PSU causes immediate electrical failure rather than normal operation."
         },
         {
           "id": "d",
-          "text": "Only the CMOS battery drains while the system stays idle",
+          "text": "Only the CMOS battery drains while the PC stays idle",
           "why": "Mains overvoltage affects the PSU primary capacitors and rails, not just the 3V coin cell."
         }
       ],
@@ -11430,9 +11600,10 @@
         "220-1201:3.5"
       ],
       "concepts": [
-        "cpu-cooling",
-        "thermal-paste",
-        "hardware-assembly"
+        "cooling-thermal",
+        "cpu",
+        "hardware-upgrades",
+        "motherboard"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -11481,7 +11652,6 @@
       ],
       "concepts": [
         "laser-printer",
-        "ep-process",
         "imaging"
       ],
       "difficulty": 0.65,
@@ -11530,9 +11700,9 @@
         "220-1201:3.8"
       ],
       "concepts": [
-        "thermal-printer",
-        "printer-types",
-        "maintenance"
+        "printers",
+        "change-management",
+        "operational-procedures"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -11580,9 +11750,7 @@
         "220-1201:3.7"
       ],
       "concepts": [
-        "impact-printer",
-        "dot-matrix",
-        "multipart-forms"
+        "printers"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -11631,8 +11799,7 @@
       ],
       "concepts": [
         "laser-printer",
-        "pickup-rollers",
-        "maintenance-kit"
+        "print-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -11651,22 +11818,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "External USB Type-B interface cable",
+          "text": "External USB Type-B printer interface cable",
           "why": "A USB cable carries print data and cannot cause mechanical double-sheet paper feeds."
         },
         {
           "id": "b",
-          "text": "Worn rubber pickup rollers and separation pad",
+          "text": "Rubber pickup rollers and separation pad",
           "why": "Correct. Glazed pickup rollers lose grip and worn separation pads stop holding back extra sheets, causing jams and double-feeds."
         },
         {
           "id": "c",
-          "text": "Printer network IPv4 DHCP reservation",
+          "text": "Static IPv4 DHCP reservation for the printer",
           "why": "Network addressing has no effect on mechanical paper tray friction."
         },
         {
           "id": "d",
-          "text": "PostScript printer driver software",
+          "text": "Updated PostScript printer driver package",
           "why": "Page-description drivers format print jobs and do not fix worn rubber tray rollers."
         }
       ],
@@ -11680,8 +11847,8 @@
         "220-1201:3.7"
       ],
       "concepts": [
-        "print-security",
-        "pull-printing",
+        "printers",
+        "access-control",
         "mdf"
       ],
       "difficulty": 0.45,
@@ -11701,22 +11868,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Automatic duplex collation mode",
+          "text": "Automatic duplex printing and collation",
           "why": "Duplex collation prints double-sided ordered copies immediately without holding jobs for user authentication."
         },
         {
           "id": "b",
-          "text": "Raw port 9100 direct IP printing",
+          "text": "Raw TCP port 9100 direct IP printing",
           "why": "Direct port 9100 outputs pages immediately to the tray with no user badge check."
         },
         {
           "id": "c",
-          "text": "Secured pull-printing with user authentication",
+          "text": "Authenticated pull-printing release",
           "why": "Correct. Pull-printing holds jobs on the print server or MFP until the authorized user authenticates physically at the tray."
         },
         {
           "id": "d",
-          "text": "Printer tray paper-size auto-sensing",
+          "text": "Tray paper-size automatic detection",
           "why": "Tray sensors detect media dimensions rather than restricting document pickup."
         }
       ],
@@ -11730,9 +11897,9 @@
         "220-1201:3.8"
       ],
       "concepts": [
-        "3d-printer",
-        "fdm",
-        "maintenance"
+        "printers",
+        "change-management",
+        "operational-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -11780,9 +11947,8 @@
         "220-1201:4.1"
       ],
       "concepts": [
-        "custom-pc",
-        "virtualization-workstation",
-        "hardware-sizing"
+        "hardware-upgrades",
+        "virtualization"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -11843,7 +12009,7 @@
         "secure-boot",
         "tpm",
         "virtualization",
-        "gpt"
+        "filesystems"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -11927,9 +12093,8 @@
         "220-1201:4.2"
       ],
       "concepts": [
-        "saas",
         "cloud-models",
-        "nist-800-145"
+        "saas"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -11977,9 +12142,9 @@
         "220-1201:4.2"
       ],
       "concepts": [
+        "cloud-models",
         "iaas",
-        "shared-responsibility",
-        "cloud-models"
+        "workstation-hardening"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -12027,9 +12192,7 @@
         "220-1201:4.2"
       ],
       "concepts": [
-        "rapid-elasticity",
-        "auto-scaling",
-        "cloud-characteristics"
+        "cloud-models"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -12077,9 +12240,7 @@
         "220-1201:4.2"
       ],
       "concepts": [
-        "measured-service",
-        "metered-billing",
-        "cloud-characteristics"
+        "cloud-models"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -12127,9 +12288,7 @@
         "220-1201:4.2"
       ],
       "concepts": [
-        "hybrid-cloud",
-        "deployment-models",
-        "cloud-concepts"
+        "cloud-models"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -12178,8 +12337,7 @@
       ],
       "concepts": [
         "vdi",
-        "thin-client",
-        "cloud-desktops"
+        "virtualization"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -12198,12 +12356,12 @@
       "choices": [
         {
           "id": "a",
-          "text": "Local Type 2 developer sandbox",
+          "text": "Local Type 2 developer VM sandbox",
           "why": "Type 2 local sandboxes execute VMs on each employee's heavy desktop CPU and local SSD."
         },
         {
           "id": "b",
-          "text": "Standalone workgroup file share",
+          "text": "Standalone workgroup SMB file share",
           "why": "A file share stores documents but does not stream full remote desktop OS sessions to thin clients."
         },
         {
@@ -12213,7 +12371,7 @@
         },
         {
           "id": "d",
-          "text": "Peer-to-peer sneaker-net sync",
+          "text": "Peer-to-peer offline USB drive sync",
           "why": "Manual offline file transfers do not host centralized virtual desktops."
         }
       ],
@@ -12227,9 +12385,7 @@
         "220-1201:4.1"
       ],
       "concepts": [
-        "hypervisor",
-        "type-1",
-        "type-2"
+        "virtualization"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -12277,9 +12433,10 @@
         "220-1201:4.1"
       ],
       "concepts": [
-        "vm-snapshot",
         "virtualization",
-        "testing"
+        "backups",
+        "change-management",
+        "troubleshooting-methodology"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -12298,7 +12455,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Create a VM snapshot / checkpoint before testing",
+          "text": "Take a VM snapshot or checkpoint first",
           "why": "Correct. A VM snapshot captures disk and optional RAM state so the technician can roll back instantly if the test fails."
         },
         {
@@ -12313,7 +12470,7 @@
         },
         {
           "id": "d",
-          "text": "Defragment the host laptop's NVMe drive",
+          "text": "Defragment the host laptop's NVMe storage",
           "why": "Defragmenting the host SSD does not preserve a rollback point for the guest VM."
         }
       ],
@@ -12327,9 +12484,9 @@
         "220-1201:4.1"
       ],
       "concepts": [
-        "vm-networking",
+        "virtualization",
         "host-only",
-        "malware-sandbox"
+        "malware"
       ],
       "difficulty": 0.55,
       "provenance": {
@@ -12377,9 +12534,7 @@
         "220-1201:4.1"
       ],
       "concepts": [
-        "containers",
-        "virtualization",
-        "lightweight-isolation"
+        "virtualization"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -12398,22 +12553,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Containers run directly inside motherboard CMOS flash memory",
+          "text": "Containers execute directly inside motherboard CMOS flash",
           "why": "Containers execute in normal system RAM and storage under a container runtime, not CMOS memory."
         },
         {
           "id": "b",
-          "text": "Containers require a separate physical NIC per microservice",
+          "text": "Containers allocate a separate physical NIC per service",
           "why": "Containers share virtual bridges and namespaces rather than needing dedicated physical NICs."
         },
         {
           "id": "c",
-          "text": "Containers share the host OS kernel instead of booting separate kernels",
+          "text": "Containers share the host OS kernel without guest boots",
           "why": "Correct. Containers isolate user-space processes and dependencies while sharing one host kernel, eliminating redundant guest OS overhead."
         },
         {
           "id": "d",
-          "text": "Containers bypass CPU caches to save electrical wattage",
+          "text": "Containers bypass CPU caches to lower electrical wattage",
           "why": "Containerized processes use normal CPU caches like any native host process."
         }
       ],
@@ -12427,9 +12582,9 @@
         "220-1201:4.1"
       ],
       "concepts": [
-        "vm-escape",
-        "hypervisor-security",
-        "sandboxing"
+        "virtualization",
+        "malware",
+        "workstation-hardening"
       ],
       "difficulty": 0.55,
       "provenance": {
@@ -12448,22 +12603,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Improves 3D GPU frame rates during video gaming",
+          "text": "Improves 3D GPU frame rates during graphics rendering",
           "why": "Clipboard and shared folder toggles are isolation controls, not GPU frame-rate boosters."
         },
         {
           "id": "b",
-          "text": "Enables PXE network booting on the guest adapter",
+          "text": "Enables PXE network booting on the virtual guest NIC",
           "why": "Guest-host integration tools have no effect on network PXE boot behavior."
         },
         {
           "id": "c",
-          "text": "Allows MBR disks larger than 2 TB inside the guest",
+          "text": "Allows legacy MBR disks larger than 2 TB in the guest",
           "why": "Partition table limits depend on MBR vs. GPT rather than clipboard sharing."
         },
         {
           "id": "d",
-          "text": "Prevents malicious code or payloads from crossing into the host OS",
+          "text": "Prevents guest payloads from crossing to the host OS",
           "why": "Correct. Shared folders and clipboard channels deliberately bridge guest-host isolation, giving malware an easy path to infect the host."
         }
       ],
@@ -12477,9 +12632,8 @@
         "220-1201:4.1"
       ],
       "concepts": [
-        "resource-allocation",
-        "vm-performance",
-        "thin-provisioning"
+        "virtualization",
+        "storage-drives"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -12498,7 +12652,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Physical memory was overcommitted, forcing excessive host paging",
+          "text": "Memory overcommitment forces excessive host paging",
           "why": "Correct. Allocating 24 GB across VMs on a 16 GB host exhausts physical RAM, causing the host OS to swap memory pages onto disk."
         },
         {
@@ -12508,12 +12662,12 @@
         },
         {
           "id": "c",
-          "text": "The DHCP server ran out of private RFC 1918 leases",
+          "text": "The local DHCP server exhausted RFC 1918 IP leases",
           "why": "DHCP exhaustion affects IP assignment rather than causing local host RAM thrashing."
         },
         {
           "id": "d",
-          "text": "The CPU's virtualization flag automatically turned off",
+          "text": "The CPU hardware virtualization flag turned itself off",
           "why": "UEFI virtualization flags do not toggle off mid-session when memory runs low."
         }
       ],
@@ -12528,8 +12682,7 @@
       ],
       "concepts": [
         "troubleshooting-methodology",
-        "data-backup",
-        "identify-problem"
+        "backups"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -12578,8 +12731,8 @@
       ],
       "concepts": [
         "troubleshooting-methodology",
-        "test-theory",
-        "escalation"
+        "professionalism",
+        "operational-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -12627,9 +12780,7 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "troubleshooting-methodology",
-        "question-obvious",
-        "recent-changes"
+        "troubleshooting-methodology"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -12653,17 +12804,17 @@
         },
         {
           "id": "b",
-          "text": "Ask the user to disassemble the printer fuser unit",
+          "text": "Ask the user to disassemble the laser printer fuser",
           "why": "Users should never disassemble hot high-voltage printer internals during initial triage."
         },
         {
           "id": "c",
-          "text": "Ask the user to memorize the printer's MAC address",
+          "text": "Ask the user to recite the printer's MAC address",
           "why": "Memorizing a MAC address does not isolate scope or recent configuration changes."
         },
         {
           "id": "d",
-          "text": "Ask what changed recently and whether coworkers are affected",
+          "text": "Ask what changed and if coworkers are affected",
           "why": "Correct. Determining recent changes and scope (single user vs. whole office) immediately narrows whether the fault is local or on the printer/server."
         }
       ],
@@ -12677,8 +12828,8 @@
         "220-1201:5.1"
       ],
       "concepts": [
-        "cmos-battery",
-        "bios-settings",
+        "motherboard",
+        "uefi",
         "hardware-troubleshooting"
       ],
       "difficulty": 0.32,
@@ -12698,7 +12849,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Motherboard CR2032 CMOS coin-cell battery",
+          "text": "CR2032 CMOS coin-cell battery",
           "why": "Correct. A depleted CR2032 battery lets the real-time clock and non-default CMOS settings lose power whenever AC mains is removed."
         },
         {
@@ -12708,12 +12859,12 @@
         },
         {
           "id": "c",
-          "text": "CPU cooling fan thermal paste layer",
+          "text": "CPU heatsink thermal paste compound",
           "why": "Thermal paste manages heat transfer while powered on and does not preserve BIOS clock time."
         },
         {
           "id": "d",
-          "text": "Discrete PCIe graphics card",
+          "text": "Discrete PCIe x16 graphics adapter",
           "why": "The graphics card renders display output and has no role in retaining CMOS time."
         }
       ],
@@ -12727,9 +12878,8 @@
         "220-1201:5.1"
       ],
       "concepts": [
-        "psu-failure",
-        "multimeter",
-        "no-power"
+        "psu",
+        "hardware-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -12748,22 +12898,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Ethernet RJ45 loopback plug",
+          "text": "Ethernet RJ45 hardware loopback plug",
           "why": "A loopback plug tests network interface ports and cannot measure DC power rails."
         },
         {
           "id": "b",
-          "text": "ATX voltage rail tester or digital multimeter",
+          "text": "ATX power tester or multimeter",
           "why": "Correct. A PSU tester or multimeter measures exact DC output voltages on the 24-pin and EPS12V connectors safely."
         },
         {
           "id": "c",
-          "text": "Tone generator and inductive probe",
+          "text": "Cable tone generator and inductive probe",
           "why": "A toner and probe traces unpowered twisted-pair data lines, not DC PSU rails."
         },
         {
           "id": "d",
-          "text": "Wi-Fi channel spectrum analyzer",
+          "text": "Wireless 2.4/5 GHz channel spectrum analyzer",
           "why": "A Wi-Fi analyzer inspects wireless RF bands rather than desktop power supplies."
         }
       ],
@@ -12777,9 +12927,8 @@
         "220-1201:5.1"
       ],
       "concepts": [
-        "capacitors",
-        "motherboard-failure",
-        "visual-inspection"
+        "motherboard",
+        "hardware-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -12798,22 +12947,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Excess thermal paste applied to the SSD",
+          "text": "Excess thermal compound applied to the SSD",
           "why": "Thermal paste does not cause motherboard cylinders to bulge or leak brown electrolyte."
         },
         {
           "id": "b",
-          "text": "Misconfigured Windows pagefile size",
+          "text": "Misconfigured Windows virtual pagefile size",
           "why": "Software pagefile settings cannot physically deform electronic board components."
         },
         {
           "id": "c",
-          "text": "Swollen and leaking electrolytic capacitors",
+          "text": "Swollen, leaking electrolytic capacitors",
           "why": "Correct. Failed capacitors lose voltage-filtering stability near the CPU VRM, causing crashes and requiring motherboard replacement."
         },
         {
           "id": "d",
-          "text": "Loose front-panel audio jack cable",
+          "text": "Unseated front-panel audio jack cable",
           "why": "Audio headers do not produce swollen or leaking VRM components."
         }
       ],
@@ -12827,9 +12976,9 @@
         "220-1201:5.1"
       ],
       "concepts": [
-        "electrical-safety",
-        "psu-failure",
-        "hardware-triage"
+        "safety-procedures",
+        "psu",
+        "hardware-troubleshooting"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -12877,9 +13026,10 @@
         "220-1201:5.2"
       ],
       "concepts": [
-        "boot-order",
-        "usb-drive",
-        "uefi-troubleshooting"
+        "windows-boot",
+        "uefi",
+        "removable-media",
+        "workstation-hardening"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -12927,9 +13077,9 @@
         "220-1201:5.2"
       ],
       "concepts": [
-        "raid-degraded",
-        "hot-swap",
-        "storage-troubleshooting"
+        "raid",
+        "storage-troubleshooting",
+        "storage-redundancy"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -12948,17 +13098,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Pull bay 2 as well so the controller resets both channels",
+          "text": "Remove bay 2 as well so the controller resets both channels",
           "why": "Removing a second drive from a degraded RAID 5 array immediately destroys the entire volume."
         },
         {
           "id": "b",
-          "text": "Verify backups, then replace bay 3 with an equal-or-larger drive to rebuild",
+          "text": "Verify backups, replace bay 3, and rebuild the array",
           "why": "Correct. A degraded RAID 5 array has zero remaining fault tolerance; confirming backups and replacing the failed disk restores parity redundancy."
         },
         {
           "id": "c",
-          "text": "Reformat the logical volume to clear the amber LED",
+          "text": "Reformat the entire logical volume to clear the amber LED",
           "why": "Reformatting wipes all live production data without fixing the failed physical drive."
         },
         {
@@ -12977,9 +13127,10 @@
         "220-1201:5.3"
       ],
       "concepts": [
-        "laptop-display",
-        "backlight",
-        "troubleshooting"
+        "displays",
+        "laptop-hardware",
+        "display-troubleshooting",
+        "troubleshooting-methodology"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -12998,22 +13149,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Motherboard integrated graphics processor",
+          "text": "Motherboard integrated graphics processing unit",
           "why": "Clean video on both the faint LCD pixels and the external HDMI monitor rules out a dead GPU."
         },
         {
           "id": "b",
-          "text": "Touchscreen glass digitizer layer",
+          "text": "Capacitive touchscreen glass digitizer assembly",
           "why": "A failed digitizer stops touch sensing without turning off panel illumination."
         },
         {
           "id": "c",
-          "text": "Laptop display LED backlight or backlight power circuit",
+          "text": "Display LED backlight or its power circuit",
           "why": "Correct. Faint images under a flashlight prove the LCD pixels and GPU are working while the panel's illumination backlight is dark."
         },
         {
           "id": "d",
-          "text": "Wireless network card antenna cable",
+          "text": "Internal wireless network card antenna cable",
           "why": "Wireless antennas do not power or illuminate the laptop display."
         }
       ],
@@ -13027,9 +13178,9 @@
         "220-1201:5.3"
       ],
       "concepts": [
-        "gpu-artifacts",
-        "overheating",
-        "display-troubleshooting"
+        "display-troubleshooting",
+        "hardware-troubleshooting",
+        "cooling-thermal"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -13077,8 +13228,7 @@
         "220-1201:5.3"
       ],
       "concepts": [
-        "dead-pixel",
-        "lcd-panel",
+        "displays",
         "display-troubleshooting"
       ],
       "difficulty": 0.32,
@@ -13127,8 +13277,7 @@
         "220-1201:5.3"
       ],
       "concepts": [
-        "projector",
-        "lamp-hours",
+        "displays",
         "display-troubleshooting"
       ],
       "difficulty": 0.45,
@@ -13178,8 +13327,7 @@
       ],
       "concepts": [
         "laser-printer",
-        "imaging-drum",
-        "print-quality"
+        "print-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -13198,7 +13346,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Wrong paper size selected in Tray 2",
+          "text": "Incorrect paper size configured inside Tray 2",
           "why": "Paper size mismatches trigger tray prompts or cropped margins rather than a solid vertical black line."
         },
         {
@@ -13208,12 +13356,12 @@
         },
         {
           "id": "c",
-          "text": "Scratched imaging drum or nicked cleaning blade",
+          "text": "Scratched imaging drum or cleaning blade",
           "why": "Correct. A scratch on the photosensitive drum or a damaged wiper/cleaning blade leaves a continuous vertical toner line on every sheet."
         },
         {
           "id": "d",
-          "text": "Disabled duplex printing option",
+          "text": "Disabled automatic duplex printing setting",
           "why": "Simplex vs. duplex selection does not scratch toner streaks down the page."
         }
       ],
@@ -13227,9 +13375,7 @@
         "220-1201:5.6"
       ],
       "concepts": [
-        "printer-driver",
-        "pcl",
-        "postscript",
+        "printers",
         "print-troubleshooting"
       ],
       "difficulty": 0.45,
@@ -13278,9 +13424,8 @@
         "220-1201:5.6"
       ],
       "concepts": [
-        "print-spooler",
-        "windows-services",
-        "print-troubleshooting"
+        "print-troubleshooting",
+        "windows-services"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -13299,22 +13444,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Stop the Print Spooler service, clear `\\spool\\PRINTERS`, and restart it",
+          "text": "Stop Print Spooler, empty `\\spool\\PRINTERS`, and restart",
           "why": "Correct. Stopping `Spooler`, deleting stuck `.SPL`/`.SHD` spool files in `C:\\Windows\\System32\\spool\\PRINTERS`, and restarting clears jammed queues cleanly."
         },
         {
           "id": "b",
-          "text": "Replace the laser printer's separation pad immediately",
+          "text": "Replace the laser printer's worn rubber separation pad",
           "why": "A stuck software `Deleting` job is a Windows spooler lockup, not a mechanical tray pad defect."
         },
         {
           "id": "c",
-          "text": "Run `ipconfig /release` on the print server",
+          "text": "Run `ipconfig /release` and `/renew` on the print server",
           "why": "Releasing the server's IP disconnects network clients without deleting corrupt spool files."
         },
         {
           "id": "d",
-          "text": "Convert the boot disk from GPT to MBR",
+          "text": "Convert the print server's boot disk from GPT to MBR",
           "why": "Disk partition tables have zero relationship to a stuck print queue."
         }
       ],
@@ -13328,9 +13473,9 @@
         "220-1201:5.6"
       ],
       "concepts": [
-        "inkjet-printer",
-        "clogged-nozzles",
-        "print-quality"
+        "printers",
+        "print-troubleshooting",
+        "laser-printer"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -13349,22 +13494,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Replace the laser fuser assembly roller",
+          "text": "Replace the laser printer fuser assembly roller",
           "why": "Inkjet printers do not contain a laser fuser assembly."
         },
         {
           "id": "b",
-          "text": "Run the printer's built-in printhead nozzle cleaning cycle",
+          "text": "Run the built-in printhead nozzle cleaning cycle",
           "why": "Correct. Dried ink clogs tiny inkjet nozzles; running the head-cleaning utility and nozzle check pattern clears dried blockages."
         },
         {
           "id": "c",
-          "text": "Change the printer's subnet mask to /24",
+          "text": "Change the printer's network subnet mask to /24",
           "why": "Network subnetting has no effect on physical ink nozzle flow."
         },
         {
           "id": "d",
-          "text": "Level the heated 3D build plate",
+          "text": "Recalibrate and level the heated 3D build plate",
           "why": "Heated build plates belong to 3D printers, not color inkjet printers."
         }
       ],
@@ -13378,9 +13523,9 @@
         "220-1201:5.2"
       ],
       "concepts": [
-        "sata-cable",
+        "storage-drives",
         "storage-troubleshooting",
-        "disk-errors"
+        "windows-cli"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -13399,22 +13544,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Replace the monitor's HDMI cable",
+          "text": "Replace the external monitor's HDMI video cable",
           "why": "Video cables have no connection to internal SATA storage drops."
         },
         {
           "id": "b",
-          "text": "Disable UEFI Secure Boot immediately",
+          "text": "Disable UEFI Secure Boot in motherboard setup",
           "why": "Secure Boot affects bootloaders only and does not cause a secondary data drive to vanish mid-session."
         },
         {
           "id": "c",
-          "text": "Reseat or replace the drive data and power cables",
+          "text": "Reseat or swap the drive data and power cables",
           "why": "Correct. A loose or damaged SATA cable jarred during a desk move causes intermittent drops and controller resets even on a healthy drive."
         },
         {
           "id": "d",
-          "text": "Switch the NIC duplex setting to 100 Mbps",
+          "text": "Force the Ethernet NIC duplex setting to 100 Mbps",
           "why": "Ethernet link settings do not affect internal SATA disk communication."
         }
       ],
@@ -13430,7 +13575,8 @@
       "concepts": [
         "mobile-troubleshooting",
         "touchscreen",
-        "overheating"
+        "cooling-thermal",
+        "hardware-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -13478,9 +13624,9 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "link-light",
-        "layer1-troubleshooting",
-        "ethernet"
+        "ethernet-troubleshooting",
+        "network-troubleshooting",
+        "ethernet-cabling"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -13499,22 +13645,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Verify the wall jack is patched into an active switch port in the closet",
+          "text": "Confirm the wall jack is patched to an active switch port",
           "why": "Correct. A dark link LED with a known-good patch cord indicates a Layer 1 break—most commonly an unpatched wall drop or disabled closet switch port."
         },
         {
           "id": "b",
-          "text": "Flush the local Windows DNS resolver cache",
+          "text": "Flush the local Windows DNS client resolver cache entries",
           "why": "DNS caching operates at Layer 7 and cannot restore a dead physical Ethernet link light."
         },
         {
           "id": "c",
-          "text": "Change the user's browser default search engine",
+          "text": "Reset the user's web browser default search engine setting",
           "why": "Browser configuration is unrelated to physical NIC link negotiation."
         },
         {
           "id": "d",
-          "text": "Update the public MX record for the company domain",
+          "text": "Update the public MX mail record for the company domain",
           "why": "External email DNS records have zero effect on local copper Ethernet link status."
         }
       ],
@@ -13529,8 +13675,9 @@
       ],
       "concepts": [
         "default-gateway",
+        "network-troubleshooting",
         "ipconfig",
-        "network-troubleshooting"
+        "network-tools"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -13578,8 +13725,7 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "ip-conflict",
-        "dhcp-exclusion",
+        "dhcp",
         "network-troubleshooting"
       ],
       "difficulty": 0.5,
@@ -13599,7 +13745,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "The scanner was connected using Cat 6 instead of Cat 5e",
+          "text": "The scanner was cabled with Cat 6 instead of Cat 5e",
           "why": "Cat 6 and Cat 5e cables are fully interoperable and do not cause IP address conflicts."
         },
         {
@@ -13609,12 +13755,12 @@
         },
         {
           "id": "c",
-          "text": "192.168.1.25 lies inside the active DHCP pool without an exclusion",
+          "text": "`192.168.1.25` overlaps the active DHCP lease pool",
           "why": "Correct. When a static host uses an address inside the dynamic DHCP range without an exclusion or reservation, DHCP hands the same IP to another client."
         },
         {
           "id": "d",
-          "text": "DNS reverse PTR records were missing for the scanner",
+          "text": "Reverse DNS PTR records were missing for the scanner",
           "why": "Missing PTR records affect reverse name lookup rather than causing duplicate IP assignments."
         }
       ],
@@ -13628,9 +13774,10 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "dns-troubleshooting",
+        "dns",
+        "network-troubleshooting",
         "ping",
-        "nslookup"
+        "network-tools"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -13649,22 +13796,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Failed Ethernet network interface card",
+          "text": "Failed motherboard Ethernet network adapter",
           "why": "Clean pings to `1.1.1.1` prove the NIC, patch cable, switch, and ISP link are healthy."
         },
         {
           "id": "b",
-          "text": "Incorrect default gateway on the adapter",
+          "text": "Incorrect default gateway on the host NIC",
           "why": "Successfully reaching `1.1.1.1` proves packets are routing cleanly through the default gateway."
         },
         {
           "id": "c",
-          "text": "Corrupted graphics card display driver",
+          "text": "Corrupted discrete graphics display driver",
           "why": "Graphics drivers cannot cause DNS name-resolution failures."
         },
         {
           "id": "d",
-          "text": "Invalid or unreachable DNS server configuration",
+          "text": "Invalid or unreachable DNS server setting",
           "why": "Correct. Reaching external IPs directly proves IP routing and gateway work, isolating the outage to hostname-to-IP DNS resolution."
         }
       ],
@@ -13678,8 +13825,10 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "loopback",
-        "tcp-ip-stack",
+        "network-tools",
+        "ethernet-troubleshooting",
+        "tcp-udp",
+        "network-troubleshooting",
         "ping"
       ],
       "difficulty": 0.45,
@@ -13728,9 +13877,10 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "duplex-mismatch",
-        "slow-transfer",
-        "ethernet-troubleshooting"
+        "ethernet-troubleshooting",
+        "ethernet-cabling",
+        "storage-troubleshooting",
+        "usb-c"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -13778,8 +13928,9 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "attenuation",
-        "cable-length",
+        "wireless-troubleshooting",
+        "wifi",
+        "ethernet-cabling",
         "ethernet-troubleshooting"
       ],
       "difficulty": 0.5,
@@ -13828,9 +13979,7 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "wifi-attenuation",
-        "5ghz",
-        "24ghz",
+        "wifi",
         "wireless-troubleshooting"
       ],
       "difficulty": 0.45,
@@ -13850,12 +13999,12 @@
       "choices": [
         {
           "id": "a",
-          "text": "5 GHz Wi-Fi does not support WPA3 encryption",
+          "text": "5 GHz Wi-Fi bands do not support WPA3 wireless encryption",
           "why": "5 GHz fully supports WPA2 and WPA3 security protocols."
         },
         {
           "id": "b",
-          "text": "5 GHz channels carry IPv6 packets exclusively",
+          "text": "5 GHz wireless channels transmit IPv6 packets exclusively",
           "why": "Wireless frequency bands are independent of IPv4 vs. IPv6 Layer 3 protocols."
         },
         {
@@ -13865,7 +14014,7 @@
         },
         {
           "id": "d",
-          "text": "Higher-frequency 5 GHz waves attenuate faster through dense concrete",
+          "text": "Higher-frequency 5 GHz waves attenuate faster in concrete",
           "why": "Correct. Shorter-wavelength 5 GHz signals offer higher throughput at short range but lose strength much faster through solid concrete than 2.4 GHz."
         }
       ],
@@ -13879,8 +14028,7 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "wifi-analyzer",
-        "co-channel-interference",
+        "wifi",
         "wireless-troubleshooting"
       ],
       "difficulty": 0.5,
@@ -13900,12 +14048,12 @@
       "choices": [
         {
           "id": "a",
-          "text": "Move clients to cleaner 5 GHz channels or switch 2.4 GHz to Channel 1 or 11",
+          "text": "Use 5 GHz channels or 2.4 GHz Channel 1 or 11",
           "why": "Correct. Full signal bars with slow throughput indicates airtime contention; shifting to uncongested 5 GHz channels (or cleaner 2.4 GHz channels 1/11) relieves congestion."
         },
         {
           "id": "b",
-          "text": "Set the router to Channel 7 right beside Channel 6",
+          "text": "Move the 2.4 GHz router to adjacent Channel 7",
           "why": "Channel 7 overlaps directly with Channel 6, creating even worse adjacent-channel interference."
         },
         {
@@ -13915,7 +14063,7 @@
         },
         {
           "id": "d",
-          "text": "Replace the office's optical fiber ONT immediately",
+          "text": "Replace the office's optical fiber ONT router",
           "why": "The Wi-Fi analyzer specifically identified local RF channel congestion, not an ISP fiber outage."
         }
       ],
@@ -13929,9 +14077,8 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "voip-troubleshooting",
-        "jitter",
-        "latency"
+        "voip",
+        "network-troubleshooting"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -13950,12 +14097,12 @@
       "choices": [
         {
           "id": "a",
-          "text": "MTU frame payload ceiling",
+          "text": "Ethernet MTU frame payload ceiling",
           "why": "MTU controls maximum packet byte size rather than measuring irregular inter-packet arrival timing."
         },
         {
           "id": "b",
-          "text": "Jitter (variation in packet arrival delay)",
+          "text": "Packet arrival delay jitter",
           "why": "Correct. High jitter causes voice packets to arrive irregularly or out of order, overflowing playback buffers and producing choppy audio."
         },
         {
@@ -13965,7 +14112,7 @@
         },
         {
           "id": "d",
-          "text": "DHCP lease renewal interval",
+          "text": "DHCP IPv4 lease renewal interval",
           "why": "DHCP lease duration governs IP address renewals rather than voice packet timing variance."
         }
       ],
@@ -13979,9 +14126,9 @@
         "220-1201:5.5"
       ],
       "concepts": [
-        "poe-budget",
-        "switch-troubleshooting",
-        "power-over-ethernet"
+        "poe",
+        "ethernet-cabling",
+        "network-troubleshooting"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -14030,8 +14177,8 @@
       ],
       "concepts": [
         "apipa",
-        "dhcp-troubleshooting",
-        "169-254"
+        "dhcp",
+        "network-troubleshooting"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -14087,9 +14234,9 @@
         "220-1201:5.2"
       ],
       "concepts": [
-        "smart-errors",
-        "raid-degraded",
-        "storage-troubleshooting"
+        "smart",
+        "storage-troubleshooting",
+        "raid"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -14161,10 +14308,10 @@
       ],
       "concepts": [
         "ipconfig",
+        "network-tools",
         "ping",
-        "tracert",
-        "default-gateway",
-        "network-troubleshooting"
+        "network-troubleshooting",
+        "default-gateway"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -14252,10 +14399,8 @@
         "220-1202:1.1"
       ],
       "concepts": [
-        "exfat",
-        "ntfs",
-        "fat32",
-        "filesystems"
+        "filesystems",
+        "ntfs"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -14304,8 +14449,9 @@
       ],
       "concepts": [
         "ntfs",
-        "share-permissions",
-        "windows-filesystems"
+        "filesystems",
+        "file-sharing",
+        "ntfs-permissions"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -14353,9 +14499,7 @@
         "220-1202:1.2"
       ],
       "concepts": [
-        "os-installation",
-        "in-place-upgrade",
-        "clean-install"
+        "os-installation"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -14374,22 +14518,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "In-place upgrade preserving apps and user profiles",
+          "text": "In-place OS upgrade preserving apps and user profiles",
           "why": "An in-place upgrade migrates existing user files, registry entries, and potentially persistent malware into the new OS."
         },
         {
           "id": "b",
-          "text": "System Restore rollback to last Tuesday",
+          "text": "Windows System Restore rollback to last Tuesday",
           "why": "System Restore does not upgrade to Windows 11 or sanitize a compromised machine for a new employee."
         },
         {
           "id": "c",
-          "text": "Clean installation after deleting and recreating partitions",
+          "text": "Clean install after wiping and recreating partitions",
           "why": "Correct. A clean install wipes existing system partitions and lays down a pristine OS image with zero leftover malware or prior user files."
         },
         {
           "id": "d",
-          "text": "Renaming the old user folder inside `C:\\Users`",
+          "text": "Renaming the old user profile folder inside `C:\\Users`",
           "why": "Renaming a folder leaves malware, system changes, and Windows 10 intact."
         }
       ],
@@ -14403,8 +14547,7 @@
         "220-1202:1.2"
       ],
       "concepts": [
-        "pxe-boot",
-        "os-deployment",
+        "os-installation",
         "imaging"
       ],
       "difficulty": 0.45,
@@ -14424,22 +14567,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Optical DVD-R manual attended setup",
+          "text": "Optical DVD-R manual attended installation",
           "why": "Manual optical disc installation is slow and requires physically swapping media on every computer."
         },
         {
           "id": "b",
-          "text": "Bluetooth Personal Area Network pairing",
+          "text": "Bluetooth Personal Area Network file pairing",
           "why": "Bluetooth cannot boot bare-metal firmware or stream multi-gigabyte OS images across 60 PCs."
         },
         {
           "id": "c",
-          "text": "Windows System Restore checkpoint",
+          "text": "Windows System Restore checkpoint rollback",
           "why": "System Restore requires an already-installed operating system and cannot image bare-metal PCs."
         },
         {
           "id": "d",
-          "text": "Preboot Execution Environment (PXE) network boot",
+          "text": "Preboot Execution Environment (PXE)",
           "why": "Correct. PXE lets NIC firmware pull a network boot image via DHCP/TFTP from an imaging server (WDS/MDT/MECM) across dozens of PCs simultaneously."
         }
       ],
@@ -14454,9 +14597,10 @@
       ],
       "concepts": [
         "windows-editions",
-        "gpo",
-        "rdp-host",
-        "hyper-v"
+        "group-policy",
+        "windows-admin-tools",
+        "rdp",
+        "virtualization"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -14475,7 +14619,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Active Directory domain join, BitLocker, Group Policy, and RDP host",
+          "text": "Domain join, BitLocker, Group Policy, and RDP host",
           "why": "Correct. Domain join, full BitLocker management, Local Group Policy Editor (`gpedit.msc`), Hyper-V, and Remote Desktop host require Pro or higher."
         },
         {
@@ -14504,10 +14648,8 @@
         "220-1202:1.2"
       ],
       "concepts": [
-        "x64",
-        "x86",
-        "ram-limits",
-        "windows-architecture"
+        "windows-editions",
+        "ram"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -14556,8 +14698,10 @@
       ],
       "concepts": [
         "winre",
-        "recovery-partition",
-        "disk-management"
+        "windows-recovery",
+        "os-installation",
+        "disk-management",
+        "filesystems"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -14606,9 +14750,8 @@
       ],
       "concepts": [
         "sfc",
-        "dism",
         "windows-cli",
-        "system-repair"
+        "windows-troubleshooting"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -14656,8 +14799,7 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "chkdsk",
-        "disk-repair",
+        "storage-troubleshooting",
         "windows-cli"
       ],
       "difficulty": 0.45,
@@ -14706,10 +14848,9 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "gpupdate",
-        "gpresult",
         "group-policy",
-        "windows-cli"
+        "windows-cli",
+        "windows-admin-tools"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -14757,9 +14898,8 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "robocopy",
         "windows-cli",
-        "file-migration"
+        "backups"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -14807,9 +14947,10 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "netstat",
+        "network-tools",
+        "ports",
         "windows-cli",
-        "network-diagnostics"
+        "network-troubleshooting"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -14857,8 +14998,7 @@
         "220-1202:1.4"
       ],
       "concepts": [
-        "resmon",
-        "perfmon",
+        "windows-performance",
         "windows-admin-tools"
       ],
       "difficulty": 0.45,
@@ -14907,10 +15047,8 @@
         "220-1202:1.4"
       ],
       "concepts": [
-        "regedit",
-        "hklm",
-        "hkcu",
-        "windows-registry"
+        "windows-registry",
+        "windows-admin-tools"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -14958,7 +15096,6 @@
         "220-1202:1.4"
       ],
       "concepts": [
-        "task-scheduler",
         "windows-admin-tools",
         "automation"
       ],
@@ -15010,6 +15147,7 @@
       "concepts": [
         "device-manager",
         "drivers",
+        "windows-troubleshooting",
         "windows-admin-tools"
       ],
       "difficulty": 0.32,
@@ -15058,9 +15196,9 @@
         "220-1202:1.4"
       ],
       "concepts": [
-        "msconfig",
-        "safe-mode",
-        "windows-boot"
+        "windows-admin-tools",
+        "windows-boot",
+        "safe-mode"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -15108,9 +15246,9 @@
         "220-1202:1.5"
       ],
       "concepts": [
-        "net-use",
         "smb",
-        "windows-cli"
+        "windows-cli",
+        "file-sharing"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -15159,7 +15297,6 @@
       ],
       "concepts": [
         "macos",
-        "filevault",
         "disk-encryption"
       ],
       "difficulty": 0.32,
@@ -15209,8 +15346,7 @@
       ],
       "concepts": [
         "macos",
-        "keychain",
-        "credentials"
+        "authentication"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -15244,7 +15380,7 @@
         },
         {
           "id": "d",
-          "text": "macOS Keychain (managed via Keychain Access / Passwords)",
+          "text": "macOS Keychain credential store",
           "why": "Correct. Keychain is macOS's native encrypted credential and certificate vault."
         }
       ],
@@ -15259,9 +15395,8 @@
       ],
       "concepts": [
         "macos",
-        "dmg",
-        "pkg",
-        "app-installation"
+        "app-troubleshooting",
+        "uac"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -15310,8 +15445,8 @@
       ],
       "concepts": [
         "linux",
-        "chown",
-        "file-ownership"
+        "linux-permissions",
+        "linux-cli"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -15330,7 +15465,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "`sudo chmod www-data /var/www/html/logo.png`",
+          "text": "`sudo chmod 755 /var/www/html/logo.png` (permissions)",
           "why": "`chmod` modifies read/write/execute permission bits (`755`, `+x`), not owning user or group names."
         },
         {
@@ -15340,12 +15475,12 @@
         },
         {
           "id": "c",
-          "text": "`sudo df -h /var/www/html/logo.png`",
+          "text": "`sudo df -h /var/www/html/logo.png` (disk free space)",
           "why": "`df -h` reports mounted filesystem free disk space rather than changing file ownership."
         },
         {
           "id": "d",
-          "text": "`sudo dig www-data /var/www/html/logo.png`",
+          "text": "`sudo dig www-data /var/www/html/logo.png` (DNS query)",
           "why": "`dig` performs DNS lookups and has no effect on local file ownership."
         }
       ],
@@ -15360,9 +15495,8 @@
       ],
       "concepts": [
         "linux",
-        "ps",
-        "kill",
-        "process-management"
+        "process-management",
+        "linux-cli"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -15411,7 +15545,7 @@
       ],
       "concepts": [
         "linux",
-        "df",
+        "linux-cli",
         "disk-space"
       ],
       "difficulty": 0.45,
@@ -15461,8 +15595,7 @@
       ],
       "concepts": [
         "linux",
-        "apt",
-        "package-manager"
+        "linux-cli"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -15486,17 +15619,17 @@
         },
         {
           "id": "b",
-          "text": "`sudo chmod 777 /etc/apt`",
+          "text": "`sudo chmod -R 777 /etc/apt/sources.list`",
           "why": "Making `/etc/apt` world-writable creates a severe security vulnerability and does not install updates."
         },
         {
           "id": "c",
-          "text": "`sudo mkdir /usr/updates`",
+          "text": "`sudo mkdir -p /usr/local/system-updates`",
           "why": "`mkdir` simply creates an empty folder without updating system packages."
         },
         {
           "id": "d",
-          "text": "`sudo mv /bin /tmp`",
+          "text": "`sudo mv /bin/apt /tmp/security-patches`",
           "why": "Moving `/bin` breaks core system commands rather than patching packages."
         }
       ],
@@ -15511,8 +15644,9 @@
       ],
       "concepts": [
         "linux",
-        "ip-addr",
-        "networking-cli"
+        "linux-cli",
+        "network-tools",
+        "windows-cli"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -15536,7 +15670,7 @@
         },
         {
           "id": "b",
-          "text": "`ip addr` (or `ip a`)",
+          "text": "`ip addr`",
           "why": "Correct. The `iproute2` suite (`ip addr`, `ip route`, `ip link`) is the modern standard replacement for `ifconfig` and `route` on Linux."
         },
         {
@@ -15561,8 +15695,9 @@
       ],
       "concepts": [
         "linux",
-        "cron",
-        "scheduled-tasks"
+        "linux-cli",
+        "automation",
+        "windows-admin-tools"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -15611,9 +15746,9 @@
       ],
       "concepts": [
         "linux",
-        "tail",
-        "grep",
-        "log-inspection"
+        "linux-cli",
+        "event-viewer",
+        "windows-troubleshooting"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -15662,8 +15797,8 @@
       ],
       "concepts": [
         "bitlocker",
-        "recovery-key",
-        "uefi-update"
+        "disk-encryption",
+        "uefi"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -15682,22 +15817,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Verify the 48-digit BitLocker recovery key is backed up and suspend BitLocker",
+          "text": "Confirm the recovery key backup and suspend BitLocker",
           "why": "Correct. Firmware or motherboard changes alter TPM PCR measurements, triggering the BitLocker recovery prompt unless BitLocker is suspended and the recovery key is escrowed."
         },
         {
           "id": "b",
-          "text": "Convert the system drive from NTFS to FAT32 first",
+          "text": "Convert the encrypted system drive from NTFS to FAT32 first",
           "why": "Windows cannot boot from FAT32 and converting would destroy the encrypted OS partition."
         },
         {
           "id": "c",
-          "text": "Delete the local Administrator account before flashing",
+          "text": "Delete the built-in local Administrator account before flashing",
           "why": "Deleting accounts has nothing to do with TPM boot measurements and leaves recovery harder."
         },
         {
           "id": "d",
-          "text": "Unplug the CMOS battery while Windows is running",
+          "text": "Remove the motherboard CMOS coin battery while Windows runs",
           "why": "Pulling hardware while powered on risks board damage and resets TPM/UEFI state unpredictably."
         }
       ],
@@ -15711,10 +15846,9 @@
         "220-1202:1.6"
       ],
       "concepts": [
-        "power-options",
-        "hibernation",
-        "sleep",
-        "windows-settings"
+        "windows-settings",
+        "laptop-hardware",
+        "disk-space"
       ],
       "difficulty": 0.32,
       "provenance": {
@@ -15762,8 +15896,6 @@
         "220-1202:1.6"
       ],
       "concepts": [
-        "virtual-memory",
-        "pagefile",
         "windows-performance"
       ],
       "difficulty": 0.45,
@@ -15788,17 +15920,17 @@
         },
         {
           "id": "b",
-          "text": "Replaces the NTFS Master File Table on GPT volumes",
+          "text": "Replaces the NTFS Master File Table on GPT boot volumes",
           "why": "The NTFS MFT tracks file locations independently of the virtual memory paging file."
         },
         {
           "id": "c",
-          "text": "Extends physical RAM by swapping inactive memory pages onto storage",
+          "text": "Extends RAM by paging inactive memory to storage",
           "why": "Correct. Virtual memory (`pagefile.sys`) lets Windows offload less-active memory pages to disk and write crash dumps."
         },
         {
           "id": "d",
-          "text": "Holds cached DNS queries for the Microsoft Edge browser",
+          "text": "Holds cached DNS lookups for the Microsoft Edge browser",
           "why": "DNS records are cached by the DNS Client service in memory, not in `pagefile.sys`."
         }
       ],
@@ -15813,8 +15945,8 @@
       ],
       "concepts": [
         "linux",
-        "cli-commands",
-        "filesystem"
+        "linux-cli",
+        "filesystems"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -15871,10 +16003,10 @@
       ],
       "concepts": [
         "linux",
-        "chmod",
-        "grep",
-        "ps",
-        "permissions"
+        "linux-permissions",
+        "linux-cli",
+        "process-management",
+        "access-control"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -15953,10 +16085,10 @@
         "220-1202:1.9"
       ],
       "concepts": [
-        "windows",
+        "windows-admin-tools",
         "macos",
         "linux",
-        "os-features"
+        "windows-editions"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -16037,7 +16169,7 @@
       ],
       "concepts": [
         "mfa",
-        "authentication-factors",
+        "authentication",
         "access-control"
       ],
       "difficulty": 0.32,
@@ -16086,9 +16218,7 @@
         "220-1202:2.1"
       ],
       "concepts": [
-        "physical-security",
-        "bollards",
-        "perimeter"
+        "physical-security"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -16136,8 +16266,7 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "shoulder-surfing",
-        "privacy-filter",
+        "social-engineering",
         "physical-security"
       ],
       "difficulty": 0.4,
@@ -16186,9 +16315,7 @@
         "220-1202:2.5"
       ],
       "concepts": [
-        "social-engineering",
-        "whaling",
-        "spear-phishing"
+        "social-engineering"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -16222,7 +16349,7 @@
         },
         {
           "id": "d",
-          "text": "Whaling (executive-targeted spear phishing)",
+          "text": "Whaling targeted at senior executives",
           "why": "Correct. Whaling is spear phishing aimed specifically at high-profile C-suite executives who authorize large financial transfers or hold broad access."
         }
       ],
@@ -16236,7 +16363,6 @@
         "220-1202:2.5"
       ],
       "concepts": [
-        "smishing",
         "social-engineering",
         "mobile-security"
       ],
@@ -16286,9 +16412,10 @@
         "220-1202:2.5"
       ],
       "concepts": [
-        "evil-twin",
-        "wireless-attacks",
-        "vpn"
+        "wireless-security",
+        "wifi",
+        "vpn",
+        "remote-access"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -16337,8 +16464,10 @@
       ],
       "concepts": [
         "ddos",
-        "botnet",
-        "availability"
+        "network-security",
+        "malware",
+        "storage-redundancy",
+        "cloud-models"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -16357,7 +16486,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "SQL injection database dump",
+          "text": "SQL injection customer database dump",
           "why": "SQL injection manipulates database queries to steal or alter records rather than flooding bandwidth with a botnet."
         },
         {
@@ -16367,12 +16496,12 @@
         },
         {
           "id": "c",
-          "text": "Distributed Denial of Service (DDoS) via botnet",
+          "text": "Botnet-driven DDoS flood attack",
           "why": "Correct. Coordinating thousands of compromised zombie devices (a botnet) to exhaust bandwidth or server resources is a DDoS attack."
         },
         {
           "id": "d",
-          "text": "Local privilege escalation exploit",
+          "text": "Local privilege escalation kernel exploit",
           "why": "Privilege escalation elevates an existing local account's rights rather than flooding a public portal from 18,000 hosts."
         }
       ],
@@ -16386,9 +16515,8 @@
         "220-1202:2.5"
       ],
       "concepts": [
-        "sql-injection",
-        "input-validation",
-        "web-attacks"
+        "web-attacks",
+        "vulnerability"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -16407,22 +16535,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Brute-force WPA2 passphrase cracking",
+          "text": "Brute-force WPA2 wireless passphrase cracking",
           "why": "WPA2 cracking targets wireless handshakes rather than web database login forms."
         },
         {
           "id": "b",
-          "text": "BIOS/UEFI Secure Boot misconfiguration",
+          "text": "Motherboard UEFI Secure Boot misconfiguration",
           "why": "Firmware Secure Boot validates OS bootloaders and does not sanitize web SQL queries."
         },
         {
           "id": "c",
-          "text": "Ethernet speed and duplex mismatch",
+          "text": "Ethernet port speed and duplex negotiation error",
           "why": "Layer 2 duplex mismatches slow network links rather than exposing database records."
         },
         {
           "id": "d",
-          "text": "SQL injection due to unsanitized query concatenation",
+          "text": "SQL injection from unsanitized input queries",
           "why": "Correct. Concatenating raw user input into backend SQL queries lets injected SQL syntax alter query logic and bypass login checks."
         }
       ],
@@ -16436,9 +16564,10 @@
         "220-1202:2.5"
       ],
       "concepts": [
-        "zero-day",
+        "malware",
         "vulnerability",
-        "patching"
+        "windows-update",
+        "workstation-hardening"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -16487,7 +16616,6 @@
       ],
       "concepts": [
         "least-privilege",
-        "rbac",
         "access-control"
       ],
       "difficulty": 0.45,
@@ -16537,8 +16665,8 @@
       ],
       "concepts": [
         "firewall",
-        "implicit-deny",
-        "acl"
+        "ntfs-permissions",
+        "access-control"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -16587,7 +16715,6 @@
       ],
       "concepts": [
         "vpn",
-        "full-tunnel",
         "remote-access"
       ],
       "difficulty": 0.5,
@@ -16637,8 +16764,9 @@
       ],
       "concepts": [
         "ransomware",
-        "quarantine",
-        "malware-response"
+        "malware",
+        "malware-removal",
+        "incident-response"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -16686,9 +16814,9 @@
         "220-1202:2.4"
       ],
       "concepts": [
-        "rootkit",
+        "malware",
         "malware-types",
-        "remediation"
+        "malware-removal"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -16736,8 +16864,7 @@
         "220-1202:2.4"
       ],
       "concepts": [
-        "worm",
-        "trojan",
+        "malware",
         "malware-types"
       ],
       "difficulty": 0.45,
@@ -16786,8 +16913,7 @@
         "220-1202:2.4"
       ],
       "concepts": [
-        "keylogger",
-        "spyware",
+        "malware",
         "malware-types"
       ],
       "difficulty": 0.4,
@@ -16836,9 +16962,10 @@
         "220-1202:3.4"
       ],
       "concepts": [
-        "cryptominer",
-        "malware-symptoms",
-        "resource-usage"
+        "malware",
+        "malware-types",
+        "windows-performance",
+        "task-manager"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -16857,17 +16984,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Unauthorized cryptominer (cryptojacking malware)",
+          "text": "Unauthorized cryptojacking miner",
           "why": "Correct. Cryptominers hijack victim CPU/GPU compute cycles covertly to mine cryptocurrency, spiking fan noise, temperatures, and power draw."
         },
         {
           "id": "b",
-          "text": "Passive browser cookie banner",
+          "text": "Passive browser cookie consent banner",
           "why": "Normal website cookies do not saturate desktop GPUs at 98% load."
         },
         {
           "id": "c",
-          "text": "Dead motherboard CMOS battery",
+          "text": "Depleted motherboard CMOS battery",
           "why": "A dead CMOS battery resets BIOS time rather than driving GPU utilization to 98%."
         },
         {
@@ -16886,9 +17013,11 @@
         "220-1202:2.6"
       ],
       "concepts": [
-        "system-restore",
+        "windows-recovery",
+        "windows-troubleshooting",
         "malware-removal",
-        "persistence"
+        "malware",
+        "windows-boot"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -16936,9 +17065,8 @@
         "220-1202:2.4"
       ],
       "concepts": [
-        "edr",
-        "heuristics",
-        "malware-detection"
+        "malware",
+        "malware-removal"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -16957,17 +17085,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Compares only exact MD5 hashes published last month",
+          "text": "Compares only exact MD5 file hashes published last month",
           "why": "Static hash matching fails immediately against freshly compiled or polymorphic malware."
         },
         {
           "id": "b",
-          "text": "Blocks every executable file signed by Microsoft",
+          "text": "Blocks every executable binary signed by Microsoft",
           "why": "Blocking legitimate signed OS binaries would render Windows unusable."
         },
         {
           "id": "c",
-          "text": "Flags suspicious runtime behavior like rapid mass file encryption",
+          "text": "Flags abnormal runtime activity like mass encryption",
           "why": "Correct. Behavioral analysis monitors live process actions (mass file renames, shadow-copy deletion, credential dumping) independent of known file hashes."
         },
         {
@@ -16986,8 +17114,9 @@
         "220-1202:2.2"
       ],
       "concepts": [
-        "windows-firewall",
-        "network-profiles",
+        "firewall",
+        "windows-admin-tools",
+        "network-troubleshooting",
         "workstation-hardening"
       ],
       "difficulty": 0.45,
@@ -17036,9 +17165,9 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "uefi-password",
-        "boot-security",
-        "workstation-hardening"
+        "uefi",
+        "workstation-hardening",
+        "secure-boot"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -17057,12 +17186,12 @@
       "choices": [
         {
           "id": "a",
-          "text": "Disable external USB booting and set a UEFI administrator password",
+          "text": "Disable USB boot and set a UEFI admin password",
           "why": "Correct. Removing USB from the boot order stops unauthorized live media, and a UEFI password prevents patrons from simply turning USB boot back on."
         },
         {
           "id": "b",
-          "text": "Hide the desktop recycle bin icon in Windows Settings",
+          "text": "Hide the desktop Recycle Bin icon in Windows Settings",
           "why": "Windows desktop icon tweaks have zero effect before the OS loads at firmware boot time."
         },
         {
@@ -17072,7 +17201,7 @@
         },
         {
           "id": "d",
-          "text": "Increase the monitor's refresh rate to 120 Hz",
+          "text": "Increase the lobby monitor's refresh rate to 120 Hz",
           "why": "Display refresh rate has no relationship to unauthorized USB booting."
         }
       ],
@@ -17088,7 +17217,7 @@
       "concepts": [
         "account-lockout",
         "password-policy",
-        "brute-force"
+        "authentication"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -17136,9 +17265,9 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "guest-account",
-        "default-accounts",
-        "workstation-hardening"
+        "workstation-hardening",
+        "least-privilege",
+        "authentication"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -17186,7 +17315,6 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "autorun",
         "removable-media",
         "workstation-hardening"
       ],
@@ -17207,12 +17335,12 @@
       "choices": [
         {
           "id": "a",
-          "text": "Increases the sequential speed of internal M.2 NVMe drives",
+          "text": "Increases the sequential read speed of internal M.2 NVMe drives",
           "why": "USB removable-media policies do not change internal NVMe bus speeds."
         },
         {
           "id": "b",
-          "text": "Allows Windows 11 Home PCs to join Active Directory",
+          "text": "Allows Windows 11 Home workstations to join Active Directory",
           "why": "Domain join is a Windows edition capability unrelated to USB AutoPlay settings."
         },
         {
@@ -17222,7 +17350,7 @@
         },
         {
           "id": "d",
-          "text": "Prevents malware propagation and unauthorized data exfiltration via thumb drives",
+          "text": "Blocks USB malware spread and unauthorized data theft",
           "why": "Correct. Blocking AutoPlay and restricting USB storage stops dropped-USB attacks and prevents staff from copying sensitive records onto personal sticks."
         }
       ],
@@ -17237,8 +17365,8 @@
       ],
       "concepts": [
         "guest-wifi",
-        "client-isolation",
-        "soho-security"
+        "soho-hardening",
+        "soho-router"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -17286,9 +17414,8 @@
         "220-1202:2.10"
       ],
       "concepts": [
-        "router-firmware",
-        "wan-management",
-        "soho-hardening"
+        "soho-hardening",
+        "soho-router"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -17312,17 +17439,17 @@
         },
         {
           "id": "b",
-          "text": "Disable WAN-side remote management and apply current router firmware",
+          "text": "Disable WAN remote management and update firmware",
           "why": "Correct. Turning off WAN management ensures the admin web interface is reachable only from the trusted LAN, and patching firmware closes known router CVEs."
         },
         {
           "id": "c",
-          "text": "Enable Telnet port 23 across the WAN interface",
+          "text": "Enable Telnet port 23 across the public WAN interface",
           "why": "Exposing plaintext Telnet on the WAN invites immediate credential compromise and botnet infection."
         },
         {
           "id": "d",
-          "text": "Reset the admin password back to the sticker printed on the bottom",
+          "text": "Reset the admin password back to the sticker on the bottom",
           "why": "Keeping factory-default credentials leaves the router vulnerable to trivial takeover."
         }
       ],
@@ -17336,10 +17463,9 @@
         "220-1202:2.9"
       ],
       "concepts": [
-        "data-destruction",
-        "sanitization",
-        "nist-800-88",
-        "ssd"
+        "data-sanitization",
+        "ssd",
+        "storage-drives"
       ],
       "difficulty": 0.55,
       "provenance": {
@@ -17363,12 +17489,12 @@
         },
         {
           "id": "b",
-          "text": "Degaussing works on SSDs if the laptop battery is left installed",
+          "text": "Degaussing works on SSDs whenever the laptop battery stays attached",
           "why": "Magnetic fields cannot erase solid-state NAND flash charges regardless of battery presence."
         },
         {
           "id": "c",
-          "text": "SSDs store data in NAND flash cells, so use cryptographic erase/Secure Erase or physical shredding",
+          "text": "Use cryptographic erase, Secure Erase, or physical shredding",
           "why": "Correct. Degaussing only erases magnetic platters/tapes; SSDs require controller Secure Erase, cryptographic erase (destroying the encryption key), or physical destruction."
         },
         {
@@ -17387,9 +17513,7 @@
         "220-1202:2.9"
       ],
       "concepts": [
-        "data-sanitization",
-        "overwrite",
-        "hdd-reuse"
+        "data-sanitization"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -17439,7 +17563,7 @@
       "concepts": [
         "tls-certificate",
         "browser-security",
-        "mitm"
+        "network-security"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -17458,17 +17582,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Do not bypass the warning; disconnect and switch to a trusted network or cellular hotspot",
+          "text": "Do not bypass; switch to a trusted network or hotspot",
           "why": "Correct. An untrusted certificate authority warning on public Wi-Fi is a major indicator of an adversary-in-the-middle interception or captive portal spoofing."
         },
         {
           "id": "b",
-          "text": "Click 'Proceed anyway' and enter the bank password quickly",
+          "text": "Click 'Proceed anyway' and enter the banking password quickly",
           "why": "Bypassing a TLS certificate error hands credentials directly to any intercepting proxy."
         },
         {
           "id": "c",
-          "text": "Disable HTTPS enforcement across the browser settings",
+          "text": "Disable HTTPS certificate enforcement in browser settings",
           "why": "Disabling HTTPS removes transport encryption for every website visited."
         },
         {
@@ -17487,9 +17611,8 @@
         "220-1202:2.7"
       ],
       "concepts": [
-        "password-hygiene",
-        "password-manager",
-        "credential-stuffing"
+        "password-policy",
+        "authentication"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -17538,7 +17661,6 @@
       ],
       "concepts": [
         "mobile-security",
-        "failed-login-wipe",
         "mdm"
       ],
       "difficulty": 0.45,
@@ -17587,10 +17709,8 @@
         "220-1202:2.8"
       ],
       "concepts": [
-        "jailbreaking",
-        "rooting",
-        "sideloading",
-        "mobile-security"
+        "mobile-security",
+        "sideloading"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -17609,22 +17729,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Rooted phones cannot connect to 5 GHz Wi-Fi access points",
+          "text": "Rooted phones cannot authenticate to 5 GHz Wi-Fi access points",
           "why": "Rooting alters OS privilege models, not 5 GHz wireless radio hardware."
         },
         {
           "id": "b",
-          "text": "Jailbroken phones disable USB-C Power Delivery charging",
+          "text": "Jailbroken phones disable USB-C Power Delivery fast charging",
           "why": "Charging protocols operate independently of iOS jailbreaking."
         },
         {
           "id": "c",
-          "text": "Rooting forces smartphones to switch from eSIM to physical SIM",
+          "text": "Rooting forces smartphones to revert from eSIM to physical SIM",
           "why": "Rooting does not convert eSIM chips into physical plastic SIM trays."
         },
         {
           "id": "d",
-          "text": "Bypassing OS privilege boundaries disables app sandboxing and code-signing checks",
+          "text": "Elevated access breaks app sandboxing and code signing",
           "why": "Correct. Rooting/jailbreaking grants superuser access that breaks native mobile sandboxing and allows unauthorized malware to read corporate app data."
         }
       ],
@@ -17638,9 +17758,10 @@
         "220-1202:2.11"
       ],
       "concepts": [
-        "browser-hardening",
-        "extensions",
-        "updates"
+        "browser-security",
+        "workstation-hardening",
+        "windows-update",
+        "patching"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -17698,8 +17819,7 @@
       "concepts": [
         "soho-hardening",
         "guest-wifi",
-        "upnp",
-        "wan-management"
+        "soho-router"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -17784,9 +17904,9 @@
       ],
       "concepts": [
         "bsod",
-        "stop-code",
+        "windows-troubleshooting",
         "event-viewer",
-        "windows-troubleshooting"
+        "windows-admin-tools"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -17835,8 +17955,7 @@
       ],
       "concepts": [
         "windows-update",
-        "winre",
-        "uninstall-update"
+        "winre"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -17855,17 +17974,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Format `C:` using `diskpart clean all`",
+          "text": "Format `C:` completely using `diskpart clean all`",
           "why": "`diskpart clean all` destroys the entire drive and all accounting files."
         },
         {
           "id": "b",
-          "text": "Reset UEFI to Legacy CSM boot mode",
+          "text": "Reset UEFI firmware to Legacy CSM boot mode",
           "why": "Switching from UEFI to Legacy CSM breaks booting on a GPT Windows 11 installation."
         },
         {
           "id": "c",
-          "text": "Troubleshoot → Advanced options → Uninstall Updates",
+          "text": "Advanced options → Uninstall Updates",
           "why": "Correct. WinRE's Uninstall Updates removes the latest quality or feature update cleanly while keeping user data and applications intact."
         },
         {
@@ -17884,9 +18003,8 @@
         "220-1202:3.1"
       ],
       "concepts": [
-        "bcd",
-        "startup-repair",
-        "boot-troubleshooting"
+        "windows-boot",
+        "winre"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -17905,22 +18023,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Replace the monitor's DisplayPort cable",
+          "text": "Replace the external monitor's DisplayPort cable",
           "why": "The readable error message proves the display cable and GPU are working normally."
         },
         {
           "id": "b",
-          "text": "Flush the Windows Print Spooler folder",
+          "text": "Clear the Windows Print Spooler queue folder",
           "why": "Print spool files have no connection to pre-OS Boot Configuration Data."
         },
         {
           "id": "c",
-          "text": "Reset the office SOHO Wi-Fi router",
+          "text": "Factory-reset the office SOHO Wi-Fi router",
           "why": "The local UEFI bootloader does not depend on the office Wi-Fi router."
         },
         {
           "id": "d",
-          "text": "Run WinRE automatic startup diagnostics (`bcdboot`)",
+          "text": "Run WinRE Startup Repair or `bcdboot`",
           "why": "Correct. Startup Repair and `bcdboot` rebuild the UEFI Boot Configuration Data store without wiping user partitions."
         }
       ],
@@ -17934,8 +18052,8 @@
         "220-1202:3.1"
       ],
       "concepts": [
-        "services-msc",
-        "service-dependencies",
+        "windows-services",
+        "windows-admin-tools",
         "windows-troubleshooting"
       ],
       "difficulty": 0.5,
@@ -17984,7 +18102,7 @@
         "220-1202:3.1"
       ],
       "concepts": [
-        "memory-leak",
+        "windows-performance",
         "task-manager",
         "app-troubleshooting"
       ],
@@ -18034,9 +18152,8 @@
         "220-1202:3.1"
       ],
       "concepts": [
-        "dll-error",
-        "visual-cpp",
-        "app-troubleshooting"
+        "app-troubleshooting",
+        "windows-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -18055,7 +18172,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Download a random DLL file from an unofficial free-DLL website",
+          "text": "Download a standalone DLL file from an unofficial free-DLL site",
           "why": "Third-party DLL download sites frequently bundle trojans or mismatched binary versions."
         },
         {
@@ -18065,12 +18182,12 @@
         },
         {
           "id": "c",
-          "text": "Install or repair the official Microsoft Visual C++ Redistributable package",
+          "text": "Repair or install the Microsoft Visual C++ Redistributable",
           "why": "Correct. `VCRUNTIME140_1.dll` belongs to Microsoft's Visual C++ Redistributable; reinstalling the official runtime restores the signed DLL safely."
         },
         {
           "id": "d",
-          "text": "Swap the workstation's RAM sticks into different slots",
+          "text": "Swap the workstation's DDR5 memory sticks into other slots",
           "why": "Missing software runtime DLLs are OS library dependencies, not physical DIMM seating faults."
         }
       ],
@@ -18084,10 +18201,13 @@
         "220-1202:3.1"
       ],
       "concepts": [
-        "ntp",
-        "time-drift",
-        "kerberos",
-        "tls-errors"
+        "ports",
+        "network-troubleshooting",
+        "windows-troubleshooting",
+        "directory-services",
+        "authentication",
+        "tls-certificate",
+        "browser-security"
       ],
       "difficulty": 0.65,
       "provenance": {
@@ -18136,7 +18256,6 @@
       ],
       "concepts": [
         "disk-space",
-        "storage-sense",
         "windows-troubleshooting"
       ],
       "difficulty": 0.4,
@@ -18156,7 +18275,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Storage Sense / Disk Cleanup (`cleanmgr.exe` → Clean up system files)",
+          "text": "Storage Sense or Disk Cleanup (`cleanmgr.exe`)",
           "why": "Correct. Storage Sense and Disk Cleanup safely purge old `Windows.old` upgrade folders, update caches, and temporary files without touching user documents."
         },
         {
@@ -18166,12 +18285,12 @@
         },
         {
           "id": "c",
-          "text": "Running `ipconfig /renew` from Command Prompt",
+          "text": "Running `ipconfig /renew` from an elevated Command Prompt",
           "why": "Renewing a DHCP lease does not reclaim local disk space on `C:`."
         },
         {
           "id": "d",
-          "text": "Disabling UEFI Secure Boot",
+          "text": "Disabling UEFI Secure Boot inside motherboard firmware",
           "why": "Firmware boot verification does not free up storage capacity."
         }
       ],
@@ -18186,8 +18305,9 @@
       ],
       "concepts": [
         "uac",
-        "elevation",
-        "permissions-troubleshooting"
+        "least-privilege",
+        "ntfs-permissions",
+        "windows-troubleshooting"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -18211,7 +18331,7 @@
         },
         {
           "id": "b",
-          "text": "Right-click the installer, choose 'Run as administrator', and enter IT admin credentials",
+          "text": "Use 'Run as administrator' with IT admin credentials",
           "why": "Correct. UAC over-the-shoulder elevation grants temporary admin privileges solely to that approved installer while keeping the user a Standard User."
         },
         {
@@ -18235,8 +18355,10 @@
         "220-1202:3.1"
       ],
       "concepts": [
-        "credential-manager",
+        "authentication",
+        "windows-admin-tools",
         "smb",
+        "file-sharing",
         "windows-troubleshooting"
       ],
       "difficulty": 0.5,
@@ -18285,9 +18407,8 @@
         "220-1202:3.1"
       ],
       "concepts": [
-        "explorer-exe",
-        "task-manager",
-        "windows-ui"
+        "windows-troubleshooting",
+        "task-manager"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -18335,7 +18456,7 @@
         "220-1202:3.1"
       ],
       "concepts": [
-        "driver-rollback",
+        "drivers",
         "device-manager",
         "windows-troubleshooting"
       ],
@@ -18386,7 +18507,8 @@
       ],
       "concepts": [
         "safe-mode",
-        "startup-troubleshooting",
+        "windows-boot",
+        "windows-troubleshooting",
         "windows-recovery"
       ],
       "difficulty": 0.45,
@@ -18411,7 +18533,7 @@
         },
         {
           "id": "b",
-          "text": "Safe Mode loads only minimal core OS drivers and bypasses non-Microsoft add-ins",
+          "text": "Safe Mode starts minimal core drivers and skips extra add-ins",
           "why": "Correct. By bypassing non-essential third-party drivers and startup programs, Safe Mode provides a stable shell to remove or repair the offending component."
         },
         {
@@ -18421,7 +18543,7 @@
         },
         {
           "id": "d",
-          "text": "Safe Mode disables the motherboard's CPU cache",
+          "text": "Safe Mode disables the motherboard's L2 and L3 CPU caches",
           "why": "Safe Mode operates at the OS driver-loading level, not by disabling CPU hardware caches."
         }
       ],
@@ -18435,9 +18557,8 @@
         "220-1202:3.4"
       ],
       "concepts": [
-        "browser-troubleshooting",
-        "cache",
-        "proxy-hijack"
+        "browser-security",
+        "malware"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -18485,9 +18606,10 @@
         "220-1202:3.4"
       ],
       "concepts": [
-        "hosts-file",
-        "dns-hijack",
-        "malware-cleanup"
+        "dns",
+        "windows-troubleshooting",
+        "malware",
+        "malware-removal"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -18506,17 +18628,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "`C:\\Users\\Public\\desktop.ini`",
+          "text": "`C:\\Users\\Public\\Desktop\\desktop.ini` config",
           "why": "`desktop.ini` stores folder display metadata and cannot override DNS hostname resolution."
         },
         {
           "id": "b",
-          "text": "`C:\\Windows\\win.ini` legacy file",
+          "text": "`C:\\Windows\\win.ini` legacy configuration file",
           "why": "`pagefile.sys` is the virtual memory swap file and does not map domain names to IPs."
         },
         {
           "id": "c",
-          "text": "`C:\\Windows\\System32\\config\\SAM`",
+          "text": "`C:\\Windows\\System32\\config\\SAM` hive file",
           "why": "`hiberfil.sys` stores hibernation memory state rather than hostname overrides."
         },
         {
@@ -18535,9 +18657,9 @@
         "220-1202:1.8"
       ],
       "concepts": [
-        "macos-troubleshooting",
-        "activity-monitor",
-        "force-quit"
+        "macos",
+        "app-troubleshooting",
+        "process-management"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -18586,8 +18708,7 @@
       ],
       "concepts": [
         "mobile-troubleshooting",
-        "app-crash",
-        "cache-clear"
+        "app-troubleshooting"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -18606,22 +18727,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Replace the smartphone's physical nano-SIM card",
+          "text": "Replace the smartphone's physical nano-SIM carrier card",
           "why": "A SIM card governs cellular carrier registration and does not fix a single crashing app."
         },
         {
           "id": "b",
-          "text": "Force-stop the app, clear its cache/storage, and check for an app update",
+          "text": "Force-stop the app, clear cache, and check updates",
           "why": "Correct. Corrupted local app cache or an outdated app build is the most common cause of single-app crashes and is fixed without wiping the whole phone."
         },
         {
           "id": "c",
-          "text": "Perform an immediate full factory wipe of the phone",
+          "text": "Perform an immediate full factory wipe of the smartphone",
           "why": "Wiping the entire phone is a last resort when only one app is misbehaving."
         },
         {
           "id": "d",
-          "text": "Disable screen auto-rotate in display settings",
+          "text": "Disable automatic screen rotation inside display settings",
           "why": "Screen orientation locks do not repair corrupt app data or crash loops."
         }
       ],
@@ -18636,8 +18757,9 @@
       ],
       "concepts": [
         "mobile-troubleshooting",
-        "wifi-connectivity",
-        "network-reset"
+        "wifi",
+        "wireless-troubleshooting",
+        "network-troubleshooting"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -18685,8 +18807,9 @@
         "220-1202:3.3"
       ],
       "concepts": [
-        "mobile-data",
-        "rogue-app",
+        "cellular",
+        "mobile-connectivity",
+        "malware",
         "mobile-security"
       ],
       "difficulty": 0.45,
@@ -18735,9 +18858,7 @@
         "220-1202:3.2"
       ],
       "concepts": [
-        "mobile-troubleshooting",
-        "hard-reset",
-        "soft-reset"
+        "mobile-troubleshooting"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -18756,17 +18877,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Perform a forced hardware restart (hold the vendor's power + volume key combo)",
+          "text": "Trigger a forced hardware reboot via key combo",
           "why": "Correct. A forced soft reboot restarts the frozen mobile OS cleanly without erasing any user data or apps."
         },
         {
           "id": "b",
-          "text": "Pry open the sealed glass screen to pull the battery cable",
+          "text": "Pry open the sealed glass display to pull the battery cable",
           "why": "Disassembling a sealed tablet risks cracking the glass and puncturing the lithium-ion battery."
         },
         {
           "id": "c",
-          "text": "Trigger an immediate remote MDM factory wipe",
+          "text": "Trigger an immediate remote MDM enterprise factory wipe",
           "why": "Wiping all user data for a simple OS freeze is overly destructive."
         },
         {
@@ -18785,8 +18906,8 @@
         "220-1202:3.2"
       ],
       "concepts": [
-        "gps",
-        "location-services",
+        "mobile-connectivity",
+        "mobile-security",
         "mobile-troubleshooting"
       ],
       "difficulty": 0.45,
@@ -18835,9 +18956,9 @@
         "220-1202:3.2"
       ],
       "concepts": [
-        "bluetooth-troubleshooting",
-        "mobile-connectivity",
-        "pairing"
+        "bluetooth",
+        "mobile-troubleshooting",
+        "mobile-connectivity"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -18856,22 +18977,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Replace the smartphone's eSIM cellular plan",
+          "text": "Replace the smartphone's eSIM cellular carrier profile",
           "why": "Cellular eSIM profiles are unrelated to local Bluetooth car audio pairing."
         },
         {
           "id": "b",
-          "text": "Turn off screen lock PIN protection",
+          "text": "Turn off the phone's screen lock PIN security policy",
           "why": "Disabling device lock weakens security without fixing stale Bluetooth link keys."
         },
         {
           "id": "c",
-          "text": "Delete the pairing on BOTH the phone and car head unit, then re-pair fresh",
+          "text": "Forget the pairing on both devices, then re-pair",
           "why": "Correct. Clearing corrupted link keys on both devices forces a clean Bluetooth handshake under the updated OS stack."
         },
         {
           "id": "d",
-          "text": "Install a third-party antivirus app to boost Bluetooth wattage",
+          "text": "Install a third-party antivirus app to boost Bluetooth power",
           "why": "Antivirus apps cannot repair corrupted Bluetooth pairing tables or boost radio transmit power."
         }
       ],
@@ -18885,9 +19006,11 @@
         "220-1202:3.3"
       ],
       "concepts": [
-        "mobile-malware",
-        "security-symptoms",
-        "ios-android"
+        "malware",
+        "mobile-security",
+        "windows-troubleshooting",
+        "mobile-connectivity",
+        "mdm"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -18935,9 +19058,11 @@
         "220-1202:3.2"
       ],
       "concepts": [
-        "mobile-email",
+        "mobile-sync",
+        "email-protocols",
         "tls-certificate",
-        "mdm-profile"
+        "mdm",
+        "mobile-security"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -18985,8 +19110,7 @@
         "220-1202:3.1"
       ],
       "concepts": [
-        "compatibility-mode",
-        "legacy-apps",
+        "app-troubleshooting",
         "windows-troubleshooting"
       ],
       "difficulty": 0.45,
@@ -19035,10 +19159,10 @@
         "220-1202:3.1"
       ],
       "concepts": [
-        "slow-boot",
+        "windows-boot",
+        "windows-troubleshooting",
         "task-manager",
-        "msconfig",
-        "windows-troubleshooting"
+        "windows-admin-tools"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -19095,8 +19219,9 @@
       ],
       "concepts": [
         "event-viewer",
+        "windows-admin-tools",
         "bsod",
-        "driver-crash",
+        "drivers",
         "windows-troubleshooting"
       ],
       "difficulty": 0.68,
@@ -19169,9 +19294,8 @@
       ],
       "concepts": [
         "backups",
-        "incremental",
-        "differential",
-        "recovery"
+        "windows-recovery",
+        "winre"
       ],
       "difficulty": 0.55,
       "provenance": {
@@ -19190,7 +19314,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Sunday's Full backup PLUS Wednesday's Incremental backup only",
+          "text": "Sunday's Full backup plus Wednesday's Incremental backup only",
           "why": "Full + latest daily only applies to Differential backups, not Incremental backups."
         },
         {
@@ -19200,12 +19324,12 @@
         },
         {
           "id": "c",
-          "text": "Monday's Incremental backup only",
+          "text": "Monday's first Incremental backup set only without later days",
           "why": "Monday's incremental omits both Sunday's full baseline and Tuesday/Wednesday changes."
         },
         {
           "id": "d",
-          "text": "Sunday's Full backup PLUS Monday, Tuesday, and Wednesday Incremental backups",
+          "text": "Sunday's Full plus Monday–Wednesday Incrementals",
           "why": "Correct. Each incremental backup captures only changes since the previous day and clears the archive bit, so restoring requires the last Full plus every subsequent Incremental in sequence."
         }
       ],
@@ -19219,7 +19343,7 @@
         "220-1202:4.3"
       ],
       "concepts": [
-        "backup-testing",
+        "backups",
         "disaster-recovery",
         "operational-procedures"
       ],
@@ -19270,8 +19394,7 @@
       ],
       "concepts": [
         "change-management",
-        "cab",
-        "maintenance-window"
+        "operational-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -19290,22 +19413,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Bypass documentation so technicians can swap hardware immediately",
+          "text": "Bypass documentation so technicians can swap switches immediately",
           "why": "CAB review specifically requires documented plans and stakeholder sign-off rather than bypassing documentation."
         },
         {
           "id": "b",
-          "text": "Evaluate business impact, confirm rollback/testing plans, and obtain formal approval",
+          "text": "Assess risk, verify rollback plans, and approve the change",
           "why": "Correct. Change management prevents surprise outages by assessing risk scope, coordinating stakeholders, and verifying rollback procedures prior to execution."
         },
         {
           "id": "c",
-          "text": "Replace all network monitoring tools with manual spreadsheets",
+          "text": "Replace all network monitoring dashboards with manual spreadsheets",
           "why": "Change management governs planned modifications rather than retiring technical monitoring."
         },
         {
           "id": "d",
-          "text": "Eliminate the need for UPS battery backup on the switch",
+          "text": "Eliminate the requirement for UPS battery backup on core switches",
           "why": "Operational approvals do not replace physical electrical power redundancy."
         }
       ],
@@ -19320,8 +19443,8 @@
       ],
       "concepts": [
         "documentation",
-        "network-diagram",
-        "kb"
+        "network-troubleshooting",
+        "operational-procedures"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -19369,8 +19492,8 @@
         "220-1202:4.6"
       ],
       "concepts": [
-        "aup",
         "policy",
+        "compliance",
         "operational-procedures"
       ],
       "difficulty": 0.4,
@@ -19419,9 +19542,10 @@
         "220-1202:4.1"
       ],
       "concepts": [
-        "asset-management",
         "inventory",
-        "licensing"
+        "operational-procedures",
+        "licensing",
+        "compliance"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -19440,7 +19564,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Tracks hardware custody, warranty lifecycle, and software license compliance",
+          "text": "Tracks device custody, warranty, and license compliance",
           "why": "Correct. Accurate asset management prevents lost equipment, simplifies offboarding recovery, and protects the company during software license audits."
         },
         {
@@ -19450,12 +19574,12 @@
         },
         {
           "id": "c",
-          "text": "Automatically installs BitLocker encryption keys onto the barcode",
+          "text": "Automatically stores BitLocker recovery keys on the barcode",
           "why": "Physical asset stickers hold inventory IDs, not cryptographic BitLocker keys."
         },
         {
           "id": "d",
-          "text": "Replaces the need for Wi-Fi WPA3 encryption",
+          "text": "Replaces the need for Wi-Fi WPA3 enterprise encryption",
           "why": "Inventory tracking is an administrative asset control, not wireless encryption."
         }
       ],
@@ -19470,7 +19594,6 @@
       ],
       "concepts": [
         "ups",
-        "surge-suppressor",
         "power-protection"
       ],
       "difficulty": 0.45,
@@ -19520,8 +19643,10 @@
       ],
       "concepts": [
         "ups",
+        "power-protection",
         "laser-printer",
-        "electrical-safety"
+        "safety-procedures",
+        "psu"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -19540,7 +19665,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "UPS outlets transmit data packets that scramble PostScript drivers",
+          "text": "UPS outlets inject data packets that scramble PostScript drivers",
           "why": "Standard UPS power outlets supply AC mains electricity only and carry no printer driver packets."
         },
         {
@@ -19550,12 +19675,12 @@
         },
         {
           "id": "c",
-          "text": "The laser fuser's sudden high-current heating spikes can overload and damage the UPS inverter",
+          "text": "Fuser heating current spikes can overload the UPS inverter",
           "why": "Correct. Laser printer fusers pull massive brief current surges (often 1000W+) that trip UPS overload breakers or fry battery inverters."
         },
         {
           "id": "d",
-          "text": "Plugging in a printer erases the UPS's Wi-Fi SSID name",
+          "text": "Plugging in a printer resets the UPS network management card",
           "why": "The hazard is electrical current overload on the UPS inverter, not wireless settings."
         }
       ],
@@ -19570,7 +19695,7 @@
       ],
       "concepts": [
         "esd",
-        "humidity",
+        "safety-procedures",
         "environmental-controls"
       ],
       "difficulty": 0.45,
@@ -19595,17 +19720,17 @@
         },
         {
           "id": "b",
-          "text": "Eliminates the need for HVAC cooling airflow in racks",
+          "text": "Eliminates the need for HVAC cooling airflow in server racks",
           "why": "Proper humidity complements—never replaces—thermal heat removal and cooling airflow."
         },
         {
           "id": "c",
-          "text": "Converts single-mode fiber cables into wireless antennas",
+          "text": "Converts single-mode optical fiber into wireless antennas",
           "why": "Environmental humidity control protects electronics from ESD and condensation, not fiber optics conversion."
         },
         {
           "id": "d",
-          "text": "Reduces static electricity (ESD) buildup while avoiding moisture condensation",
+          "text": "Limits static (ESD) buildup without causing condensation",
           "why": "Correct. Very dry air dramatically raises ESD risk, while overly humid air (>60–70%) risks condensation and circuit corrosion."
         }
       ],
@@ -19619,8 +19744,7 @@
         "220-1202:4.5"
       ],
       "concepts": [
-        "sds",
-        "battery-disposal",
+        "safety-procedures",
         "environmental-safety"
       ],
       "difficulty": 0.45,
@@ -19670,8 +19794,7 @@
       ],
       "concepts": [
         "fire-safety",
-        "class-c",
-        "electrical-fire"
+        "safety-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -19695,7 +19818,7 @@
         },
         {
           "id": "b",
-          "text": "Class C (non-conductive CO2 / clean-agent / dry chemical)",
+          "text": "Class C non-conductive CO2/clean agent",
           "why": "Correct. Class C extinguishers use non-conductive agents safe for live electrical equipment (never water)."
         },
         {
@@ -19705,7 +19828,7 @@
         },
         {
           "id": "d",
-          "text": "Standard hallway garden hose",
+          "text": "Standard building hallway water hose",
           "why": "Spraying water on energized electrical equipment risks lethal shock and destroys adjacent systems."
         }
       ],
@@ -19719,9 +19842,7 @@
         "220-1202:4.4"
       ],
       "concepts": [
-        "physical-safety",
-        "lifting",
-        "jewelry-hazards"
+        "safety-procedures"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -19740,22 +19861,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Bend straight at the waist and lift rapidly in one jerk",
+          "text": "Bend straight at the waist and lift the UPS in one quick jerk",
           "why": "Lifting heavy loads with a curved back instead of leg muscles causes severe lower-back injury."
         },
         {
           "id": "b",
-          "text": "Wear loose dangling necklaces and wrist chains for grounding",
+          "text": "Wear loose metal necklaces and wrist chains for chassis grounding",
           "why": "Loose conductive jewelry poses snagging and electrical short-circuit hazards inside IT equipment."
         },
         {
           "id": "c",
-          "text": "Use a two-person team lift, bend at the knees, and remove conductive rings/watches",
+          "text": "Use a team lift, bend at the knees, and remove jewelry",
           "why": "Correct. Proper lifting technique prevents back injury, and removing metal jewelry prevents accidental electrical shorts or snags inside racks."
         },
         {
           "id": "d",
-          "text": "Strap an ESD wrist strap while opening a live AC power supply",
+          "text": "Attach an ESD wrist strap before opening a live AC power supply",
           "why": "Never wear a grounded ESD strap when servicing high-voltage CRT monitors or power supplies (and never open sealed PSUs)."
         }
       ],
@@ -19769,9 +19890,7 @@
         "220-1202:4.7"
       ],
       "concepts": [
-        "professionalism",
-        "communication",
-        "customer-service"
+        "professionalism"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -19790,22 +19909,22 @@
       "choices": [
         {
           "id": "a",
-          "text": "Argue back and remind the manager they should have tested the laptop yesterday",
+          "text": "Argue back and remind the manager they should have tested it yesterday",
           "why": "Blaming or arguing escalates conflict and wastes precious minutes before the meeting."
         },
         {
           "id": "b",
-          "text": "Hang up the phone until the manager sends a polite email",
+          "text": "Hang up the phone until the manager submits a polite email ticket",
           "why": "Hanging up violates basic customer service professionalism and escalates the incident."
         },
         {
           "id": "c",
-          "text": "Use dense technical jargon to demonstrate superior expertise",
+          "text": "Use dense technical jargon to demonstrate superior IT expertise",
           "why": "Overloading a stressed user with jargon frustrates communication rather than solving the problem."
         },
         {
           "id": "d",
-          "text": "Stay calm, avoid interrupting, acknowledge the urgency, and focus on immediate solutions",
+          "text": "Stay calm, acknowledge urgency, and focus on solutions",
           "why": "Correct. Professional IT communication de-escalates emotion through active listening, empathy, clear expectations, and rapid practical action."
         }
       ],
@@ -19820,8 +19939,7 @@
       ],
       "concepts": [
         "chain-of-custody",
-        "incident-response",
-        "forensics"
+        "incident-response"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -19871,9 +19989,7 @@
       ],
       "concepts": [
         "licensing",
-        "open-source",
-        "proprietary",
-        "drm"
+        "compliance"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -19922,9 +20038,8 @@
       ],
       "concepts": [
         "pii",
-        "phi",
-        "data-privacy",
-        "compliance"
+        "compliance",
+        "policy"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -19973,10 +20088,8 @@
       ],
       "concepts": [
         "scripting",
-        "file-extensions",
-        "python",
-        "bash",
-        "powershell"
+        "linux-cli",
+        "windows-cli"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -20024,8 +20137,9 @@
         "220-1202:4.8"
       ],
       "concepts": [
-        "scripting-risks",
-        "testing",
+        "scripting",
+        "change-management",
+        "troubleshooting-methodology",
         "automation"
       ],
       "difficulty": 0.45,
@@ -20045,7 +20159,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "A logic bug or mistyped path variable can wipe data or crash all 300 endpoints at once",
+          "text": "A logic bug or mistyped directory can wipe all 300 hosts",
           "why": "Correct. Automation multiplies both efficiency and blast radius; an unintended recursive delete or infinite loop can cause a fleet-wide outage."
         },
         {
@@ -20074,9 +20188,7 @@
         "220-1202:4.8"
       ],
       "concepts": [
-        "scripting-constructs",
-        "conditionals",
-        "loops"
+        "scripting"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -20124,9 +20236,8 @@
         "220-1202:4.9"
       ],
       "concepts": [
-        "vnc",
-        "rdp",
-        "remote-access"
+        "remote-access",
+        "rdp"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -20174,9 +20285,8 @@
         "220-1202:4.9"
       ],
       "concepts": [
-        "rmm",
         "remote-access",
-        "msp"
+        "operational-procedures"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -20205,12 +20315,12 @@
         },
         {
           "id": "c",
-          "text": "Offline USB barcode scanner",
+          "text": "Offline handheld USB barcode scanner",
           "why": "A barcode scanner reads asset stickers rather than monitoring and patching endpoints remotely."
         },
         {
           "id": "d",
-          "text": "Remote Monitoring and Management (RMM) platform",
+          "text": "Remote Monitoring and Management (RMM)",
           "why": "Correct. RMM agents provide centralized telemetry, patching, remote shell/scripting, and audited remote control across distributed fleets."
         }
       ],
@@ -20224,9 +20334,9 @@
         "220-1202:4.9"
       ],
       "concepts": [
-        "remote-assistance",
-        "consent",
-        "privacy"
+        "remote-access",
+        "professionalism",
+        "compliance"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -20245,7 +20355,7 @@
       "choices": [
         {
           "id": "a",
-          "text": "Obtain explicit user permission and verify the caller's identity before connecting",
+          "text": "Verify the caller and obtain explicit consent first",
           "why": "Correct. Attended remote support requires confirming who you are assisting and obtaining explicit consent before viewing or controlling their screen."
         },
         {
@@ -20255,12 +20365,12 @@
         },
         {
           "id": "c",
-          "text": "Ask the user to read their personal banking password aloud",
+          "text": "Ask the caller to read their personal banking password aloud",
           "why": "Technicians must never request personal or unnecessary user passwords."
         },
         {
           "id": "d",
-          "text": "Disable BitLocker encryption before starting screen sharing",
+          "text": "Disable BitLocker drive encryption before sharing the screen",
           "why": "BitLocker operates transparently below the OS and never needs disabling for remote assistance."
         }
       ],
@@ -20274,8 +20384,7 @@
         "220-1202:4.5"
       ],
       "concepts": [
-        "airflow",
-        "dust",
+        "cooling-thermal",
         "environmental-controls"
       ],
       "difficulty": 0.4,
@@ -20295,17 +20404,17 @@
       "choices": [
         {
           "id": "a",
-          "text": "Remove the side chassis panels permanently so dust blows straight through",
+          "text": "Remove side chassis panels permanently so dust blows straight through",
           "why": "Removing side panels exposes bare boards to sawdust buildup and disrupts engineered front-to-back case airflow."
         },
         {
           "id": "b",
-          "text": "Install filtered positive-pressure enclosures and schedule routine dust-cleaning maintenance",
+          "text": "Use filtered positive-pressure enclosures and routine cleaning",
           "why": "Correct. Intake dust filters, sealed/positive-pressure chassis airflow, and scheduled compressed-air/ESD-vacuum cleaning prevent thermal blockage."
         },
         {
           "id": "c",
-          "text": "Unplug the case exhaust fans to stop pulling sawdust inside",
+          "text": "Unplug the case exhaust fans to stop pulling sawdust into the PC",
           "why": "Turning off cooling fans causes immediate thermal shutdowns."
         },
         {
@@ -20325,8 +20434,8 @@
       ],
       "concepts": [
         "3-2-1-backup",
-        "offline-backup",
-        "ransomware-resilience"
+        "backups",
+        "ransomware"
       ],
       "difficulty": 0.68,
       "provenance": {
@@ -20440,6 +20549,7 @@
       "concepts": [
         "3-2-1-backup",
         "ups",
+        "power-protection",
         "environmental-safety",
         "operational-procedures"
       ],
@@ -20524,7 +20634,9 @@
         "220-1202:1.10"
       ],
       "concepts": [
-        "objective-1.10"
+        "objective-1.10",
+        "os-installation",
+        "app-troubleshooting"
       ],
       "difficulty": 0.4,
       "provenance": {
@@ -20545,22 +20657,22 @@
       "choices": [
         {
           "id": "0",
-          "text": "The workstations meet the vendor's RAM, GPU, and OS requirements",
+          "text": "Workstations meet RAM, GPU, and OS requirements",
           "why": "Hardware and OS compatibility must be confirmed before installation, or the suite may not run."
         },
         {
           "id": "1",
-          "text": "The desktop wallpaper matches the corporate theme",
+          "text": "Desktop wallpaper matches the corporate theme",
           "why": "Wallpaper has no bearing on whether an application can run."
         },
         {
           "id": "2",
-          "text": "Every user has a personal printer attached",
+          "text": "Every workstation has a personal USB printer",
           "why": "Printers are unrelated to meeting an application's system requirements."
         },
         {
           "id": "3",
-          "text": "The monitors are all the same brand",
+          "text": "All desktop monitors share the exact same brand",
           "why": "Monitor brand does not determine whether software is supported."
         }
       ],
@@ -20572,7 +20684,10 @@
         "220-1202:1.11"
       ],
       "concepts": [
-        "objective-1.11"
+        "objective-1.11",
+        "licensing",
+        "backups",
+        "mobile-sync"
       ],
       "difficulty": 0.45,
       "provenance": {
@@ -20620,7 +20735,10 @@
         "220-1202:2.3"
       ],
       "concepts": [
-        "objective-2.3"
+        "objective-2.3",
+        "wifi",
+        "authentication",
+        "network-security"
       ],
       "difficulty": 0.5,
       "provenance": {
@@ -20668,7 +20786,9 @@
         "220-1202:4.10"
       ],
       "concepts": [
-        "objective-4.10"
+        "objective-4.10",
+        "operational-procedures",
+        "policy"
       ],
       "difficulty": 0.4,
       "provenance": {
