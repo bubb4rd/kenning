@@ -278,6 +278,117 @@ function runRepositoryContract(name: string, factory: () => Promise<Repository>)
       expect(await repo.getPack(pack.id)).toBeNull();
       expect(await repo.listPacks()).toHaveLength(0);
     });
+
+    it("persists assist telemetry, Glicko-2 mastery fields, and non-singleton concept mastery", async () => {
+      const repo = await factory();
+      await repo.init();
+
+      const customPack = Pack.parse({
+        ...pack,
+        id: "adaptive-storage-test",
+        exams: [
+          {
+            ...pack.exams[0]!,
+            code: "ADA-101",
+            objectives: [
+              { id: "1.1", domainId: pack.exams[0]!.blueprint.domains[0]!.id, title: "Obj A", summary: "A" },
+              { id: "1.2", domainId: pack.exams[0]!.blueprint.domains[0]!.id, title: "Obj B", summary: "B" },
+            ],
+          },
+        ],
+        items: [
+          {
+            id: "ada-1",
+            type: "mcq.single",
+            objectives: ["1.1"],
+            concepts: ["shared-concept", "only-once-tag"],
+            difficulty: 0.5,
+            provenance: { origin: "kenning_curated", method: "human" },
+            stem: "Question 1",
+            choices: [
+              { id: "a", text: "Right", why: "Correct." },
+              { id: "b", text: "Wrong", why: "Incorrect." },
+              { id: "c", text: "Distractor", why: "Incorrect." },
+            ],
+            answer: "a",
+            explanation: "Right is correct.",
+          },
+          {
+            id: "ada-2",
+            type: "mcq.single",
+            objectives: ["1.2"],
+            concepts: ["shared-concept"],
+            difficulty: 0.5,
+            provenance: { origin: "kenning_curated", method: "human" },
+            stem: "Question 2",
+            choices: [
+              { id: "a", text: "Right", why: "Correct." },
+              { id: "b", text: "Wrong", why: "Incorrect." },
+              { id: "c", text: "Distractor", why: "Incorrect." },
+            ],
+            answer: "a",
+            explanation: "Right is correct.",
+          },
+        ],
+      });
+
+      await repo.upsertPack(customPack);
+      const q1 = customPack.items[0]!;
+      const q2 = customPack.items[1]!;
+
+      // Assisted solve on 1.1 (hint opened + 1 distractor eliminated)
+      await repo.recordResponse({
+        pack: customPack,
+        examCode: "ADA-101",
+        item: q1,
+        mode: "practice",
+        response: { choice: "a" },
+        grade: grade(q1, { choice: "a" }),
+        elapsedMs: 12_000,
+        hintUsed: true,
+        eliminatedCount: 1,
+        createdAt: "2026-11-26T10:00:00.000Z",
+      });
+
+      // Unassisted solve on 1.2 (same difficulty & timing)
+      await repo.recordResponse({
+        pack: customPack,
+        examCode: "ADA-101",
+        item: q2,
+        mode: "practice",
+        response: { choice: "a" },
+        grade: grade(q2, { choice: "a" }),
+        elapsedMs: 12_000,
+        createdAt: "2026-11-26T10:01:00.000Z",
+      });
+
+      const responses = await repo.listResponses(customPack.id);
+      const r1 = responses.find((r) => r.itemId === "ada-1");
+      const r2 = responses.find((r) => r.itemId === "ada-2");
+      expect(r1?.hintUsed).toBe(true);
+      expect(r1?.eliminatedCount).toBe(1);
+      expect(r2?.hintUsed).toBe(false);
+      expect(r2?.eliminatedCount).toBe(0);
+
+      const masteries = await repo.getMastery(customPack.id, "ADA-101");
+      const m11 = masteries.find((m) => m.objectiveId === "1.1")!;
+      const m12 = masteries.find((m) => m.objectiveId === "1.2")!;
+      expect(m11.rating).toBeTypeOf("number");
+      expect(m11.rd).toBeTypeOf("number");
+      expect(m11.volatility).toBeTypeOf("number");
+      expect(m11.fluency).toBeTypeOf("number");
+      // Unassisted solve earns more mastery gain than assisted solve
+      expect(m12.rating!).toBeGreaterThan(m11.rating!);
+
+      // Non-singleton concept tracked; singleton concept excluded
+      const concepts = await repo.getConceptMastery(customPack.id, "ADA-101");
+      expect(concepts.map((c) => c.concept)).toEqual(["shared-concept"]);
+      expect(concepts[0]?.attempts).toBe(2);
+
+      // deletePack cleans up concept_mastery too
+      await repo.deletePack(customPack.id);
+      expect(await repo.getConceptMastery(customPack.id, "ADA-101")).toEqual([]);
+    });
   });
 }
 

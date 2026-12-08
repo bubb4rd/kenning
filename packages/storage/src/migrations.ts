@@ -155,4 +155,32 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    version: 3,
+    name: "003_adaptive_engine",
+    statements: [
+      `ALTER TABLE response ADD COLUMN hint_used INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE response ADD COLUMN eliminated_count INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE mastery ADD COLUMN rating REAL NOT NULL DEFAULT 1500`,
+      `ALTER TABLE mastery ADD COLUMN rd REAL NOT NULL DEFAULT 220`,
+      `ALTER TABLE mastery ADD COLUMN volatility REAL NOT NULL DEFAULT 0.06`,
+      `ALTER TABLE mastery ADD COLUMN fluency REAL NOT NULL DEFAULT 0.5`,
+      `CREATE TABLE IF NOT EXISTS concept_mastery (
+        pack_id TEXT NOT NULL,
+        exam_code TEXT NOT NULL,
+        concept TEXT NOT NULL,
+        score REAL NOT NULL,
+        attempts INTEGER NOT NULL,
+        correct_count INTEGER NOT NULL,
+        lapses INTEGER NOT NULL DEFAULT 0,
+        rating REAL NOT NULL DEFAULT 1500,
+        rd REAL NOT NULL DEFAULT 220,
+        volatility REAL NOT NULL DEFAULT 0.06,
+        fluency REAL NOT NULL DEFAULT 0.5,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (pack_id, exam_code, concept)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_concept_mastery_exam ON concept_mastery (pack_id, exam_code)`,
+    ],
+  },
 ];

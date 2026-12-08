@@ -8,6 +8,7 @@ import {
   safePlaceholder,
   TYPE_LABEL,
   type AnyResponse,
+  type AttemptAssist,
   type FirewallRule,
   type Grade,
   type Item,
@@ -78,7 +79,7 @@ export interface ItemViewProps {
   /** External grade for review mode. */
   grade?: Grade | null;
   /** Called in practice mode when the user submits an answer. */
-  onGraded?: (g: Grade, response: AnyResponse) => void;
+  onGraded?: (g: Grade, response: AnyResponse, assist?: AttemptAssist) => void;
   /** Optional current study streak for celebratory correct callouts. */
   streak?: number;
   /** Enable progressive hint toggle in practice mode (never shown in exam/review). */
@@ -163,6 +164,7 @@ export function ItemView({
   const [practiceResponse, setPracticeResponse] = useState<AnyResponse | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
   const [hintOpen, setHintOpen] = useState(false);
+  const [hintEverOpened, setHintEverOpened] = useState(false);
   const [eliminatedIds, setEliminatedIds] = useState<string[]>([]);
   const [liveMessage, setLiveMessage] = useState("");
 
@@ -173,6 +175,7 @@ export function ItemView({
     setPracticeResponse(undefined);
     setAttempt(0);
     setHintOpen(false);
+    setHintEverOpened(false);
     setEliminatedIds([]);
     setLiveMessage("");
   }
@@ -228,7 +231,10 @@ export function ItemView({
         : `Not quite, ${pct}%.`;
     const firstSentence = plainText(activeItem.explanation).split(/(?<=[.!?])\s+/)[0] ?? "";
     announce(firstSentence ? `${verdict} ${firstSentence}` : verdict);
-    onGraded?.(g, r);
+    onGraded?.(g, r, {
+      hintOpened: hintEverOpened,
+      eliminatedCount: eliminatedIds.length,
+    });
   };
 
   const retry = () => {
@@ -239,6 +245,7 @@ export function ItemView({
     setPracticeGrade(null);
     setPracticeResponse(undefined);
     setHintOpen(false);
+    setHintEverOpened(false);
     setEliminatedIds([]);
     setLiveMessage("");
     setAttempt(nextAttempt);
@@ -496,7 +503,10 @@ export function ItemView({
               type="button"
               className={`k-hint-toggle ${hintOpen ? "is-open" : ""}`}
               aria-expanded={hintOpen}
-              onClick={() => setHintOpen((o) => !o)}
+              onClick={() => {
+                if (!hintOpen) setHintEverOpened(true);
+                setHintOpen((o) => !o);
+              }}
             >
               <LightbulbIcon size={13} />
               <span>{hintOpen ? "Hide hint" : "Hint"}</span>

@@ -675,4 +675,118 @@ describe("PracticeView", () => {
     expect(screen.getByText("Gemini 4 Neon (High)")).toBeTruthy();
     expect(screen.queryByText(/Google ·/)).toBeNull();
   });
+
+  it("forwards hintOpened telemetry to storage and renders a Smart Mix adaptive track badge", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    // Default order is Smart mix (interleaved); disable variant shuffle so labels stay predictable.
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    // Smart mix attaches an adaptive track badge (e.g. ZPD focus / Concept focus / Strength boost).
+    expect(screen.getAllByText(/ZPD focus|Concept focus|Strength boost|Fluency check/i).length).toBeGreaterThan(0);
+
+    // Open Hint before answering and submit first radio option.
+    await user.click(screen.getByRole("button", { name: /^Hint$/i }));
+    const radios = screen.getAllByRole("radio");
+    await user.click(radios[0]!);
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+
+    const stored = await repo.listResponses(pack.id);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.hintUsed).toBe(true);
+  });
+
+  it("shows the wheel-spinning pivot banner after 3 consecutive misses and wires walkthrough, explain, and dismiss actions", async () => {
+    const user = userEvent.setup();
+    const basePack = createPracticePack();
+    // Add a 3rd item to objective 1.1 so 3 consecutive misses can occur in Smart Mix.
+    const pack = Pack.parse({
+      ...basePack,
+      items: [
+        ...basePack.items,
+        {
+          id: "n-1c",
+          type: "mcq.single",
+          objectives: ["1.1"],
+          concepts: ["subnet"],
+          difficulty: 0.15,
+          provenance: { origin: "kenning_curated", method: "human" },
+          stem: "Q1.1c: Which address identifies the broadcast of 192.168.1.0/24?",
+          choices: [
+            { id: "a", text: "192.168.1.255", why: "Highest host address is broadcast." },
+            { id: "b", text: "192.168.1.0", why: "Lowest address is network ID." },
+          ],
+          answer: "a",
+          explanation: "192.168.1.255 is the /24 broadcast address.",
+        },
+      ],
+    });
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+    const onOpenLearnObjective = vi.fn();
+    const onOpenExplainObjective = vi.fn();
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+        onOpenLearnObjective={onOpenLearnObjective}
+        onOpenExplainObjective={onOpenExplainObjective}
+      />,
+    );
+
+    // Focus exclusively on objective 1.1 (3 items), Smart mix ON, no variant shuffle, Auto-retest OFF.
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByLabelText(/1\.2\s*Routing Basics/i));
+    await user.click(screen.getByRole("switch", { name: /Auto-retest misses/i }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    // Miss all 3 items on objective 1.1 (the second radio choice is always the wrong option when unshuffled).
+    for (let i = 0; i < 3; i++) {
+      const radios = screen.getAllByRole("radio");
+      await user.click(radios[1]!);
+      await user.click(screen.getByRole("button", { name: /Check/i }));
+      if (i < 2) {
+        await user.click(screen.getByRole("button", { name: /Next question/i }));
+      }
+    }
+
+    // Pivot banner should now be visible with 3 misses in a row on 1.1.
+    expect(screen.getByText(/Stuck on 1\.1/i)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Open walkthrough" }));
+    expect(onOpenLearnObjective).toHaveBeenCalledWith("1.1");
+
+    await user.click(screen.getByRole("button", { name: "Explain it back" }));
+    expect(onOpenExplainObjective).toHaveBeenCalledWith("1.1");
+
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/Stuck on 1\.1/i)).toBeNull();
+  });
 });

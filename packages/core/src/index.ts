@@ -13,3 +13,5 @@ export * from "./uploads.ts";
 export * from "./variants.ts";
 export * from "./drill.ts";
 export * from "./practice.ts";
+export * from "./learnerProfile.ts";
+export * from "./adaptivePolicy.ts";

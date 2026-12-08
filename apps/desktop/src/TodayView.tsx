@@ -4,6 +4,7 @@ import {
   summarizeDomainMastery,
   type Exam,
   type ExamSession,
+  type LearnerProfile,
   type ObjectiveMastery,
   type Pack,
 } from "@kenning/core";
@@ -19,6 +20,7 @@ import {
   TimerIcon,
   Tooltip,
 } from "@kenning/ui";
+import { LearningPatternsStrip } from "./LearningPatternsStrip.tsx";
 import { countItemsByObjective, findFixFirst, recentActivity, studyStreak } from "./studyPlan.ts";
 
 type Destination = "learn" | "practice" | "review" | "exam" | "mastery";
@@ -55,6 +57,7 @@ export function TodayView({
   pack,
   exam,
   masteries,
+  learnerProfile = null,
   sessions,
   dueCount,
   solvedCount,
@@ -66,6 +69,7 @@ export function TodayView({
   pack: Pack;
   exam: Exam;
   masteries: ObjectiveMastery[];
+  learnerProfile?: LearnerProfile | null;
   sessions: ExamSession[];
   dueCount: number;
   solvedCount: number;
@@ -506,6 +510,12 @@ export function TodayView({
           </section>
         </div>
       </div>
+
+      <LearningPatternsStrip
+        profile={learnerProfile}
+        onPracticeObjective={onPracticeObjective}
+        onOpenPractice={() => onNavigate("practice")}
+      />
     </div>
   );
 }

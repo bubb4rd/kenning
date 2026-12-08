@@ -12,7 +12,12 @@ interface ChatMsg {
 
 const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
-function summarizeItemForTutor(item: Item, lastGrade?: Grade | null, lastResponse?: AnyResponse | null): string {
+function summarizeItemForTutor(
+  item: Item,
+  lastGrade?: Grade | null,
+  lastResponse?: AnyResponse | null,
+  diagnosticContext?: string | null,
+): string {
   const lines: string[] = [
     `Type: ${TYPE_LABEL[item.type]} | Objectives: ${item.objectives.join(", ")} | Concepts: ${item.concepts.join(", ")}`,
   ];
@@ -132,6 +137,9 @@ function summarizeItemForTutor(item: Item, lastGrade?: Grade | null, lastRespons
   if (lastResponse) {
     lines.push(`Learner's submitted response: ${JSON.stringify(lastResponse)}`);
   }
+  if (diagnosticContext && diagnosticContext.trim().length > 0) {
+    lines.push(`Learner pattern context:\n${diagnosticContext.trim()}`);
+  }
 
   return lines.join("\n");
 }
@@ -141,12 +149,14 @@ export function TutorDrawer({
   aiConfig,
   lastGrade,
   lastResponse,
+  diagnosticContext,
   onOpenSettings,
 }: {
   item: Item;
   aiConfig: AIConfig;
   lastGrade?: Grade | null;
   lastResponse?: AnyResponse | null;
+  diagnosticContext?: string | null;
   onOpenSettings: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -198,7 +208,7 @@ export function TutorDrawer({
       const provider = buildProvider(providerId, aiConfig);
       const reply = await askTutor(provider, {
         contextTitle: `${TYPE_LABEL[item.type]} · ${item.objectives.join(", ")}`,
-        contextSummary: summarizeItemForTutor(item, lastGrade, lastResponse),
+        contextSummary: summarizeItemForTutor(item, lastGrade, lastResponse, diagnosticContext),
         question: q,
         history: priorMessages.map((m) => ({ role: m.role, text: m.text })),
       });

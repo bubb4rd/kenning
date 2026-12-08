@@ -1,9 +1,15 @@
 import {
+  detectProbableSlip,
+  extractMultiItemConcepts,
+  GLICKO_DEFAULT_RATING,
   gradeToRating,
   isReviewDue,
+  normalizeConceptKey,
+  normalizeFluency,
   normalizeObjectiveId,
   scheduleReview,
   updateMastery,
+  type ConceptMastery,
   type ExamSession,
   type Grade,
   type ObjectiveMastery,
@@ -31,6 +37,7 @@ export interface MemorySnapshot {
   packs: Record<string, { pack: Pack; installedAt: string }>;
   responses: StoredResponse[];
   mastery: Record<string, ObjectiveMastery>;
+  conceptMastery: Record<string, ConceptMastery>;
   reviews: Record<string, ReviewCard>;
   examSessions: Record<string, ExamSession>;
   reports: ItemReport[];
@@ -56,6 +63,7 @@ export class MemoryRepository implements Repository {
     packs: {},
     responses: [],
     mastery: {},
+    conceptMastery: {},
     reviews: {},
     examSessions: {},
     reports: [],
@@ -77,8 +85,13 @@ export class MemoryRepository implements Repository {
       const parsed = JSON.parse(raw) as Partial<MemorySnapshot>;
       this.state = {
         packs: parsed.packs ?? {},
-        responses: parsed.responses ?? [],
+        responses: (parsed.responses ?? []).map((r) => ({
+          ...r,
+          hintUsed: Boolean(r.hintUsed),
+          eliminatedCount: Number(r.eliminatedCount ?? 0),
+        })),
         mastery: parsed.mastery ?? {},
+        conceptMastery: parsed.conceptMastery ?? {},
         reviews: parsed.reviews ?? {},
         examSessions: parsed.examSessions ?? {},
         reports: parsed.reports ?? [],
@@ -112,6 +125,9 @@ export class MemoryRepository implements Repository {
     for (const key of Object.keys(this.state.mastery)) {
       if (this.state.mastery[key]?.packId === packId) delete this.state.mastery[key];
     }
+    for (const key of Object.keys(this.state.conceptMastery)) {
+      if (this.state.conceptMastery[key]?.packId === packId) delete this.state.conceptMastery[key];
+    }
     for (const key of Object.keys(this.state.reviews)) {
       if (this.state.reviews[key]?.packId === packId) delete this.state.reviews[key];
     }
@@ -144,6 +160,11 @@ export class MemoryRepository implements Repository {
 
   async recordResponse(input: RecordResponseInput): Promise<StoredResponse> {
     const createdAt = input.createdAt ?? new Date().toISOString();
+    const elapsedMs = input.elapsedMs ?? 0;
+    const hintUsed = Boolean(input.hintUsed);
+    const eliminatedCount = Math.max(0, Math.floor(input.eliminatedCount ?? 0));
+    const assist = hintUsed || eliminatedCount > 0 ? { hintOpened: hintUsed, eliminatedCount } : undefined;
+
     const stored: StoredResponse = {
       id: input.id ?? makeId("resp"),
       packId: input.pack.id,
@@ -155,19 +176,45 @@ export class MemoryRepository implements Repository {
       grade: structuredClone(input.grade),
       score: input.grade.score,
       correct: input.grade.correct,
-      elapsedMs: input.elapsedMs ?? 0,
+      elapsedMs,
+      hintUsed,
+      eliminatedCount,
       createdAt,
     };
     this.state.responses.push(stored);
 
+    const reviewKey = `${input.pack.id}:${input.item.id}`;
+    const prevCard = this.state.reviews[reviewKey] ?? null;
+    const fluency = normalizeFluency(input.item.type, elapsedMs).fluency;
+
     const exam = input.pack.exams.find((e) => e.code === input.examCode) ?? input.pack.exams[0];
+    const multiConcepts = exam ? extractMultiItemConcepts(exam, input.pack.items, 2) : new Set<string>();
+    const itemConceptKeys = [...new Set(input.item.concepts.map(normalizeConceptKey).filter((k) => multiConcepts.has(k)))];
+    let recentConceptMisses = 0;
+    if (exam && !input.grade.correct) {
+      for (const cKey of itemConceptKeys) {
+        const cm = this.state.conceptMastery[`${input.pack.id}:${exam.code}:${cKey}`];
+        if (cm && cm.lapses > 0 && cm.score < 0.65) recentConceptMisses += cm.lapses;
+      }
+    }
+    const isSlip = detectProbableSlip(prevCard, input.grade, elapsedMs, input.item.type, undefined, recentConceptMisses);
+
+    let parentPriorRating = GLICKO_DEFAULT_RATING;
     if (exam) {
+      const objRatings: number[] = [];
       for (const ref of input.item.objectives) {
         const objId = normalizeObjectiveId(exam, ref);
         if (!objId) continue;
         const key = `${input.pack.id}:${exam.code}:${objId}`;
         const existing = this.state.mastery[key] ?? null;
-        const next = updateMastery(existing, input.item.difficulty, input.grade.score, input.grade.correct);
+        const next = updateMastery(existing, input.item.difficulty, input.grade.score, input.grade.correct, {
+          nowIso: createdAt,
+          prevUpdatedAt: existing?.updatedAt,
+          assist,
+          fluency,
+          isSlip,
+        });
+        objRatings.push(next.rating);
         this.state.mastery[key] = {
           packId: input.pack.id,
           examCode: exam.code,
@@ -175,15 +222,53 @@ export class MemoryRepository implements Repository {
           score: next.score,
           attempts: next.attempts,
           correctCount: next.correctCount,
+          rating: next.rating,
+          rd: next.rd,
+          volatility: next.volatility,
+          fluency: next.fluency,
+          updatedAt: createdAt,
+        };
+      }
+      if (objRatings.length > 0) {
+        parentPriorRating = objRatings.reduce((a, b) => a + b, 0) / objRatings.length;
+      }
+
+      // Update non-singleton concept mastery (>= 2 items in exam) using parent objective as hierarchical prior.
+      for (const concept of itemConceptKeys) {
+        const cKey = `${input.pack.id}:${exam.code}:${concept}`;
+        const existing = this.state.conceptMastery[cKey] ?? null;
+        const next = updateMastery(existing, input.item.difficulty, input.grade.score, input.grade.correct, {
+          nowIso: createdAt,
+          prevUpdatedAt: existing?.updatedAt,
+          assist,
+          fluency,
+          isSlip,
+          priorRating: parentPriorRating,
+        });
+        this.state.conceptMastery[cKey] = {
+          packId: input.pack.id,
+          examCode: exam.code,
+          concept,
+          score: next.score,
+          attempts: next.attempts,
+          correctCount: next.correctCount,
+          lapses: (existing?.lapses ?? 0) + (!input.grade.correct && !isSlip ? 1 : 0),
+          rating: next.rating,
+          rd: next.rd,
+          volatility: next.volatility,
+          fluency: next.fluency,
           updatedAt: createdAt,
         };
       }
     }
 
-    const reviewKey = `${input.pack.id}:${input.item.id}`;
-    const prevCard = this.state.reviews[reviewKey] ?? null;
-    const rating = gradeToRating(input.grade, input.elapsedMs ?? 0, input.response);
-    this.state.reviews[reviewKey] = scheduleReview(prevCard, input.pack.id, input.item.id, rating, createdAt);
+    const rating = gradeToRating(input.grade, elapsedMs, input.response, {
+      itemType: input.item.type,
+      assist,
+    });
+    this.state.reviews[reviewKey] = scheduleReview(prevCard, input.pack.id, input.item.id, rating, createdAt, {
+      isSlip,
+    });
 
     this.persist();
     return structuredClone(stored);
@@ -222,6 +307,20 @@ export class MemoryRepository implements Repository {
   async upsertMastery(mastery: ObjectiveMastery): Promise<void> {
     const key = `${mastery.packId}:${mastery.examCode}:${mastery.objectiveId}`;
     this.state.mastery[key] = structuredClone(mastery);
+    this.persist();
+  }
+
+  async getConceptMastery(packId: string, examCode: string): Promise<ConceptMastery[]> {
+    return Object.values(this.state.conceptMastery)
+      .filter((m) => m.packId === packId && m.examCode === examCode)
+      .sort((a, b) => a.concept.localeCompare(b.concept))
+      .map((m) => structuredClone(m));
+  }
+
+  async upsertConceptMastery(mastery: ConceptMastery): Promise<void> {
+    const concept = normalizeConceptKey(mastery.concept);
+    const key = `${mastery.packId}:${mastery.examCode}:${concept}`;
+    this.state.conceptMastery[key] = structuredClone({ ...mastery, concept });
     this.persist();
   }
 

@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AIConfig, DetectedModelEntry, ProviderId } from "@kenning/ai";
 import {
+  advanceDualTrackSessionState,
+  buildLearnerProfile,
   buildPracticeQueue,
   canProduceVariant,
   countAvailableCurveballs,
+  createDualTrackSessionState,
   createItemVariant,
   DEFAULT_PRACTICE_CONFIG,
   filterPracticeItems,
   findSiblingItem,
+  formatTutorDiagnosticContext,
   itemPrompt,
   normalizeObjectiveId,
   pickUnseenOrMissedObjectives,
@@ -15,12 +19,18 @@ import {
   primaryDomainForItem,
   provenanceLabel,
   selectNextAdaptiveItem,
+  selectNextDualTrackItem,
   summarizePracticeTopics,
   TYPE_LABEL,
+  type AdaptiveTrack,
   type AnyResponse,
+  type AttemptAssist,
+  type ConceptMastery,
+  type DualTrackSessionState,
   type Grade,
   type Item,
   type ItemType,
+  type LearnerProfile,
   type ObjectiveMastery,
   type Origin,
   type PracticeOrderMode,
@@ -30,6 +40,7 @@ import {
   type PracticeTopicSummary,
   type Pack,
   type ReviewCard,
+  type WheelSpinSignal,
 } from "@kenning/core";
 import type { ItemReportInput, Repository } from "@kenning/storage";
 import {
@@ -55,11 +66,13 @@ import {
   Switch,
   TargetIcon,
   TimerIcon,
+  type BadgeStatus,
   type RetryActions,
 } from "@kenning/ui";
 import { ORIGIN_SHORT } from "./pickerOptions.tsx";
 import { BrandGlyph } from "./ProviderBrandLogos.tsx";
 import { TutorDrawer } from "./TutorDrawer.tsx";
+import { useActiveTimer } from "./useActiveTimer.ts";
 import { useRephrase } from "./useRephrase.ts";
 
 type SourceFilter = "all" | Origin;
@@ -87,10 +100,25 @@ const ORDER_CARDS: ReadonlyArray<{
   cue: string;
   Icon: React.FC<{ size?: number }>;
 }> = [
-  { value: "interleaved", label: "Smart mix", cue: "Interleaved recall", Icon: SparkleIcon },
+  { value: "interleaved", label: "Smart mix", cue: "Dual-track adaptive", Icon: SparkleIcon },
   { value: "shuffle", label: "Shuffle", cue: "Pure random", Icon: RefreshIcon },
   { value: "in_order", label: "In order", cue: "Syllabus path", Icon: LayersIcon },
 ];
+
+function badgeStatusForTrack(track?: AdaptiveTrack): BadgeStatus {
+  switch (track) {
+    case "strong_boost":
+      return "mastered";
+    case "scaffold_stepdown":
+      return "partial";
+    case "fluency_maintenance":
+      return "due";
+    case "curveball":
+      return "learning";
+    default:
+      return "info";
+  }
+}
 
 export interface PracticeLaunchIntent {
   token: number;
@@ -108,6 +136,12 @@ export interface PracticeActiveSession {
   retestQueue: Array<{ itemId: string; dueAfter: number; seed: number }>;
   recentPractice: Array<{ id: string; type: ItemType }>;
   visitedSiblings: string[];
+  /** Live Dual-Track session policy state (track budget, miss streaks, cooldowns). */
+  dualTrack?: DualTrackSessionState;
+  /** Active non-blocking wheel-spinning pivot alert, if triggered during the session. */
+  wheelSpinBanner?: WheelSpinSignal | null;
+  /** Wheel-spin target IDs dismissed by the user in this session. */
+  dismissedSpinTargets?: string[];
   /** Non-null when viewing an ad-hoc re-test or sibling outside the main entry index. */
   overrideCard: {
     item: Item;
@@ -240,6 +274,8 @@ export function PracticeView({
   pack,
   examCode,
   masteries,
+  conceptMasteries = [],
+  learnerProfile = null,
   latestGrades,
   reviewSchedule,
   aiConfig,
@@ -247,6 +283,8 @@ export function PracticeView({
   repo,
   onGraded,
   onOpenSettings,
+  onOpenLearnObjective,
+  onOpenExplainObjective,
   singleKeyShortcuts = true,
   launchIntent = null,
   onConsumeLaunchIntent,
@@ -256,6 +294,8 @@ export function PracticeView({
   pack: Pack;
   examCode: string;
   masteries: ObjectiveMastery[];
+  conceptMasteries?: ConceptMastery[];
+  learnerProfile?: LearnerProfile | null;
   latestGrades: Readonly<Record<string, Grade>>;
   reviewSchedule: ReviewCard[];
   aiConfig: AIConfig;
@@ -263,6 +303,8 @@ export function PracticeView({
   repo: Repository | null;
   onGraded: () => Promise<void>;
   onOpenSettings: () => void;
+  onOpenLearnObjective?: (objectiveId: string) => void;
+  onOpenExplainObjective?: (objectiveId: string) => void;
   singleKeyShortcuts?: boolean;
   launchIntent?: PracticeLaunchIntent | null;
   onConsumeLaunchIntent?: () => void;
@@ -363,9 +405,24 @@ export function PracticeView({
 
   const rephrase = useRephrase(aiConfig, detectedModelsByProvider);
   const resetRephrase = rephrase.reset;
-  const itemOpenedAt = useRef<number>(Date.now());
+  const activeTimer = useActiveTimer();
+  const resetTimer = activeTimer.reset;
   const queueRef = useRef<HTMLUListElement>(null);
   const consumedIntentTokenRef = useRef<number | null>(null);
+
+  const effectiveProfile = useMemo(
+    () =>
+      learnerProfile ??
+      buildLearnerProfile({
+        exam,
+        items: examItems,
+        masteries,
+        conceptMasteries,
+        reviewCards: reviewSchedule,
+        latestGrades: mergedGrades,
+      }),
+    [learnerProfile, exam, examItems, masteries, conceptMasteries, reviewSchedule, mergedGrades],
+  );
 
   const curveballsId = useId();
   const curveballsLabelId = useId();
@@ -484,6 +541,8 @@ export function PracticeView({
 
       let entries = plan.entries;
       let startIndex = 0;
+      const dualTrack = createDualTrackSessionState();
+      let initialReason: string | null = null;
 
       if (opts?.pinItemId) {
         const idx = entries.findIndex((e) => e.item.id === opts.pinItemId);
@@ -511,6 +570,38 @@ export function PracticeView({
             startIndex = 0;
           }
         }
+      } else if (config.order === "interleaved" && entries.length > 0) {
+        const regularItems = entries.filter((e) => !e.isCurveball).map((e) => e.item);
+        const candidates = regularItems.length > 0 ? regularItems : entries.map((e) => e.item);
+        const decision = selectNextDualTrackItem({
+          exam,
+          candidateItems: candidates,
+          selectedObjectiveIds: config.objectiveIds ? new Set(config.objectiveIds) : undefined,
+          profile: effectiveProfile,
+          masteries,
+          conceptMasteries,
+          reviewCards: reviewSchedule,
+          latestGrades: mergedGrades,
+          session: dualTrack,
+          memoryCurveballs: false,
+          shuffleVariants: config.shuffleVariants,
+          seed: opts?.seed,
+        });
+        if (decision) {
+          const idx = entries.findIndex((e) => e.item.id === decision.item.id);
+          if (idx >= 0) {
+            startIndex = idx;
+            entries = [...entries];
+            entries[idx] = {
+              ...entries[idx]!,
+              track: decision.track,
+              badge: decision.badge,
+              reason: decision.reason,
+              variantSeed: decision.variantSeed ?? entries[idx]!.variantSeed,
+            };
+            initialReason = decision.reason;
+          }
+        }
       }
 
       if (entries.length === 0) return;
@@ -524,19 +615,33 @@ export function PracticeView({
         retestQueue: [],
         recentPractice: [],
         visitedSiblings: [],
+        dualTrack,
+        wheelSpinBanner: null,
+        dismissedSpinTargets: [],
         overrideCard: null,
       };
       setSession(nextSession);
       setManualVariantSeed(null);
-      setAdaptiveReason(null);
+      setAdaptiveReason(initialReason);
       setLastAttempt(null);
       setAutoFocusStem(false);
       resetRephrase();
-      itemOpenedAt.current = Date.now();
+      resetTimer();
       setView("session");
       document.getElementById("main")?.scrollTo({ top: 0 });
     },
-    [exam, examItems, masteries, mergedGrades, reviewSchedule, setSession, resetRephrase],
+    [
+      exam,
+      examItems,
+      masteries,
+      conceptMasteries,
+      effectiveProfile,
+      mergedGrades,
+      reviewSchedule,
+      setSession,
+      resetRephrase,
+      resetTimer,
+    ],
   );
 
   // Handle deep-link launches (e.g., Mastery "Practice 2.3" or Library "Open item").
@@ -603,6 +708,11 @@ export function PracticeView({
     return activeVariantSeed !== null ? createItemVariant(activeBaseItem, activeVariantSeed) : activeBaseItem;
   }, [activeBaseItem, rephrasedItem, session?.overrideCard, activeVariantSeed]);
 
+  const tutorDiagnosticContext = useMemo(
+    () => (activeBaseItem ? formatTutorDiagnosticContext(effectiveProfile, activeBaseItem, exam) : ""),
+    [effectiveProfile, activeBaseItem, exam],
+  );
+
   // Reset per-item UI when moving to another question.
   const activeSlotKey = session?.overrideCard
     ? `override-${session.overrideCard.baseItem.id}-${session.overrideCard.seed}`
@@ -611,14 +721,14 @@ export function PracticeView({
       : "none";
 
   useEffect(() => {
-    itemOpenedAt.current = Date.now();
+    resetTimer();
     setManualVariantSeed(null);
     setLastAttempt(null);
     resetRephrase();
     setReportOpen(false);
     setReportNote("");
     setReportStatus(null);
-  }, [activeSlotKey, resetRephrase]);
+  }, [activeSlotKey, resetRephrase, resetTimer]);
 
   // Re-tests of a miss get an AI rewrite (new scenario and distractors) when AI is connected.
   // Must run after the reset effect above, which cancels any in-flight rephrase on slot change.
@@ -630,7 +740,7 @@ export function PracticeView({
         retestCard.baseItem,
         () => {
           setLastAttempt(null);
-          itemOpenedAt.current = Date.now();
+          resetTimer();
         },
         retestCard.baseItem.id,
       );
@@ -713,9 +823,9 @@ export function PracticeView({
     resetRephrase();
   };
 
-  const handleGraded = async (g: Grade, response: AnyResponse) => {
+  const handleGraded = async (g: Grade, response: AnyResponse, assist?: AttemptAssist) => {
     if (!session || !activeBaseItem || !renderedItem) return;
-    const elapsedMs = Math.max(0, Date.now() - itemOpenedAt.current);
+    const elapsedMs = activeTimer.getElapsedMs();
 
     setLocalGrades((prev) => ({ ...prev, [activeBaseItem.id]: g }));
     setLastAttempt({ itemId: renderedItem.id, grade: g, response });
@@ -755,14 +865,51 @@ export function PracticeView({
       setBurstKey((k) => k + 1);
     }
 
+    const objectiveId =
+      activeEntry?.objectiveId ??
+      activeBaseItem.objectives
+        .map((r) => normalizeObjectiveId(exam, r))
+        .find((x): x is string => x !== null) ??
+      exam.objectives[0]!.id;
+    const domainId =
+      activeEntry?.domainId ??
+      primaryDomainForItem(exam, activeBaseItem) ??
+      exam.blueprint.domains[0]!.id;
+    const objectiveTitle = exam.objectives.find((o) => o.id === objectiveId)?.title;
+    const resolvedTrack: AdaptiveTrack =
+      activeEntry?.track ?? (activeEntry?.isCurveball ? "curveball" : "weak_zpd");
+
     setSession((prev) => {
       if (!prev) return prev;
+      const nextDualTrack = advanceDualTrackSessionState(
+        prev.dualTrack ?? createDualTrackSessionState(),
+        {
+          item: activeBaseItem,
+          objectiveId,
+          domainId,
+          objectiveTitle,
+          track: resolvedTrack,
+          score: g.score,
+          correct: g.correct,
+        },
+      );
+      const dismissed = new Set(prev.dismissedSpinTargets ?? []);
+      let nextBanner = prev.wheelSpinBanner ?? null;
+      if (g.correct && nextBanner && nextBanner.objectiveId === objectiveId) {
+        nextBanner = null;
+      }
+      if (nextDualTrack.lastWheelSpinAlert && !dismissed.has(nextDualTrack.lastWheelSpinAlert.targetId)) {
+        nextBanner = nextDualTrack.lastWheelSpinAlert;
+      }
+
       return {
         ...prev,
         sessionResults: nextSessionResults,
         streak: nextStreak,
         retestQueue: nextRetestQueue,
         recentPractice: [...prev.recentPractice.slice(-49), { id: activeBaseItem.id, type: activeBaseItem.type }],
+        dualTrack: nextDualTrack,
+        wheelSpinBanner: nextBanner,
       };
     });
 
@@ -775,6 +922,8 @@ export function PracticeView({
         response,
         grade: g,
         elapsedMs,
+        hintUsed: assist?.hintOpened,
+        eliminatedCount: assist?.eliminatedCount,
       });
       await onGraded();
     }
@@ -787,6 +936,70 @@ export function PracticeView({
       return;
     }
     if (session.entries.length === 0) return;
+
+    // Live Dual-Track selection for Smart Mix sessions.
+    if (session.config.order === "interleaved") {
+      const unansweredEntries = session.entries.filter((e) => !session.sessionResults[e.item.id]);
+      if (unansweredEntries.length > 0) {
+        const regularUnanswered = unansweredEntries.filter((e) => !e.isCurveball);
+        const curveballUnanswered = unansweredEntries.filter((e) => e.isCurveball);
+        const decision = selectNextDualTrackItem({
+          exam,
+          candidateItems:
+            regularUnanswered.length > 0
+              ? regularUnanswered.map((e) => e.item)
+              : unansweredEntries.map((e) => e.item),
+          allExamItems:
+            regularUnanswered.length > 0 && curveballUnanswered.length > 0
+              ? curveballUnanswered.map((e) => e.item)
+              : undefined,
+          selectedObjectiveIds: session.config.objectiveIds ? new Set(session.config.objectiveIds) : undefined,
+          profile: effectiveProfile,
+          masteries,
+          conceptMasteries,
+          reviewCards: reviewSchedule,
+          latestGrades: mergedGrades,
+          session: session.dualTrack ?? createDualTrackSessionState(),
+          currentItemId: activeBaseItem?.id,
+          memoryCurveballs: regularUnanswered.length > 0 && curveballUnanswered.length > 0,
+          shuffleVariants: session.config.shuffleVariants,
+        });
+
+        if (decision) {
+          const nextIdx = session.entries.findIndex((e) => e.item.id === decision.item.id);
+          if (nextIdx >= 0) {
+            setSession((prev) => {
+              if (!prev) return prev;
+              const entries = [...prev.entries];
+              const existing = entries[nextIdx]!;
+              entries[nextIdx] = {
+                ...existing,
+                track: decision.track,
+                badge: decision.badge,
+                reason: decision.reason,
+                variantSeed: decision.variantSeed ?? existing.variantSeed,
+              };
+              const dismissed = new Set(prev.dismissedSpinTargets ?? []);
+              const nextBanner =
+                decision.wheelSpinAlert && !dismissed.has(decision.wheelSpinAlert.targetId)
+                  ? decision.wheelSpinAlert
+                  : prev.wheelSpinBanner ?? null;
+              return {
+                ...prev,
+                entries,
+                currentIndex: nextIdx,
+                overrideCard: null,
+                wheelSpinBanner: nextBanner,
+              };
+            });
+            setAdaptiveReason(decision.reason);
+            setAutoFocusStem(true);
+            resetRephrase();
+            return;
+          }
+        }
+      }
+    }
 
     // If currently on an override card, advance to the next unanswered entry in the session queue.
     const startFrom = session.overrideCard ? session.currentIndex : session.currentIndex + 1;
@@ -821,6 +1034,50 @@ export function PracticeView({
       openRetestItem(dueRetests[0]!);
       return;
     }
+    const unanswered = session.entries.filter((e) => !session.sessionResults[e.item.id]).map((e) => e.item);
+    const pool = unanswered.length > 0 ? unanswered : sessionItems;
+    const decision = selectNextDualTrackItem({
+      exam,
+      candidateItems: pool,
+      selectedObjectiveIds: session.config.objectiveIds ? new Set(session.config.objectiveIds) : undefined,
+      profile: effectiveProfile,
+      masteries,
+      conceptMasteries,
+      reviewCards: reviewSchedule,
+      latestGrades: mergedGrades,
+      session: session.dualTrack ?? createDualTrackSessionState(),
+      currentItemId: activeBaseItem?.id,
+      memoryCurveballs: false,
+      shuffleVariants: session.config.shuffleVariants,
+    });
+
+    if (decision) {
+      const idx = session.entries.findIndex((e) => e.item.id === decision.item.id);
+      if (idx >= 0) {
+        setSession((prev) => {
+          if (!prev) return prev;
+          const entries = [...prev.entries];
+          const existing = entries[idx]!;
+          entries[idx] = {
+            ...existing,
+            track: decision.track,
+            badge: decision.badge,
+            reason: decision.reason,
+            variantSeed:
+              decision.variantSeed ??
+              (mergedGrades[decision.item.id] && canProduceVariant(decision.item)
+                ? Date.now() + 31
+                : existing.variantSeed),
+          };
+          return { ...prev, entries, currentIndex: idx, overrideCard: null };
+        });
+        setAdaptiveReason(decision.reason);
+        setAutoFocusStem(true);
+        resetRephrase();
+        return;
+      }
+    }
+
     const pick = selectNextAdaptiveItem(exam, sessionItems, masteries, session.recentPractice, undefined, {
       latestGrades: mergedGrades,
       reviewCards: reviewSchedule,
@@ -882,7 +1139,7 @@ export function PracticeView({
       sourceItem,
       () => {
         setLastAttempt(null);
-        itemOpenedAt.current = Date.now();
+        resetTimer();
       },
       baseItem.id,
     );
@@ -1642,6 +1899,13 @@ export function PracticeView({
               title={activeEntry?.reason ?? "Surprise recall question to test long-term memory"}
             />
           )}
+          {!isCurveballNow && !session.overrideCard && activeEntry?.badge && (
+            <StatusBadge
+              status={badgeStatusForTrack(activeEntry.track)}
+              label={activeEntry.badge}
+              title={activeEntry.reason ?? undefined}
+            />
+          )}
           {session.overrideCard && (
             <StatusBadge
               status="learning"
@@ -1682,6 +1946,57 @@ export function PracticeView({
         </div>
       )}
 
+      {session.wheelSpinBanner && (
+        <div className="pivot-banner" role="status">
+          <span className="pivot-banner-copy">
+            <SparkleIcon size={15} />
+            <span>
+              <strong>Stuck on {session.wheelSpinBanner.label}</strong> ({session.wheelSpinBanner.recentMisses} misses
+              in a row) — rotating to a stronger topic while you reset.
+            </span>
+          </span>
+          <div className="pivot-banner-actions">
+            {onOpenLearnObjective && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onOpenLearnObjective(session.wheelSpinBanner!.objectiveId)}
+              >
+                Open walkthrough
+              </Button>
+            )}
+            {onOpenExplainObjective && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onOpenExplainObjective(session.wheelSpinBanner!.objectiveId)}
+              >
+                Explain it back
+              </Button>
+            )}
+            <Button
+              variant="quiet"
+              size="sm"
+              onClick={() =>
+                setSession((prev) => {
+                  if (!prev || !prev.wheelSpinBanner) return prev;
+                  return {
+                    ...prev,
+                    dismissedSpinTargets: [
+                      ...(prev.dismissedSpinTargets ?? []),
+                      prev.wheelSpinBanner.targetId,
+                    ],
+                    wheelSpinBanner: null,
+                  };
+                })
+              }
+            >
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="practice-layout">
         <div className="practice-main stage-celebrate-host">
           <CelebrationBurst
@@ -1699,7 +2014,7 @@ export function PracticeView({
                 item={renderedItem}
                 streak={session.streak}
                 retryActions={retryActions}
-                onGraded={(g, r) => void handleGraded(g, r)}
+                onGraded={(g, r, assist) => void handleGraded(g, r, assist)}
                 hotkeys={singleKeyShortcuts && !sessionComplete}
                 autoFocusStem={autoFocusStem}
                 onNext={
@@ -1770,6 +2085,7 @@ export function PracticeView({
                     aiConfig={aiConfig}
                     lastGrade={lastAttempt?.itemId === renderedItem.id ? lastAttempt.grade : null}
                     lastResponse={lastAttempt?.itemId === renderedItem.id ? lastAttempt.response : null}
+                    diagnosticContext={tutorDiagnosticContext}
                     onOpenSettings={onOpenSettings}
                   />
 
