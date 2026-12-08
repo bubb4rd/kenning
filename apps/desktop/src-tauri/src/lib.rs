@@ -714,8 +714,6 @@ fn run_cli_bridge_sync(
             c
         }
         "codex-cli" => {
-            let schema_path = sandbox.path().join("schema.json");
-            fs::write(&schema_path, json_schema).map_err(|e| e.to_string())?;
             let mut c = command_with_path("codex");
             c.current_dir(sandbox.path())
                 .stdin(Stdio::null())
@@ -724,9 +722,12 @@ fn run_cli_bridge_sync(
                     "--skip-git-repo-check",
                     "--sandbox",
                     "read-only",
-                    "--output-schema",
-                ])
-                .arg(&schema_path);
+                ]);
+            if !json_schema.trim().is_empty() {
+                let schema_path = sandbox.path().join("schema.json");
+                fs::write(&schema_path, json_schema).map_err(|e| e.to_string())?;
+                c.arg("--output-schema").arg(&schema_path);
+            }
             if let Some(m) = resolved_model {
                 c.args(["--model", m]);
             }
@@ -767,10 +768,38 @@ fn run_cli_bridge_sync(
         return Err(if stderr.is_empty() {
             format!("CLI exited with status {}", out.status)
         } else {
-            stderr
+            format_cli_stderr(provider, &stderr)
         });
     }
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
+fn format_cli_stderr(provider: &str, stderr: &str) -> String {
+    if provider == "codex-cli" {
+        if let Some(err_line) = stderr
+            .lines()
+            .rev()
+            .map(str::trim)
+            .find(|line| line.starts_with("ERROR:"))
+        {
+            let payload = err_line.trim_start_matches("ERROR:").trim();
+            if let Ok(parsed) = serde_json::from_str::<Value>(payload) {
+                if let Some(msg) = parsed
+                    .pointer("/error/message")
+                    .or_else(|| parsed.get("message"))
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    return format!("Codex CLI error: {msg}");
+                }
+            }
+            if !payload.is_empty() {
+                return format!("Codex CLI error: {payload}");
+            }
+        }
+    }
+    stderr.to_string()
 }
 
 fn parse_and_validate_acp_command(command: &str) -> Result<(String, Vec<String>), String> {
@@ -1329,6 +1358,30 @@ claude-sonnet-5-5-medium\tClaude Sonnet 5.5 (Medium)\n\
         assert_eq!(models[2].id, "claude-sonnet-5-5-medium");
         assert_eq!(models[2].label, "Claude Sonnet 5.5 (Medium)");
         assert_eq!(models[2].meta.as_deref(), Some("Anthropic, via Antigravity"));
+    }
+
+    #[test]
+    fn formats_codex_cli_stderr_by_extracting_error_message() {
+        let verbose = "\
+OpenAI Codex v0.170.0\n\
+--------\n\
+model: gpt-6-luna\n\
+--------\n\
+user\n\
+Very long echoed prompt\n\
+ERROR: {\"type\":\"error\",\"error\":{\"message\":\"Invalid schema for response_format\",\"type\":\"invalid_request_error\"},\"status\":400}\n";
+        assert_eq!(
+            format_cli_stderr("codex-cli", verbose),
+            "Codex CLI error: Invalid schema for response_format"
+        );
+        assert_eq!(
+            format_cli_stderr("codex-cli", "plain failure"),
+            "plain failure"
+        );
+        assert_eq!(
+            format_cli_stderr("claude-cli", verbose),
+            verbose
+        );
     }
 }
 

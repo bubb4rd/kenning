@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { Item, Pack } from "@kenning/core";
+import { Item, Matching, McqSingle, Pack } from "@kenning/core";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
 import {
   AIPolicyError,
@@ -16,10 +16,12 @@ import {
   generateItemFromNotes,
   gradeExplainItBack,
   humanizeModelSlug,
+  prepareCodexOutputSchema,
   PROVIDER_CATALOG,
   rephraseItemForRetry,
   resolveDetectedModel,
   testProviderConnection,
+  TutorReply,
   type AIProvider,
   type DetectedModelEntry,
 } from "../src/index.ts";
@@ -390,6 +392,106 @@ describe("AI provider adapters", () => {
       answer: "lm-ok",
       score: 1,
     });
+  });
+
+  it("normalizes codex-cli schemas for OpenAI strict mode, strips nulls on optional fields, falls back on dynamic records, and wraps string rejections", async () => {
+    const codexCfg = { ...DEFAULT_AI_CONFIG, bridgeOptIn: { "codex-cli": true } };
+
+    // 1. McqSingle strict schema: every property is required, variantParams (dynamic record) is omitted,
+    //    unsupported format "uri" is stripped, and optional fields become nullable.
+    const rawMcqSchema = z.toJSONSchema(McqSingle) as Record<string, unknown>;
+    const preparedMcq = prepareCodexOutputSchema(rawMcqSchema);
+    expect(preparedMcq).not.toBeNull();
+    const mcqProps = preparedMcq!.schema.properties as Record<string, unknown>;
+    expect(mcqProps).not.toHaveProperty("variantParams");
+    expect(preparedMcq!.schema.required).toEqual(Object.keys(mcqProps));
+    expect(preparedMcq!.schema.additionalProperties).toBe(false);
+    const provProps = (mcqProps.provenance as { properties: Record<string, unknown>; required: string[] });
+    expect(provProps.required).toEqual(Object.keys(provProps.properties));
+    const sourceRefAnyOf = (provProps.properties.sourceRef as { anyOf: Array<Record<string, unknown>> }).anyOf;
+    const sourceRefObj = sourceRefAnyOf[0] as { properties: Record<string, Record<string, unknown>>; required: string[] };
+    expect(sourceRefObj.required).toEqual(Object.keys(sourceRefObj.properties));
+    const urlSchema = (sourceRefObj.properties.url as { anyOf: Array<Record<string, unknown>> }).anyOf[0]!;
+    expect(urlSchema).not.toHaveProperty("format");
+
+    // 2. End-to-end codex-cli call with TutorReply: OpenAI returns null for optional fields,
+    //    which the adapter strips before Zod validation.
+    let seenTutorSchema = "";
+    const codexTutor = createProviderAdapter("codex-cli", codexCfg, {
+      secrets: { getKey: async () => null },
+      cliBridge: {
+        detect: async () => ({ available: true, detail: "codex 0.170" }),
+        run: async (_bridgeId, _prompt, schema) => {
+          seenTutorSchema = schema;
+          return JSON.stringify({
+            reply: "Preventive blocks threats before they act.",
+            keyTakeaway: "Preventive blocks; detective alerts.",
+            examTrap: null,
+            followUps: null,
+          });
+        },
+      },
+    });
+    const tutorOut = await codexTutor.generate({ system: "sys", prompt: "hi", schema: TutorReply });
+    expect(tutorOut).toEqual({
+      reply: "Preventive blocks threats before they act.",
+      keyTakeaway: "Preventive blocks; detective alerts.",
+    });
+    const parsedTutorSchema = JSON.parse(seenTutorSchema) as { properties: Record<string, unknown>; required: string[] };
+    expect(parsedTutorSchema.required).toEqual(Object.keys(parsedTutorSchema.properties));
+
+    // 3. Required dynamic record (Matching.pairs): prepareCodexOutputSchema returns null,
+    //    so codex-cli omits --output-schema (empty string) and embeds the schema in the prompt.
+    expect(prepareCodexOutputSchema(z.toJSONSchema(Matching) as Record<string, unknown>)).toBeNull();
+    let seenMatchingSchema = "sentinel";
+    let seenMatchingPrompt = "";
+    const codexMatching = createProviderAdapter("codex-cli", codexCfg, {
+      secrets: { getKey: async () => null },
+      cliBridge: {
+        detect: async () => ({ available: true, detail: "codex 0.170" }),
+        run: async (_bridgeId, prompt, schema) => {
+          seenMatchingPrompt = prompt;
+          seenMatchingSchema = schema;
+          return JSON.stringify({
+            id: "match-1",
+            type: "matching",
+            objectives: ["1.1"],
+            concepts: ["controls"],
+            difficulty: 0.4,
+            provenance: { origin: "kenning_curated", method: "ai_generated" },
+            explanation: "Each control matches its category.",
+            prompt: "Match each example to its control type.",
+            left: [
+              { id: "l1", text: "Bollards" },
+              { id: "l2", text: "SIEM alert" },
+            ],
+            right: [
+              { id: "r1", text: "Preventive" },
+              { id: "r2", text: "Detective" },
+            ],
+            pairs: { l1: "r1", l2: "r2" },
+          });
+        },
+      },
+    });
+    const matched = await codexMatching.generate({ system: "sys", prompt: "rewrite", schema: Matching });
+    expect(matched.pairs).toEqual({ l1: "r1", l2: "r2" });
+    expect(seenMatchingSchema).toBe("");
+    expect(seenMatchingPrompt).toContain("Respond ONLY with a single JSON object matching this schema:");
+
+    // 4. Plain string rejections from Tauri invoke are wrapped into Error instances.
+    const codexFailing = createProviderAdapter("codex-cli", codexCfg, {
+      secrets: { getKey: async () => null },
+      cliBridge: {
+        detect: async () => ({ available: true, detail: "codex 0.170" }),
+        run: async () => {
+          throw "Codex CLI error: quota exceeded";
+        },
+      },
+    });
+    await expect(
+      codexFailing.generate({ system: "sys", prompt: "hi", schema: SampleSchema }),
+    ).rejects.toThrow("Codex CLI error: quota exceeded");
   });
 });
 

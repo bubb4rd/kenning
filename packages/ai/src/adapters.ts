@@ -114,6 +114,223 @@ async function generateWithRetry<T>(
   throw new Error(`AI output failed schema validation after ${maxRetries + 1} attempts: ${feedback}`);
 }
 
+function toError(err: unknown, fallback: string): Error {
+  if (err instanceof Error) return err;
+  if (typeof err === "string" && err.trim()) return new Error(err.trim());
+  return new Error(fallback);
+}
+
+/**
+ * Formats explicitly accepted by OpenAI Responses API strict JSON Schema validation.
+ * Unsupported formats like "uri" (from z.string().url()) trigger HTTP 400 invalid_json_schema.
+ */
+const OPENAI_STRICT_FORMATS = new Set([
+  "date-time",
+  "time",
+  "date",
+  "duration",
+  "email",
+  "hostname",
+  "ipv4",
+  "ipv6",
+  "uuid",
+]);
+
+export type StrictNullMask =
+  | {
+      kind: "object";
+      properties: Record<string, { stripNull: boolean; child?: StrictNullMask }>;
+    }
+  | {
+      kind: "array";
+      items: StrictNullMask;
+    };
+
+export interface PreparedCodexSchema {
+  schema: Record<string, unknown>;
+  nullMask?: StrictNullMask;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function schemaAllowsNull(node: Record<string, unknown>): boolean {
+  if (node.type === "null") return true;
+  if (Array.isArray(node.type) && node.type.includes("null")) return true;
+  if (Array.isArray(node.anyOf) && node.anyOf.some((b) => isPlainRecord(b) && schemaAllowsNull(b))) {
+    return true;
+  }
+  if (Array.isArray(node.oneOf) && node.oneOf.some((b) => isPlainRecord(b) && schemaAllowsNull(b))) {
+    return true;
+  }
+  if (Array.isArray(node.enum) && node.enum.includes(null)) return true;
+  return false;
+}
+
+function makeNullableStrictSchema(node: Record<string, unknown>): Record<string, unknown> {
+  if (schemaAllowsNull(node)) return node;
+  if (Array.isArray(node.anyOf)) {
+    return { ...node, anyOf: [...node.anyOf, { type: "null" }] };
+  }
+  return { anyOf: [node, { type: "null" }] };
+}
+
+function transformStrictNode(
+  raw: unknown,
+): { schema: Record<string, unknown>; mask?: StrictNullMask } | null {
+  if (!isPlainRecord(raw)) return null;
+  const { $schema: _ignored, ...rest } = raw;
+  const out: Record<string, unknown> = { ...rest };
+
+  if (typeof out.format === "string" && !OPENAI_STRICT_FORMATS.has(out.format)) {
+    delete out.format;
+  }
+
+  // Transform $defs / definitions if emitted by Zod for shared subschemas.
+  for (const defsKey of ["$defs", "definitions"] as const) {
+    if (isPlainRecord(out[defsKey])) {
+      const nextDefs: Record<string, unknown> = {};
+      for (const [defName, defNode] of Object.entries(out[defsKey])) {
+        const transformed = transformStrictNode(defNode);
+        if (!transformed) return null;
+        nextDefs[defName] = transformed.schema;
+      }
+      out[defsKey] = nextDefs;
+    }
+  }
+
+  // Handle anyOf / oneOf combinators.
+  if (Array.isArray(out.anyOf)) {
+    const nextBranches: unknown[] = [];
+    for (const branch of out.anyOf) {
+      const transformed = transformStrictNode(branch);
+      if (!transformed) return null;
+      nextBranches.push(transformed.schema);
+    }
+    out.anyOf = nextBranches;
+    return { schema: out };
+  }
+  if (Array.isArray(out.oneOf)) {
+    const nextBranches: unknown[] = [];
+    for (const branch of out.oneOf) {
+      const transformed = transformStrictNode(branch);
+      if (!transformed) return null;
+      nextBranches.push(transformed.schema);
+    }
+    delete out.oneOf;
+    out.anyOf = nextBranches;
+    return { schema: out };
+  }
+
+  // Handle objects: OpenAI strict mode forbids dynamic records (z.record / propertyNames / non-false additionalProperties)
+  // and requires every key in `properties` to appear in `required`.
+  const isObjectNode = out.type === "object" || isPlainRecord(out.properties);
+  if (isObjectNode) {
+    if (
+      !isPlainRecord(out.properties) ||
+      out.propertyNames !== undefined ||
+      (out.additionalProperties !== undefined && out.additionalProperties !== false)
+    ) {
+      return null;
+    }
+
+    const origRequired = new Set<string>(
+      Array.isArray(out.required) ? out.required.filter((k): k is string => typeof k === "string") : [],
+    );
+    const nextProperties: Record<string, unknown> = {};
+    const nextRequired: string[] = [];
+    const maskProps: Record<string, { stripNull: boolean; child?: StrictNullMask }> = {};
+    let hasMask = false;
+
+    for (const [key, propVal] of Object.entries(out.properties)) {
+      const isRequired = origRequired.has(key);
+      const transformed = transformStrictNode(propVal);
+      if (!transformed) {
+        // Optional dynamic-record fields (e.g. Base.variantParams) can be safely omitted
+        // rather than disqualifying the whole schema from strict structured output.
+        if (!isRequired) continue;
+        return null;
+      }
+
+      if (isRequired) {
+        nextProperties[key] = transformed.schema;
+        if (transformed.mask) {
+          maskProps[key] = { stripNull: false, child: transformed.mask };
+          hasMask = true;
+        }
+      } else {
+        const alreadyNullable = schemaAllowsNull(transformed.schema);
+        nextProperties[key] = alreadyNullable
+          ? transformed.schema
+          : makeNullableStrictSchema(transformed.schema);
+        if (!alreadyNullable || transformed.mask) {
+          maskProps[key] = { stripNull: !alreadyNullable, child: transformed.mask };
+          hasMask = true;
+        }
+      }
+      nextRequired.push(key);
+    }
+
+    out.type = "object";
+    out.properties = nextProperties;
+    out.required = nextRequired;
+    out.additionalProperties = false;
+    return {
+      schema: out,
+      mask: hasMask ? { kind: "object", properties: maskProps } : undefined,
+    };
+  }
+
+  // Handle arrays.
+  if (out.type === "array" || out.items !== undefined) {
+    if (out.items !== undefined) {
+      const transformedItem = transformStrictNode(out.items);
+      if (!transformedItem) return null;
+      out.items = transformedItem.schema;
+      return {
+        schema: out,
+        mask: transformedItem.mask ? { kind: "array", items: transformedItem.mask } : undefined,
+      };
+    }
+    return { schema: out };
+  }
+
+  return { schema: out };
+}
+
+/**
+ * Converts a Zod-generated JSON Schema into an OpenAI Responses API strict-mode
+ * schema suitable for `codex exec --output-schema`, or returns `null` when the
+ * schema contains a required dynamic record (`z.record`) that strict mode cannot represent.
+ */
+export function prepareCodexOutputSchema(
+  rawSchema: Record<string, unknown>,
+): PreparedCodexSchema | null {
+  const transformed = transformStrictNode(rawSchema);
+  if (!transformed) return null;
+  return { schema: transformed.schema, nullMask: transformed.mask };
+}
+
+/**
+ * Strips `null` values that OpenAI strict mode emitted for fields that were originally
+ * optional (and non-nullable) in the Zod schema, so `schema.safeParse` succeeds cleanly.
+ */
+export function stripStrictSchemaNulls(value: unknown, mask?: StrictNullMask): unknown {
+  if (!mask || value === null || value === undefined) return value;
+  if (mask.kind === "array") {
+    return Array.isArray(value) ? value.map((el) => stripStrictSchemaNulls(el, mask.items)) : value;
+  }
+  if (!isPlainRecord(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(value)) {
+    const rule = mask.properties[key];
+    if (val === null && rule?.stripNull) continue;
+    out[key] = rule?.child ? stripStrictSchemaNulls(val, rule.child) : val;
+  }
+  return out;
+}
+
 export function createProviderAdapter(
   providerId: ProviderId,
   config: AIConfig,
@@ -249,25 +466,47 @@ export function createProviderAdapter(
         return generateWithRetry(req, async (prompt, jsonSchema) => {
           const { $schema: _ignored, ...cleanSchema } = jsonSchema;
           const cliModel = model && model !== "default" ? model : undefined;
-          const stdout = await deps.cliBridge!.run(
-            bridgeId,
-            `${req.system}\n\n${prompt}`,
-            JSON.stringify(cleanSchema),
-            cliModel,
-          );
+
+          let cliPrompt = `${req.system}\n\n${prompt}`;
+          let schemaPayload = JSON.stringify(cleanSchema);
+          let strictNullMask: StrictNullMask | undefined;
+
+          if (bridgeId === "codex-cli") {
+            const prepared = prepareCodexOutputSchema(cleanSchema);
+            if (prepared) {
+              schemaPayload = JSON.stringify(prepared.schema);
+              strictNullMask = prepared.nullMask;
+            } else {
+              // Required dynamic records (e.g. Matching.pairs) cannot be expressed in OpenAI strict mode;
+              // omit --output-schema and guide Codex via the prompt + Zod retry loop.
+              schemaPayload = "";
+              cliPrompt = `${cliPrompt}\n\nRespond ONLY with a single JSON object matching this schema:\n${JSON.stringify(cleanSchema)}`;
+            }
+          }
+
+          let stdout: string;
+          try {
+            stdout = await deps.cliBridge!.run(bridgeId, cliPrompt, schemaPayload, cliModel);
+          } catch (err) {
+            throw toError(err, `${entry.name} failed.`);
+          }
+
+          let rawOutput: unknown;
           try {
             const parsed = JSON.parse(stdout) as {
               structured_output?: unknown;
               result?: string;
               response?: string;
             };
-            if (parsed.structured_output !== undefined) return parsed.structured_output;
-            if (typeof parsed.result === "string") return extractJsonObject(parsed.result);
-            if (typeof parsed.response === "string") return extractJsonObject(parsed.response);
-            return parsed;
+            if (parsed.structured_output !== undefined) rawOutput = parsed.structured_output;
+            else if (typeof parsed.result === "string") rawOutput = extractJsonObject(parsed.result);
+            else if (typeof parsed.response === "string") rawOutput = extractJsonObject(parsed.response);
+            else rawOutput = parsed;
           } catch {
-            return extractJsonObject(stdout);
+            rawOutput = extractJsonObject(stdout);
           }
+
+          return strictNullMask ? stripStrictSchemaNulls(rawOutput, strictNullMask) : rawOutput;
         });
       },
     };
@@ -307,7 +546,12 @@ export function createProviderAdapter(
         }
         return generateWithRetry(req, async (prompt, jsonSchema) => {
           const fullPrompt = `${req.system}\n\n${prompt}\n\nRespond ONLY with a single JSON object matching this schema:\n${JSON.stringify(jsonSchema)}`;
-          const text = await deps.acp!.prompt(cmd, fullPrompt);
+          let text: string;
+          try {
+            text = await deps.acp!.prompt(cmd, fullPrompt);
+          } catch (err) {
+            throw toError(err, `${entry.name} failed.`);
+          }
           return extractJsonObject(text);
         });
       },
@@ -328,7 +572,12 @@ export function createProviderAdapter(
     },
     async generate(req) {
       assertProviderAllowed(providerId, config);
-      const apiKey = await deps.secrets.getKey(providerId);
+      let apiKey: string | null;
+      try {
+        apiKey = await deps.secrets.getKey(providerId);
+      } catch (err) {
+        throw toError(err, `Could not read saved API key for ${entry.name}`);
+      }
       if (!apiKey) throw new Error(`No API key saved for ${entry.name}`);
 
       return generateWithRetry(req, async (prompt, jsonSchema) => {
