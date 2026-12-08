@@ -337,6 +337,41 @@ describe("ItemView bodies", () => {
     expect(c2Input.placeholder).toBe("e.g. 127.0.0.1:8080");
     expect(c2Input.placeholder).not.toContain("203.0.113.89");
   });
+
+  it("reports hintOpened and eliminatedCount in onGraded assist telemetry even if the hint box is closed before submit", async () => {
+    const user = userEvent.setup();
+    const onGraded = vi.fn();
+    const mcq = Item.parse({
+      id: "mcq-assist-1",
+      type: "mcq.single",
+      objectives: ["1.1"],
+      concepts: ["tls"],
+      difficulty: 0.4,
+      provenance: PROVENANCE,
+      stem: "Which protocol secures HTTPS?",
+      choices: [
+        { id: "a", text: "TLS", why: "TLS encrypts HTTP traffic." },
+        { id: "b", text: "Telnet", why: "Plaintext remote shell." },
+        { id: "c", text: "SNMPv1", why: "Unencrypted management protocol." },
+      ],
+      answer: "a",
+      explanation: "HTTPS wraps HTTP in TLS.",
+    });
+
+    render(<ItemView item={mcq} onGraded={onGraded} />);
+
+    // Open hint, eliminate 1 distractor, then close the hint box before answering.
+    await user.click(screen.getByRole("button", { name: /^Hint$/i }));
+    await user.click(screen.getByRole("button", { name: /Eliminate 1 distractor/i }));
+    await user.click(screen.getByRole("button", { name: /^Hide hint$/i }));
+
+    await user.click(screen.getByRole("radio", { name: /TLS/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+
+    expect(onGraded).toHaveBeenCalledTimes(1);
+    expect(onGraded.mock.calls[0]?.[0]).toMatchObject({ correct: true, score: 1 });
+    expect(onGraded.mock.calls[0]?.[2]).toEqual({ hintOpened: true, eliminatedCount: 1 });
+  });
 });
 
 describe("Emblem & emblemForPack", () => {

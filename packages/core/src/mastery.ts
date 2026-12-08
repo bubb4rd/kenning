@@ -1,14 +1,47 @@
-import { isSubstantialExamReport, type ExamSession } from "./exam.ts";
+import { isSubstantialExamReport, normalizeObjectiveId, type ExamSession } from "./exam.ts";
+import type { Item } from "./items.ts";
 import type { Exam } from "./pack.ts";
+
+export interface AttemptAssist {
+  /** True if the learner opened the progressive hint box before submitting. */
+  hintOpened?: boolean;
+  /** Number of wrong MCQ distractors the learner eliminated before submitting. */
+  eliminatedCount?: number;
+}
 
 export interface ObjectiveMastery {
   packId: string;
   examCode: string;
   objectiveId: string;
-  /** Estimated mastery in [0, 1]. */
+  /** Estimated mastery in [0, 1], projected from Glicko-2 rating for readiness & UI compatibility. */
   score: number;
   attempts: number;
   correctCount: number;
+  /** Internal Glicko-2 skill rating (centered at 1500). */
+  rating?: number;
+  /** Glicko-2 rating deviation (uncertainty in [50, 220]); drops with evidence and grows with idle days. */
+  rd?: number;
+  /** Glicko-2 volatility sigma in [0.03, 0.14]; rises on erratic hit/miss streaks and enables faster breakthroughs. */
+  volatility?: number;
+  /** Exponentially weighted moving average of normalized response fluency in [0, 1]. */
+  fluency?: number;
+  updatedAt: string;
+}
+
+export interface ConceptMastery {
+  packId: string;
+  examCode: string;
+  /** Normalized lowercase concept key (tracked only for non-singleton concepts appearing on >= 2 items). */
+  concept: string;
+  /** Estimated concept mastery in [0, 1]. */
+  score: number;
+  attempts: number;
+  correctCount: number;
+  lapses: number;
+  rating?: number;
+  rd?: number;
+  volatility?: number;
+  fluency?: number;
   updatedAt: string;
 }
 
@@ -16,6 +49,25 @@ export interface MasteryUpdate {
   score: number;
   attempts: number;
   correctCount: number;
+  rating: number;
+  rd: number;
+  volatility: number;
+  fluency: number;
+}
+
+export interface UpdateMasteryOptions {
+  /** Timestamp of the current attempt (used to inflate RD over idle days). */
+  nowIso?: string;
+  /** Timestamp of the previous mastery update if not present on `current`. */
+  prevUpdatedAt?: string;
+  /** Hint / distractor-elimination assistance used on this attempt. */
+  assist?: AttemptAssist;
+  /** Normalized response fluency in [0, 1] (updates fluency EWMA on correct/partial attempts). */
+  fluency?: number;
+  /** True when the miss looks like a fast one-off slip on a high-stability item; cushions rating drop. */
+  isSlip?: boolean;
+  /** Optional hierarchical prior rating (e.g., parent objective rating when initializing a concept). */
+  priorRating?: number;
 }
 
 export interface DomainMasterySummary {
@@ -53,26 +105,217 @@ const DEFAULT_PRIOR = 0.5;
 const MIN_MASTERY = 0.02;
 const MAX_MASTERY = 0.98;
 
+export const GLICKO_DEFAULT_RATING = 1500;
+export const GLICKO_DEFAULT_RD = 220;
+export const GLICKO_MIN_RD = 50;
+export const GLICKO_MAX_RD = 220;
+export const GLICKO_DEFAULT_VOLATILITY = 0.06;
+const GLICKO_MIN_VOLATILITY = 0.03;
+const GLICKO_MAX_VOLATILITY = 0.14;
+const GLICKO_SCALE = 173.7178;
+const GLICKO_TAU = 0.5;
+/** Opponent RD assigned to authored item difficulty to cushion miscalibrated difficulty tags. */
+const ITEM_OPPONENT_RD = 110;
+/** Daily RD drift constant: ~16 per sqrt(day), so 30 idle days moves RD 70 -> ~112. */
+const RD_DRIFT_PER_SQRT_DAY = 16;
+const MAX_SINGLE_RATING_STEP = 130;
+const MS_PER_DAY = 86_400_000;
+
+function clamp(min: number, max: number, value: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+export function scoreFromRating(rating: number): number {
+  const raw = 1 / (1 + Math.exp(-(rating - GLICKO_DEFAULT_RATING) / GLICKO_SCALE));
+  return Number(clamp(MIN_MASTERY, MAX_MASTERY, raw).toFixed(4));
+}
+
+export function ratingFromScore(score: number): number {
+  const s = clamp(MIN_MASTERY, MAX_MASTERY, Number.isFinite(score) ? score : DEFAULT_PRIOR);
+  return GLICKO_DEFAULT_RATING + GLICKO_SCALE * Math.log(s / (1 - s));
+}
+
 /**
- * Simple Elo/IRT-style mastery update (plan §8).
- * Harder items reward more on success and penalize less on misses.
+ * Discount credit when the learner opened a hint or eliminated MCQ distractors.
+ * Incorrect (0) stays 0; assisted correct answers earn partial mastery credit so
+ * unassisted recall remains clearly distinguished from scaffolded recall.
+ */
+export function effectiveAttemptScore(rawScore: number, assist?: AttemptAssist): number {
+  const s = clamp(0, 1, Number.isFinite(rawScore) ? rawScore : 0);
+  if (!assist || s <= 0) return s;
+  const eliminated = Math.max(0, Math.floor(assist.eliminatedCount ?? 0));
+  let mult = 1;
+  if (eliminated >= 2) mult = 0.45;
+  else if (eliminated === 1) mult = 0.65;
+  else if (assist.hintOpened) mult = 0.75;
+  return Number((s * mult).toFixed(4));
+}
+
+/**
+ * Effective rating deviation after idle time since the last update.
+ * Uncertainty grows smoothly with sqrt(idleDays), signaling when a strong or
+ * previously practiced topic is ready for a high-value verification check-in.
+ */
+export function effectiveRd(
+  mastery: Pick<ObjectiveMastery, "rd" | "attempts" | "updatedAt"> | null | undefined,
+  nowIso = new Date().toISOString(),
+): number {
+  if (!mastery || mastery.attempts <= 0) return GLICKO_DEFAULT_RD;
+  const baseRd =
+    mastery.rd !== undefined && Number.isFinite(mastery.rd)
+      ? clamp(GLICKO_MIN_RD, GLICKO_MAX_RD, mastery.rd)
+      : clamp(GLICKO_MIN_RD, GLICKO_MAX_RD, GLICKO_DEFAULT_RD / Math.sqrt(1 + mastery.attempts * 0.45));
+  const nowMs = Date.parse(nowIso);
+  const prevMs = Date.parse(mastery.updatedAt);
+  if (!Number.isFinite(nowMs) || !Number.isFinite(prevMs) || nowMs <= prevMs) return baseRd;
+  const idleDays = Math.min(180, (nowMs - prevMs) / MS_PER_DAY);
+  const drifted = Math.sqrt(baseRd * baseRd + RD_DRIFT_PER_SQRT_DAY * RD_DRIFT_PER_SQRT_DAY * idleDays);
+  return Number(clamp(GLICKO_MIN_RD, GLICKO_MAX_RD, drifted).toFixed(2));
+}
+
+function glickoG(phi: number): number {
+  return 1 / Math.sqrt(1 + (3 * phi * phi) / (Math.PI * Math.PI));
+}
+
+function glickoE(mu: number, muJ: number, phiJ: number): number {
+  return 1 / (1 + Math.exp(-glickoG(phiJ) * (mu - muJ)));
+}
+
+function computeNewVolatility(sigma: number, phi: number, v: number, delta: number): number {
+  const a = Math.log(sigma * sigma);
+  const tau2 = GLICKO_TAU * GLICKO_TAU;
+  const phi2 = phi * phi;
+  const delta2 = delta * delta;
+  const f = (x: number) => {
+    const ex = Math.exp(x);
+    const num = ex * (delta2 - phi2 - v - ex);
+    const den = 2 * Math.pow(phi2 + v + ex, 2);
+    return num / den - (x - a) / tau2;
+  };
+
+  let A = a;
+  let B: number;
+  if (delta2 > phi2 + v) {
+    B = Math.log(delta2 - phi2 - v);
+  } else {
+    let k = 1;
+    while (f(a - k * GLICKO_TAU) < 0 && k < 25) k++;
+    B = a - k * GLICKO_TAU;
+  }
+
+  let fA = f(A);
+  let fB = f(B);
+  const eps = 1e-6;
+  for (let iter = 0; iter < 30 && Math.abs(B - A) > eps; iter++) {
+    const C = A + ((A - B) * fA) / (fB - fA);
+    const fC = f(C);
+    if (fC * fB <= 0) {
+      A = B;
+      fA = fB;
+    } else {
+      fA /= 2;
+    }
+    B = C;
+    fB = fC;
+  }
+
+  return clamp(GLICKO_MIN_VOLATILITY, GLICKO_MAX_VOLATILITY, Math.exp(A / 2));
+}
+
+/**
+ * Glicko-2 skill update with time-based uncertainty drift, volatility tracking,
+ * assist-credit discounting, slip cushioning, and fluency EWMA.
+ * Backward compatible with legacy records that only have `score`/`attempts`/`correctCount`.
  */
 export function updateMastery(
-  current: Pick<ObjectiveMastery, "score" | "attempts" | "correctCount"> | null,
+  current: Pick<
+    ObjectiveMastery,
+    "score" | "attempts" | "correctCount" | "rating" | "rd" | "volatility" | "fluency"
+  > & { updatedAt?: string } | null,
   difficulty: number,
   itemScore: number,
   correct: boolean,
+  options: UpdateMasteryOptions = {},
 ): MasteryUpdate {
-  const prior = current ? current.score : DEFAULT_PRIOR;
   const attempts = current ? current.attempts : 0;
   const correctCount = current ? current.correctCount : 0;
-  const expected = 1 / (1 + Math.exp(-(prior - difficulty) * 4));
-  const k = attempts < 5 ? 0.25 : 0.12;
-  const next = Math.min(MAX_MASTERY, Math.max(MIN_MASTERY, prior + k * (itemScore - expected)));
+
+  const priorRating =
+    current?.rating !== undefined && Number.isFinite(current.rating)
+      ? current.rating
+      : current && current.attempts > 0
+        ? ratingFromScore(current.score)
+        : (options.priorRating ?? GLICKO_DEFAULT_RATING);
+
+  const prevUpdatedAt = options.prevUpdatedAt ?? current?.updatedAt;
+  const driftedRd =
+    current && current.attempts > 0 && prevUpdatedAt && options.nowIso
+      ? effectiveRd({ rd: current.rd, attempts: current.attempts, updatedAt: prevUpdatedAt }, options.nowIso)
+      : current?.rd !== undefined && Number.isFinite(current.rd)
+        ? clamp(GLICKO_MIN_RD, GLICKO_MAX_RD, current.rd)
+        : GLICKO_DEFAULT_RD;
+
+  const priorSigma =
+    current?.volatility !== undefined && Number.isFinite(current.volatility)
+      ? clamp(GLICKO_MIN_VOLATILITY, GLICKO_MAX_VOLATILITY, current.volatility)
+      : GLICKO_DEFAULT_VOLATILITY;
+
+  const prevFluency =
+    current?.fluency !== undefined && Number.isFinite(current.fluency)
+      ? clamp(0, 1, current.fluency)
+      : 0.5;
+
+  const effectiveScore = effectiveAttemptScore(itemScore, options.assist);
+  const clampedDiff = clamp(0.05, 0.95, Number.isFinite(difficulty) ? difficulty : 0.5);
+  const itemRating = GLICKO_DEFAULT_RATING + (clampedDiff - 0.5) * 420;
+
+  const mu = (priorRating - GLICKO_DEFAULT_RATING) / GLICKO_SCALE;
+  const phi = driftedRd / GLICKO_SCALE;
+  const muJ = (itemRating - GLICKO_DEFAULT_RATING) / GLICKO_SCALE;
+  const phiJ = ITEM_OPPONENT_RD / GLICKO_SCALE;
+
+  const gJ = glickoG(phiJ);
+  const eJ = glickoE(mu, muJ, phiJ);
+  const v = 1 / Math.max(1e-6, gJ * gJ * eJ * (1 - eJ));
+  const delta = v * gJ * (effectiveScore - eJ);
+
+  let nextSigma = computeNewVolatility(priorSigma, phi, v, delta);
+  const phiStar = Math.sqrt(phi * phi + nextSigma * nextSigma);
+  const nextPhi = 1 / Math.sqrt(1 / (phiStar * phiStar) + 1 / v);
+  const rawMuNext = mu + nextPhi * nextPhi * gJ * (effectiveScore - eJ);
+
+  const rawRatingNext = GLICKO_DEFAULT_RATING + rawMuNext * GLICKO_SCALE;
+  const clampedDelta = clamp(-MAX_SINGLE_RATING_STEP, MAX_SINGLE_RATING_STEP, rawRatingNext - priorRating);
+  let nextRating = priorRating + clampedDelta;
+  let nextRd = clamp(GLICKO_MIN_RD, GLICKO_MAX_RD, nextPhi * GLICKO_SCALE);
+
+  // Probable fast slip on a high-stability item: cushion rating drop and keep volatility calm.
+  if (options.isSlip && effectiveScore < 0.5 && nextRating < priorRating) {
+    nextRating = priorRating + (nextRating - priorRating) * 0.45;
+    nextSigma = priorSigma;
+    nextRd = driftedRd;
+  }
+
+  let nextFluency = prevFluency;
+  if (options.fluency !== undefined && Number.isFinite(options.fluency)) {
+    const f = clamp(0, 1, options.fluency);
+    if (correct && !options.assist?.hintOpened && (options.assist?.eliminatedCount ?? 0) === 0) {
+      nextFluency = attempts === 0 ? f : prevFluency * 0.7 + f * 0.3;
+    } else if (!correct) {
+      // Gentle downward tug on misses without collapsing fluency on one error.
+      nextFluency = prevFluency * 0.88 + 0.12 * Math.min(f, 0.35);
+    }
+  }
+
+  const nextScore = scoreFromRating(nextRating);
   return {
-    score: next,
+    score: nextScore,
     attempts: attempts + 1,
     correctCount: correctCount + (correct ? 1 : 0),
+    rating: Number(nextRating.toFixed(2)),
+    rd: Number(nextRd.toFixed(2)),
+    volatility: Number(nextSigma.toFixed(4)),
+    fluency: Number(clamp(0, 1, nextFluency).toFixed(3)),
   };
 }
 
@@ -83,6 +326,59 @@ export function objectivePriority(weight: number, mastery: number | null, daysSi
   const weakness = 1 - (mastery ?? 0.35);
   const recency = 1 + Math.min(Math.max(daysSinceLast, 0), 14) * 0.05;
   return weight * weakness * recency;
+}
+
+/**
+ * Glicko-aware remediation need score for an objective: weights exam impact, weakness,
+ * uncertainty drift (RD), and instability (volatility).
+ */
+export function objectiveNeedScore(
+  weight: number,
+  mastery: ObjectiveMastery | null | undefined,
+  nowIso = new Date().toISOString(),
+): number {
+  const hasAttempts = Boolean(mastery && mastery.attempts > 0);
+  const score = hasAttempts ? mastery!.score : 0.35;
+  const rd = effectiveRd(mastery, nowIso);
+  const rdNorm = clamp(0, 1, (rd - GLICKO_MIN_RD) / (GLICKO_MAX_RD - GLICKO_MIN_RD));
+  const vol = mastery?.volatility ?? GLICKO_DEFAULT_VOLATILITY;
+  const volNorm = clamp(0, 1, (vol - GLICKO_MIN_VOLATILITY) / (GLICKO_MAX_VOLATILITY - GLICKO_MIN_VOLATILITY));
+  const weakness = 1 - score;
+  return weight * weakness * (1 + 0.35 * rdNorm + 0.25 * volNorm);
+}
+
+/** Normalize a concept tag to a stable lowercase lookup key. */
+export function normalizeConceptKey(concept: string): string {
+  return concept.trim().toLowerCase();
+}
+
+/**
+ * Return the set of normalized concept keys that appear on at least `minItems` items in `exam`.
+ * Enforces the sparsity guardrail so singleton concept tags (61–89% of pack concepts) do not
+ * create redundant, noisy concept-mastery rows.
+ */
+export function extractMultiItemConcepts(
+  exam: Exam,
+  items: ReadonlyArray<Item>,
+  minItems = 2,
+): Set<string> {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const belongsToExam = item.objectives.some((ref) => normalizeObjectiveId(exam, ref) !== null);
+    if (!belongsToExam) continue;
+    const seen = new Set<string>();
+    for (const raw of item.concepts) {
+      const key = normalizeConceptKey(raw);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  const result = new Set<string>();
+  for (const [key, count] of counts) {
+    if (count >= minItems) result.add(key);
+  }
+  return result;
 }
 
 /** Aggregate per-objective mastery into domain summaries for an exam. */

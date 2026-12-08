@@ -1,3 +1,4 @@
+import type { AdaptiveTrack } from "./adaptivePolicy.ts";
 import { normalizeObjectiveId, primaryDomainForItem } from "./exam.ts";
 import { isReviewDue, type ReviewCard } from "./fsrs.ts";
 import type { Grade } from "./grading.ts";
@@ -43,6 +44,8 @@ export interface PracticeQueueEntry {
   isCurveball: boolean;
   reason: string | null;
   variantSeed: number | null;
+  track?: AdaptiveTrack;
+  badge?: string | null;
 }
 
 export interface PracticeSessionPlan {

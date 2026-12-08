@@ -5,6 +5,7 @@ import {
   canProduceVariant,
   createItemVariant,
   findSiblingItem,
+  formatTutorDiagnosticContext,
   normalizeObjectiveId,
   orderDrillPool,
   pickInitialDrillObjective,
@@ -12,10 +13,12 @@ import {
   primaryDomainForItem,
   TYPE_LABEL,
   type AnyResponse,
+  type AttemptAssist,
   type DrillAttempt,
   type Grade,
   type Item,
   type ItemType,
+  type LearnerProfile,
   type ObjectiveMastery,
   type Pack,
 } from "@kenning/core";
@@ -41,6 +44,7 @@ import {
 import { objectiveGroups } from "./pickerOptions.tsx";
 import { MASTERY_TARGET } from "./studyPlan.ts";
 import { TutorDrawer } from "./TutorDrawer.tsx";
+import { useActiveTimer } from "./useActiveTimer.ts";
 import { useRephrase } from "./useRephrase.ts";
 
 interface DrillOverride {
@@ -71,6 +75,7 @@ export function DrillView({
   examCode,
   masteries = [],
   latestGrades = {},
+  learnerProfile = null,
   historyReady = true,
   aiConfig,
   repo,
@@ -82,6 +87,7 @@ export function DrillView({
   examCode: string;
   masteries?: ObjectiveMastery[];
   latestGrades?: Readonly<Record<string, Grade>>;
+  learnerProfile?: LearnerProfile | null;
   historyReady?: boolean;
   aiConfig: AIConfig;
   repo: Repository;
@@ -154,7 +160,7 @@ export function DrillView({
   const [retestQueue, setRetestQueue] = useState<DrillRetestEntry[]>([]);
   const [visitedSiblingIds, setVisitedSiblingIds] = useState<string[]>([]);
   const rephrase = useRephrase(aiConfig);
-  const openedAt = useRef(Date.now());
+  const activeTimer = useActiveTimer();
   const graspCardRef = useRef<HTMLElement>(null);
   const latestGradesRef = useRef(latestGrades);
   latestGradesRef.current = latestGrades;
@@ -374,12 +380,12 @@ export function DrillView({
     setRetestQueue([]);
     setVisitedSiblingIds([]);
     rephrase.reset();
-    openedAt.current = Date.now();
+    activeTimer.reset();
   };
 
-  const handleGraded = async (g: Grade, response: AnyResponse) => {
+  const handleGraded = async (g: Grade, response: AnyResponse, assist?: AttemptAssist) => {
     if (!currentItem || !activeBaseItem) return;
-    const elapsedMs = Math.max(0, Date.now() - openedAt.current);
+    const elapsedMs = activeTimer.getElapsedMs();
     await repo.recordResponse({
       pack,
       examCode: exam.code,
@@ -388,6 +394,8 @@ export function DrillView({
       response,
       grade: g,
       elapsedMs,
+      hintUsed: assist?.hintOpened,
+      eliminatedCount: assist?.eliminatedCount,
     });
     const nextStreak = g.correct ? stats.streak + 1 : 0;
     const nextRetestQueue = g.correct
@@ -456,7 +464,7 @@ export function DrillView({
     setGraspPromptOpen(false);
     setGraspAnnouncement("");
     rephrase.reset();
-    openedAt.current = Date.now();
+    activeTimer.reset();
 
     const dueIdx = retestQueue.findIndex((e) => e.dueAtRep <= nextR);
     if (dueIdx >= 0) {
@@ -508,7 +516,7 @@ export function DrillView({
     setHasAdvanced(true);
     setGraspPromptOpen(false);
     rephrase.reset();
-    openedAt.current = Date.now();
+    activeTimer.reset();
   };
 
   const handleQueueRetest = () => {
@@ -533,7 +541,7 @@ export function DrillView({
       setLastAttempt(null);
       setHasAdvanced(true);
       setGraspPromptOpen(false);
-      openedAt.current = Date.now();
+      activeTimer.reset();
     });
   };
 
@@ -718,7 +726,7 @@ export function DrillView({
             streak={stats.streak}
             retryActions={retryActions}
             autoFocusStem={hasAdvanced}
-            onGraded={(g, r) => void handleGraded(g, r)}
+            onGraded={(g, r, assist) => void handleGraded(g, r, assist)}
             hotkeys={singleKeyShortcuts && !showGraspChoice}
             onNext={showGraspChoice ? undefined : nextRep}
             nextLabel="Next rep"
@@ -786,6 +794,7 @@ export function DrillView({
               aiConfig={aiConfig}
               lastGrade={lastAttempt?.itemId === currentItem.id ? lastAttempt.grade : null}
               lastResponse={lastAttempt?.itemId === currentItem.id ? lastAttempt.response : null}
+              diagnosticContext={activeBaseItem ? formatTutorDiagnosticContext(learnerProfile, activeBaseItem, exam) : ""}
               onOpenSettings={onOpenSettings}
             />
           )}
