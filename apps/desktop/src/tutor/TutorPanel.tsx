@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ModelBrandId } from "@kenning/ai";
 import { TYPE_LABEL } from "@kenning/core";
 import {
@@ -24,6 +24,7 @@ import {
 import { BrandGlyph } from "../ProviderBrandLogos.tsx";
 import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, useTutor, type TutorMessage } from "./TutorContext.tsx";
 import { TutorMessageBody } from "./TutorMessageBody.tsx";
+import { TutorThinkingStatus } from "./TutorThinkingStatus.tsx";
 import {
   buildAttemptBadge,
   buildContextMentions,
@@ -304,6 +305,15 @@ export function TutorPanel() {
     return () => setHighlightedChoiceIndex(null);
   }, [pickerMode, pickerIndex, filteredMentions, setHighlightedChoiceIndex]);
 
+  const keepScrollPinned = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (distanceFromBottom < 96) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
+
   if (!open) return null;
 
   const mode = activeContext ? getTutorMode(activeContext) : null;
@@ -404,18 +414,7 @@ export function TutorPanel() {
     }
   })();
 
-  const thinkingLabel = (() => {
-    switch (mode) {
-      case "pre_answer":
-        return "Preparing a spoiler-safe reply…";
-      case "post_miss":
-        return "Comparing your pick against the key…";
-      case "exam_debrief":
-        return "Analyzing your exam misses…";
-      default:
-        return "Thinking…";
-    }
-  })();
+  const latestUserQuestion = [...messages].reverse().find((m) => m.role === "user")?.text;
 
   const composerPlaceholder = !activeContext
     ? "Open a question or exam report to ask…"
@@ -886,10 +885,14 @@ export function TutorPanel() {
               })}
 
               {busy && (
-                <div className="tp-thinking" role="status">
-                  <ModelAvatar brand={providerBrand} size={13} />
-                  <span>{thinkingLabel}</span>
-                </div>
+                <TutorThinkingStatus
+                  brand={providerBrand}
+                  modelLabel={activeModelDisplay}
+                  mode={mode}
+                  context={activeContext}
+                  latestQuestion={latestUserQuestion}
+                  onHeightChange={keepScrollPinned}
+                />
               )}
             </div>
           )}
@@ -1143,11 +1146,15 @@ export function TutorPanel() {
 
               <button
                 type="submit"
-                className="tp-send-btn"
-                aria-label="Send question to AI Tutor"
+                className={`tp-send-btn ${busy ? "is-busy" : ""}`.trim()}
+                aria-label={busy ? "AI Tutor is thinking" : "Send question to AI Tutor"}
                 disabled={busy || !activeContext || !draft.trim()}
               >
-                <ArrowUpIcon size={15} />
+                {busy ? (
+                  <span className="tp-send-spinner" aria-hidden="true" />
+                ) : (
+                  <ArrowUpIcon size={15} />
+                )}
               </button>
             </div>
           </div>

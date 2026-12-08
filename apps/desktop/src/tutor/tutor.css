@@ -1265,17 +1265,556 @@
   color: var(--accent-violet-text);
 }
 
-.tp-thinking {
+/* ===== Multi-Stage AI Thinking Status (Perplexity Rail + Claude Halo + OMP Kinetic Verb) ===== */
+
+.tp-thinking-turn {
+  --tp-brand-accent: var(--accent-violet);
+  --tp-brand-accent-2: #a855f7;
+  --tp-brand-soft: var(--accent-violet-soft);
+  --tp-brand-border: var(--accent-violet-border);
+  --tp-phase-accent: var(--tp-brand-accent);
+  --tp-phase-soft: var(--tp-brand-soft);
+  --tp-phase-border: var(--tp-brand-border);
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Theme-aware model brand accents */
+.tp-thinking-turn[data-brand="claude"] {
+  --tp-brand-accent: #c85c3a;
+  --tp-brand-accent-2: #f0976f;
+  --tp-brand-soft: rgba(217, 119, 87, 0.13);
+  --tp-brand-border: rgba(217, 119, 87, 0.34);
+}
+
+:root[data-theme="dark"] .tp-thinking-turn[data-brand="claude"] {
+  --tp-brand-accent: #e58866;
+  --tp-brand-accent-2: #f5b396;
+  --tp-brand-soft: rgba(217, 119, 87, 0.18);
+  --tp-brand-border: rgba(229, 136, 102, 0.38);
+}
+
+.tp-thinking-turn[data-brand="openai"] {
+  --tp-brand-accent: #0f8a68;
+  --tp-brand-accent-2: #34d399;
+  --tp-brand-soft: rgba(16, 163, 127, 0.12);
+  --tp-brand-border: rgba(16, 163, 127, 0.32);
+}
+
+:root[data-theme="dark"] .tp-thinking-turn[data-brand="openai"] {
+  --tp-brand-accent: #2dd4a8;
+  --tp-brand-accent-2: #6ee7b7;
+  --tp-brand-soft: rgba(45, 212, 168, 0.16);
+  --tp-brand-border: rgba(45, 212, 168, 0.36);
+}
+
+.tp-thinking-turn[data-brand="codex"],
+.tp-thinking-turn[data-brand="lmstudio"],
+.tp-thinking-turn[data-brand="qwen"] {
+  --tp-brand-accent: #4f46e5;
+  --tp-brand-accent-2: #818cf8;
+  --tp-brand-soft: rgba(99, 102, 241, 0.12);
+  --tp-brand-border: rgba(99, 102, 241, 0.32);
+}
+
+:root[data-theme="dark"] .tp-thinking-turn[data-brand="codex"],
+:root[data-theme="dark"] .tp-thinking-turn[data-brand="lmstudio"],
+:root[data-theme="dark"] .tp-thinking-turn[data-brand="qwen"] {
+  --tp-brand-accent: #818cf8;
+  --tp-brand-accent-2: #a5b4fc;
+  --tp-brand-soft: rgba(129, 140, 248, 0.18);
+  --tp-brand-border: rgba(129, 140, 248, 0.38);
+}
+
+.tp-thinking-turn[data-brand="gemini"],
+.tp-thinking-turn[data-brand="gemma"],
+.tp-thinking-turn[data-brand="meta"] {
+  --tp-brand-accent: #2563eb;
+  --tp-brand-accent-2: #38bdf8;
+  --tp-brand-soft: rgba(49, 134, 255, 0.12);
+  --tp-brand-border: rgba(49, 134, 255, 0.32);
+}
+
+:root[data-theme="dark"] .tp-thinking-turn[data-brand="gemini"],
+:root[data-theme="dark"] .tp-thinking-turn[data-brand="gemma"],
+:root[data-theme="dark"] .tp-thinking-turn[data-brand="meta"] {
+  --tp-brand-accent: #60a5fa;
+  --tp-brand-accent-2: #a78bfa;
+  --tp-brand-soft: rgba(96, 165, 250, 0.18);
+  --tp-brand-border: rgba(96, 165, 250, 0.38);
+}
+
+/* Phase semantic color palettes */
+.tp-thinking-turn.is-tone-violet {
+  --tp-phase-accent: var(--accent-violet-text);
+  --tp-phase-soft: var(--accent-violet-soft);
+  --tp-phase-border: var(--accent-violet-border);
+}
+
+.tp-thinking-turn.is-tone-sky {
+  --tp-phase-accent: var(--sem-sky);
+  --tp-phase-soft: var(--sem-sky-soft);
+  --tp-phase-border: var(--sem-sky-border);
+}
+
+.tp-thinking-turn.is-tone-amber {
+  --tp-phase-accent: var(--sem-amber);
+  --tp-phase-soft: var(--sem-amber-soft);
+  --tp-phase-border: var(--sem-amber-border);
+}
+
+.tp-thinking-turn.is-tone-emerald {
+  --tp-phase-accent: var(--sem-emerald);
+  --tp-phase-soft: var(--sem-emerald-soft);
+  --tp-phase-border: var(--sem-emerald-border);
+}
+
+.tp-thinking-turn.is-tone-rose {
+  --tp-phase-accent: var(--sem-rose);
+  --tp-phase-soft: var(--sem-rose-soft);
+  --tp-phase-border: var(--sem-rose-border);
+}
+
+.tp-thinking-turn.is-tone-brand {
+  --tp-phase-accent: var(--tp-brand-accent);
+  --tp-phase-soft: var(--tp-brand-soft);
+  --tp-phase-border: var(--tp-brand-border);
+}
+
+.tp-think-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tp-think-head .tp-turn-sender {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Living Brand Avatar with Rotating Conic Aura */
+.tp-think-avatar {
+  position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 1.5px;
+  border-radius: 7px;
+  overflow: hidden;
+  flex: none;
+  background: var(--tp-brand-border);
+  box-shadow: 0 0 12px -3px var(--tp-brand-soft);
+}
+
+.tp-think-avatar::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    var(--tp-brand-accent) 95deg,
+    var(--tp-brand-accent-2) 170deg,
+    transparent 265deg,
+    transparent 360deg
+  );
+  opacity: 0.92;
+}
+
+.tp-think-avatar-core {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 5.5px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+}
+
+/* OMP-inspired Color-Coded Live Verb Badge */
+.tp-think-verb {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 2px 7px 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--tp-phase-soft);
+  border: 1px solid var(--tp-phase-border);
+  color: var(--tp-phase-accent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-base) var(--ease-studio),
+    border-color var(--dur-base) var(--ease-studio),
+    color var(--dur-base) var(--ease-studio);
+}
+
+.tp-think-orbit-svg {
+  flex: none;
+}
+
+.tp-think-timer {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--ink-tertiary);
+  white-space: nowrap;
+}
+
+/* Unboxed Perplexity + Claude Live Reasoning Rail (directly on chat canvas) */
+.tp-think-body {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
-  padding: 8px 11px;
-  border-radius: var(--radius-md);
+  padding: 2px 0 0 5px;
+  min-width: 0;
+}
+
+/* Vertical Step Rail (node center aligns with 24px avatar center above) */
+.tp-think-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tp-think-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Subtle hairline vertical connector between completed steps and active step */
+.tp-think-step.is-done::after {
+  content: "";
+  position: absolute;
+  left: 6.5px;
+  top: 15px;
+  bottom: -8px;
+  width: 1px;
+  background: var(--border-strong);
+  opacity: 0.65;
+}
+
+.tp-think-node {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.tp-think-node.is-done {
+  border-radius: 50%;
+  background: var(--sem-emerald-soft);
+  border: 1px solid var(--sem-emerald-border);
+  color: var(--sem-emerald);
+}
+
+.tp-think-node.is-active {
+  color: var(--tp-phase-accent);
+}
+
+.tp-think-node-core {
+  position: relative;
+  z-index: 1;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tp-phase-accent);
+  box-shadow: 0 0 8px var(--tp-phase-accent);
+}
+
+.tp-think-node-pulse {
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  background: var(--tp-phase-accent);
+  opacity: 0.28;
+}
+
+.tp-think-step-done {
+  font-size: var(--type-micro);
+  line-height: 1.35;
+  color: var(--ink-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Shimmering Active Status Headline (adapted for light & dark mode) */
+.tp-think-active-label {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--type-small);
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--ink-primary);
+}
+
+/* Compact 3-bar kinetic equalizer beside the active status */
+.tp-think-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+  flex: none;
+}
+
+.tp-think-bars > span {
+  width: 2px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--tp-phase-accent);
+  opacity: 0.72;
+}
+
+.tp-think-bars > span:nth-child(2) {
+  height: 10px;
+  opacity: 0.95;
+}
+
+.tp-think-bars > span:nth-child(3) {
+  height: 7px;
+  opacity: 0.8;
+}
+
+/* Perplexity-style Grounding Context Chips (aligned with step copy) */
+.tp-think-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 0 0 26px;
+}
+
+.tp-think-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg-canvas);
   border: 1px solid var(--border-hairline);
   color: var(--ink-secondary);
-  font-size: var(--type-small);
-  align-self: flex-start;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.35;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tp-think-chip.is-spoiler {
+  background: var(--accent-violet-soft);
+  border-color: var(--accent-violet-border);
+  color: var(--accent-violet-text);
+}
+
+.tp-think-chip.is-correct {
+  background: var(--sem-emerald-soft);
+  border-color: var(--sem-emerald-border);
+  color: var(--sem-emerald);
+}
+
+.tp-think-chip.is-miss {
+  background: var(--sem-rose-soft);
+  border-color: var(--sem-rose-border);
+  color: var(--sem-rose);
+}
+
+.tp-think-chip.is-partial {
+  background: var(--sem-amber-soft);
+  border-color: var(--sem-amber-border);
+  color: var(--sem-amber);
+}
+
+/* Purposeful loading motion — strictly gated behind prefers-reduced-motion */
+@media (prefers-reduced-motion: no-preference) {
+  .tp-thinking-turn {
+    animation: tp-think-enter var(--dur-base) var(--ease-out-soft) both;
+  }
+
+  .tp-think-avatar::before {
+    /* tells-ok: ambient-motion active loading halo while awaiting AI response */
+    animation: tp-think-spin 2.2s linear infinite;
+  }
+
+  .tp-think-avatar[data-brand="claude"] .tp-think-avatar-core > svg,
+  .tp-think-avatar[data-brand="openai"] .tp-think-avatar-core > svg {
+    /* tells-ok: ambient-motion brand mark rotation while AI is generating */
+    animation: tp-think-spin 7.5s linear infinite;
+  }
+
+  .tp-think-avatar[data-brand="gemini"] .tp-think-avatar-core > svg,
+  .tp-think-avatar[data-brand="gemma"] .tp-think-avatar-core > svg {
+    /* tells-ok: ambient-motion brand mark twinkle while AI is generating */
+    animation: tp-think-breathe 1.9s ease-in-out infinite;
+  }
+
+  .tp-think-verb {
+    animation: tp-think-step-in 240ms var(--ease-spring) both;
+  }
+
+  .tp-think-orbit-svg {
+    /* tells-ok: ambient-motion kinetic loading spinner inside live status verb badge */
+    animation: tp-think-spin 1.15s linear infinite;
+  }
+
+  .tp-think-step.is-done {
+    animation: tp-think-done-in 220ms var(--ease-out-soft) both;
+  }
+
+  .tp-think-step.is-active {
+    animation: tp-think-step-in 260ms var(--ease-spring) both;
+  }
+
+  .tp-think-node-pulse {
+    /* tells-ok: ambient-motion active phase beacon while awaiting AI response */
+    animation: tp-think-beacon 1.6s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+  }
+
+  .tp-think-active-label {
+    color: transparent;
+    background: linear-gradient(
+      95deg,
+      color-mix(in srgb, var(--ink-primary) 78%, var(--ink-secondary)) 0%,
+      color-mix(in srgb, var(--ink-primary) 78%, var(--ink-secondary)) 30%,
+      var(--ink-primary) 44%,
+      var(--tp-phase-accent) 50%,
+      var(--ink-primary) 56%,
+      color-mix(in srgb, var(--ink-primary) 78%, var(--ink-secondary)) 70%,
+      color-mix(in srgb, var(--ink-primary) 78%, var(--ink-secondary)) 100%
+    );
+    background-size: 260% 100%;
+    /* tells-ok: gradient-text active status shimmer while awaiting AI response */
+    -webkit-background-clip: text;
+    /* tells-ok: gradient-text active status shimmer while awaiting AI response */
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    /* tells-ok: ambient-motion sweeping light-wave shimmer during AI generation */
+    animation: tp-think-shimmer 2.15s linear infinite;
+  }
+
+  .tp-think-bars > span {
+    /* tells-ok: ambient-motion active generation equalizer bars */
+    animation: tp-think-eq 1.1s ease-in-out infinite;
+  }
+
+  .tp-think-bars > span:nth-child(2) {
+    animation-delay: 0.18s;
+  }
+
+  .tp-think-bars > span:nth-child(3) {
+    animation-delay: 0.36s;
+  }
+}
+
+@keyframes tp-think-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tp-think-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tp-think-done-in {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tp-think-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tp-think-breathe {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.84;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes tp-think-beacon {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+
+@keyframes tp-think-shimmer {
+  0% {
+    background-position: 125% 0;
+  }
+  100% {
+    background-position: -125% 0;
+  }
+}
+
+@keyframes tp-think-eq {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1.15);
+    opacity: 1;
+  }
 }
 
 .tp-error {
@@ -1691,6 +2230,28 @@
   color: var(--ink-tertiary);
   cursor: not-allowed;
   box-shadow: none;
+}
+
+.tp-send-btn.is-busy:disabled {
+  background: var(--accent-violet-soft);
+  color: var(--accent-violet-text);
+  border: 1px solid var(--accent-violet-border);
+  cursor: progress;
+}
+
+.tp-send-spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1.75px solid color-mix(in srgb, var(--accent-violet-text) 24%, transparent);
+  border-top-color: var(--accent-violet-text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tp-send-spinner {
+    /* tells-ok: ambient-motion active loading spinner inside busy composer send button */
+    animation: tp-think-spin 0.85s linear infinite;
+  }
 }
 
 .tp-context-strip,
