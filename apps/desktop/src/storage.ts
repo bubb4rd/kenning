@@ -28,19 +28,25 @@ async function openRepositoryOnce(): Promise<StorageHandle> {
       };
       const repo = new SqliteRepository(executor);
       await repo.init();
-      await migrateLocalStorageToSqlite(
-        repo,
-        typeof window !== "undefined" ? window.localStorage : undefined,
-      );
+      try {
+        const store = typeof window !== "undefined" ? window.localStorage : undefined;
+        await migrateLocalStorageToSqlite(repo, store);
+      } catch (migrationErr) {
+        console.warn("Legacy localStorage migration failed; continuing with SQLite:", migrationErr);
+      }
       return { repo, backend: "sqlite" };
     } catch (err) {
       console.warn("SQLite unavailable, falling back to browser storage:", err);
     }
   }
 
-  const repo = new MemoryRepository({
-    store: typeof window !== "undefined" ? window.localStorage : undefined,
-  });
+  let fallbackStore: Storage | undefined;
+  try {
+    fallbackStore = typeof window !== "undefined" ? window.localStorage : undefined;
+  } catch {
+    fallbackStore = undefined;
+  }
+  const repo = new MemoryRepository({ store: fallbackStore });
   await repo.init();
   return { repo, backend: "localStorage" };
 }

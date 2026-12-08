@@ -979,6 +979,98 @@ describe("migrateLocalStorageToSqlite", () => {
       reason: "sqlite_non_empty",
     });
   });
+
+  it("skips partial/corrupt snapshot entries, rejects array roots, and handles throwing store.getItem", async () => {
+    const sqlite = await createSqliteRepo();
+
+    // Throwing store.getItem returns no_store cleanly without throwing
+    const throwingStore = {
+      getItem: () => {
+        throw new Error("SecurityError: storage disabled");
+      },
+      setItem: () => undefined,
+    };
+    expect(await migrateLocalStorageToSqlite(sqlite, throwingStore)).toEqual({
+      migrated: false,
+      reason: "no_store",
+    });
+
+    // JSON array root is classified as corrupt_source
+    const arrayStore = createMemoryStore();
+    arrayStore.setItem(DEFAULT_MEMORY_STORAGE_KEY, "[]");
+    expect(await migrateLocalStorageToSqlite(sqlite, arrayStore)).toEqual({
+      migrated: false,
+      reason: "corrupt_source",
+    });
+
+    // Partial/corrupt entries alongside valid entries never throw NOT NULL errors
+    const mixedStore = createMemoryStore();
+    mixedStore.setItem(
+      DEFAULT_MEMORY_STORAGE_KEY,
+      JSON.stringify({
+        packs: "not-an-object",
+        responses: [
+          { id: "bad-missing-fields", packId: pack.id },
+          {
+            id: "good-resp-1",
+            packId: pack.id,
+            examCode: "SY0-701",
+            itemId: "item-1",
+            mode: "practice",
+            response: { choice: "a" },
+            grade: { correct: true, score: 1, feedback: "ok" },
+            score: null,
+            correct: true,
+            elapsedMs: null,
+            createdAt: "2026-12-07T20:00:00.000Z",
+          },
+        ],
+        reviews: {
+          bad: { packId: pack.id, itemId: "item-bad" },
+          good: {
+            packId: pack.id,
+            itemId: "item-1",
+            dueAt: "2026-12-08T20:00:00.000Z",
+            stability: null,
+            difficulty: null,
+            reps: null,
+            lapses: null,
+          },
+        },
+        examSessions: {
+          bad: { id: "sess-bad", packId: pack.id },
+          good: {
+            id: "sess-good",
+            packId: pack.id,
+            examCode: "SY0-701",
+            status: "completed",
+            strict: true,
+            durationSeconds: null,
+            remainingSeconds: null,
+            startedAt: "2026-12-07T19:00:00.000Z",
+          },
+        },
+        reports: [
+          { id: "rpt-bad", packId: pack.id },
+          { id: "rpt-good", packId: pack.id, itemId: "item-1", reason: "typo" },
+        ],
+        bundledSync: "invalid",
+      }),
+    );
+
+    const res = await migrateLocalStorageToSqlite(sqlite, mixedStore);
+    expect(res.migrated).toBe(true);
+    expect(res.reason).toBe("migrated");
+    expect(res.counts).toMatchObject({
+      packs: 0,
+      responses: 1,
+      reviews: 1,
+      examSessions: 1,
+      reports: 1,
+    });
+    expect(await sqlite.getMeta(LOCAL_STORAGE_MIGRATION_META_KEY)).toBe("done");
+    expect(mixedStore.getItem(DEFAULT_MEMORY_STORAGE_KEY)).toBeNull();
+  });
 });
 
 describe("SqliteRepository migrations", () => {

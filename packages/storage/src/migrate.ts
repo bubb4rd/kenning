@@ -20,15 +20,19 @@ export interface LocalStorageMigrationResult {
   counts?: SnapshotImportCounts;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
 function hasSnapshotData(snapshot: Partial<MemorySnapshot>): boolean {
   return (
-    Object.keys(snapshot.packs ?? {}).length > 0 ||
-    (snapshot.responses?.length ?? 0) > 0 ||
-    Object.keys(snapshot.mastery ?? {}).length > 0 ||
-    Object.keys(snapshot.conceptMastery ?? {}).length > 0 ||
-    Object.keys(snapshot.reviews ?? {}).length > 0 ||
-    Object.keys(snapshot.examSessions ?? {}).length > 0 ||
-    (snapshot.reports?.length ?? 0) > 0
+    (isPlainObject(snapshot.packs) && Object.keys(snapshot.packs).length > 0) ||
+    (Array.isArray(snapshot.responses) && snapshot.responses.length > 0) ||
+    (isPlainObject(snapshot.mastery) && Object.keys(snapshot.mastery).length > 0) ||
+    (isPlainObject(snapshot.conceptMastery) && Object.keys(snapshot.conceptMastery).length > 0) ||
+    (isPlainObject(snapshot.reviews) && Object.keys(snapshot.reviews).length > 0) ||
+    (isPlainObject(snapshot.examSessions) && Object.keys(snapshot.examSessions).length > 0) ||
+    (Array.isArray(snapshot.reports) && snapshot.reports.length > 0)
   );
 }
 
@@ -72,7 +76,12 @@ export async function migrateLocalStorageToSqlite(
       return { migrated: false, reason: "already_migrated" };
     }
 
-    const raw = store.getItem(storageKey);
+    let raw: string | null;
+    try {
+      raw = store.getItem(storageKey);
+    } catch {
+      return { migrated: false, reason: "no_store" };
+    }
     if (!raw) {
       return { migrated: false, reason: "empty_source" };
     }
@@ -80,7 +89,7 @@ export async function migrateLocalStorageToSqlite(
     let parsed: Partial<MemorySnapshot>;
     try {
       const value: unknown = JSON.parse(raw);
-      if (!value || typeof value !== "object") {
+      if (!isPlainObject(value)) {
         return { migrated: false, reason: "corrupt_source" };
       }
       parsed = value as Partial<MemorySnapshot>;

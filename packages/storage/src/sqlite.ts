@@ -986,22 +986,33 @@ export class SqliteRepository implements Repository {
         reports: 0,
       };
 
-      const packEntries = Object.values(snapshot.packs ?? {});
+      const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+        Boolean(v && typeof v === "object" && !Array.isArray(v));
+      const isNonEmptyString = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+      const nowIso = new Date().toISOString();
+
+      const packEntries = isPlainObject(snapshot.packs) ? Object.values(snapshot.packs) : [];
       for (const entry of packEntries) {
-        if (!entry || typeof entry !== "object" || !entry.pack) continue;
+        if (!isPlainObject(entry) || !entry.pack) continue;
         const parsed = Pack.safeParse(entry.pack);
         if (!parsed.success) continue;
-        const installedAt =
-          typeof entry.installedAt === "string" && entry.installedAt.length > 0
-            ? entry.installedAt
-            : new Date().toISOString();
+        const installedAt = isNonEmptyString(entry.installedAt) ? entry.installedAt : nowIso;
         await this.upsertPackUnserialized(parsed.data, installedAt);
         counts.packs++;
       }
 
-      const validResponses = (snapshot.responses ?? []).filter(
+      const rawResponses = Array.isArray(snapshot.responses) ? snapshot.responses : [];
+      const validResponses = rawResponses.filter(
         (r): r is StoredResponse =>
-          Boolean(r && typeof r === "object" && typeof r.id === "string" && typeof r.packId === "string"),
+          isPlainObject(r) &&
+          isNonEmptyString(r.id) &&
+          isNonEmptyString(r.packId) &&
+          isNonEmptyString(r.examCode) &&
+          isNonEmptyString(r.itemId) &&
+          isNonEmptyString(r.mode) &&
+          isNonEmptyString(r.createdAt) &&
+          r.response != null &&
+          r.grade != null,
       );
       if (validResponses.length > 0) {
         await this.insertBatch(
@@ -1010,12 +1021,12 @@ export class SqliteRepository implements Repository {
             r.id,
             r.packId,
             r.examCode,
-            r.examSessionId ?? null,
+            isNonEmptyString(r.examSessionId) ? r.examSessionId : null,
             r.itemId,
             r.mode,
             JSON.stringify(r.response),
             JSON.stringify(r.grade),
-            Number(r.score),
+            finiteOr(r.score, r.correct ? 1 : 0),
             r.correct ? 1 : 0,
             Math.max(0, Math.floor(finiteOr(r.elapsedMs, 0))),
             r.hintUsed ? 1 : 0,
@@ -1027,13 +1038,13 @@ export class SqliteRepository implements Repository {
         counts.responses = validResponses.length;
       }
 
-      for (const m of Object.values(snapshot.mastery ?? {})) {
+      const masteryEntries = isPlainObject(snapshot.mastery) ? Object.values(snapshot.mastery) : [];
+      for (const m of masteryEntries) {
         if (
-          !m ||
-          typeof m !== "object" ||
-          typeof m.packId !== "string" ||
-          typeof m.examCode !== "string" ||
-          typeof m.objectiveId !== "string"
+          !isPlainObject(m) ||
+          !isNonEmptyString(m.packId) ||
+          !isNonEmptyString(m.examCode) ||
+          !isNonEmptyString(m.objectiveId)
         ) {
           continue;
         }
@@ -1051,18 +1062,18 @@ export class SqliteRepository implements Repository {
           rd: finiteOr(m.rd, defaultRdFor(attempts)),
           volatility: finiteOr(m.volatility, GLICKO_DEFAULT_VOLATILITY),
           fluency: finiteOr(m.fluency, 0.5),
-          updatedAt: typeof m.updatedAt === "string" && m.updatedAt.length > 0 ? m.updatedAt : new Date().toISOString(),
+          updatedAt: isNonEmptyString(m.updatedAt) ? m.updatedAt : nowIso,
         });
         counts.mastery++;
       }
 
-      for (const cm of Object.values(snapshot.conceptMastery ?? {})) {
+      const conceptEntries = isPlainObject(snapshot.conceptMastery) ? Object.values(snapshot.conceptMastery) : [];
+      for (const cm of conceptEntries) {
         if (
-          !cm ||
-          typeof cm !== "object" ||
-          typeof cm.packId !== "string" ||
-          typeof cm.examCode !== "string" ||
-          typeof cm.concept !== "string"
+          !isPlainObject(cm) ||
+          !isNonEmptyString(cm.packId) ||
+          !isNonEmptyString(cm.examCode) ||
+          !isNonEmptyString(cm.concept)
         ) {
           continue;
         }
@@ -1082,44 +1093,107 @@ export class SqliteRepository implements Repository {
           rd: finiteOr(cm.rd, defaultRdFor(attempts)),
           volatility: finiteOr(cm.volatility, GLICKO_DEFAULT_VOLATILITY),
           fluency: finiteOr(cm.fluency, 0.5),
-          updatedAt:
-            typeof cm.updatedAt === "string" && cm.updatedAt.length > 0 ? cm.updatedAt : new Date().toISOString(),
+          updatedAt: isNonEmptyString(cm.updatedAt) ? cm.updatedAt : nowIso,
         });
         counts.conceptMastery++;
       }
 
-      for (const card of Object.values(snapshot.reviews ?? {})) {
-        if (!card || typeof card !== "object" || typeof card.packId !== "string" || typeof card.itemId !== "string") {
+      const reviewEntries = isPlainObject(snapshot.reviews) ? Object.values(snapshot.reviews) : [];
+      for (const card of reviewEntries) {
+        if (
+          !isPlainObject(card) ||
+          !isNonEmptyString(card.packId) ||
+          !isNonEmptyString(card.itemId) ||
+          !isNonEmptyString(card.dueAt)
+        ) {
           continue;
         }
-        await this.upsertReviewCard(card);
+        await this.upsertReviewCard({
+          packId: card.packId,
+          itemId: card.itemId,
+          dueAt: card.dueAt,
+          stability: Math.max(0, finiteOr(card.stability, 1)),
+          difficulty: Math.max(1, finiteOr(card.difficulty, 5)),
+          reps: Math.max(0, Math.floor(finiteOr(card.reps, 0))),
+          lapses: Math.max(0, Math.floor(finiteOr(card.lapses, 0))),
+          updatedAt: isNonEmptyString(card.updatedAt) ? card.updatedAt : card.dueAt,
+        });
         counts.reviews++;
       }
 
-      for (const session of Object.values(snapshot.examSessions ?? {})) {
-        if (!session || typeof session !== "object" || typeof session.id !== "string") continue;
-        await this.saveExamSession(session);
+      const validStatuses = new Set<ExamSession["status"]>(["in_progress", "completed", "abandoned"]);
+      const sessionEntries = isPlainObject(snapshot.examSessions) ? Object.values(snapshot.examSessions) : [];
+      for (const session of sessionEntries) {
+        if (
+          !isPlainObject(session) ||
+          !isNonEmptyString(session.id) ||
+          !isNonEmptyString(session.packId) ||
+          !isNonEmptyString(session.examCode) ||
+          !isNonEmptyString(session.startedAt) ||
+          !validStatuses.has(session.status as ExamSession["status"])
+        ) {
+          continue;
+        }
+        await this.saveExamSession({
+          id: session.id,
+          packId: session.packId,
+          examCode: session.examCode,
+          status: session.status as ExamSession["status"],
+          strict: Boolean(session.strict),
+          durationSeconds: Math.max(0, Math.floor(finiteOr(session.durationSeconds, 0))),
+          remainingSeconds: Math.max(0, Math.floor(finiteOr(session.remainingSeconds, 0))),
+          itemIds: Array.isArray(session.itemIds) ? (session.itemIds as string[]) : [],
+          answers: isPlainObject(session.answers) ? (session.answers as ExamSession["answers"]) : {},
+          flaggedIds: Array.isArray(session.flaggedIds) ? (session.flaggedIds as string[]) : [],
+          timePerItemMs: isPlainObject(session.timePerItemMs)
+            ? (session.timePerItemMs as Record<string, number>)
+            : {},
+          currentIndex: Math.max(0, Math.floor(finiteOr(session.currentIndex, 0))),
+          report: isPlainObject(session.report) ? (session.report as unknown as ExamSession["report"]) : null,
+          startedAt: session.startedAt,
+          completedAt: isNonEmptyString(session.completedAt) ? session.completedAt : null,
+          updatedAt: isNonEmptyString(session.updatedAt) ? session.updatedAt : session.startedAt,
+        });
         counts.examSessions++;
       }
 
-      const validReports = (snapshot.reports ?? []).filter(
+      const rawReports = Array.isArray(snapshot.reports) ? snapshot.reports : [];
+      const validReports = rawReports.filter(
         (r): r is ItemReport =>
-          Boolean(r && typeof r === "object" && typeof r.id === "string" && typeof r.packId === "string"),
+          isPlainObject(r) &&
+          isNonEmptyString(r.id) &&
+          isNonEmptyString(r.packId) &&
+          isNonEmptyString(r.itemId) &&
+          isNonEmptyString(r.reason),
       );
       if (validReports.length > 0) {
         await this.insertBatch(
           `INSERT OR IGNORE INTO item_report (id, pack_id, item_id, reason, note, created_at) VALUES`,
-          validReports.map((r) => [r.id, r.packId, r.itemId, r.reason, r.note, r.createdAt]),
+          validReports.map((r) => [
+            r.id,
+            r.packId,
+            r.itemId,
+            r.reason,
+            typeof r.note === "string" ? r.note : "",
+            isNonEmptyString(r.createdAt) ? r.createdAt : nowIso,
+          ]),
           100,
         );
         counts.reports = validReports.length;
       }
 
-      for (const [packId, entry] of Object.entries(snapshot.bundledSync ?? {})) {
-        if (!entry || typeof entry.version !== "string" || typeof entry.contentHash !== "string") {
-          continue;
+      if (isPlainObject(snapshot.bundledSync)) {
+        for (const [packId, entry] of Object.entries(snapshot.bundledSync)) {
+          if (
+            !isNonEmptyString(packId) ||
+            !isPlainObject(entry) ||
+            !isNonEmptyString(entry.version) ||
+            !isNonEmptyString(entry.contentHash)
+          ) {
+            continue;
+          }
+          await this.setBundledPackHash(packId, entry.version, entry.contentHash);
         }
-        await this.setBundledPackHash(packId, entry.version, entry.contentHash);
       }
 
       return counts;
