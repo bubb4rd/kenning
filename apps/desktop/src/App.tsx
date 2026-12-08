@@ -67,6 +67,8 @@ import {
 import { BrandGlyph, BrandSvgDefs, PROVIDER_TO_BRAND } from "./ProviderBrandLogos.tsx";
 import { TodayView } from "./TodayView.tsx";
 import { openRepository, type StorageHandle } from "./storage.ts";
+import { TutorProvider } from "./tutor/TutorContext.tsx";
+import { ToolbarTutorToggle, TutorPanel } from "./tutor/TutorPanel.tsx";
 
 const DrillView = lazy(() => import("./DrillView.tsx").then((m) => ({ default: m.DrillView })));
 const ExamMode = lazy(() => import("./ExamMode.tsx").then((m) => ({ default: m.ExamMode })));
@@ -1093,6 +1095,13 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   );
 
   return (
+    <TutorProvider
+      aiConfig={aiConfig}
+      detectedModelsByProvider={detectedModelsByProvider}
+      examActive={examActive}
+      onOpenSettings={() => requestTab("settings")}
+      onUpdateAiConfig={updateAiConfig}
+    >
     <div className={`app ${sidebarCollapsed ? "is-collapsed" : ""}`}>
       <BrandSvgDefs />
       <a
@@ -1326,8 +1335,11 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               {MOD_GLYPH}K
             </Kbd>
           </button>
+
+          <ToolbarTutorToggle modGlyph={MOD_GLYPH} hidden={examActive} />
         </header>
 
+        <div className="workspace-split">
         <main
           className="main-scroll"
           id="main"
@@ -1497,6 +1509,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     examCode={exam.code}
                     repo={storage.repo}
                     sessions={sessions}
+                    aiConfig={aiConfig}
                     singleKeyShortcuts={singleKeyShortcuts}
                     onActiveExamChange={setExamActive}
                     onSessionsChanged={() => refreshPackData(storage.repo, pack, exam.code)}
@@ -1582,6 +1595,8 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             </div>
           </div>
         </main>
+        <TutorPanel />
+        </div>
       </div>
 
       <CommandPalette
@@ -1608,5 +1623,6 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         }}
       />
     </div>
+    </TutorProvider>
   );
 }

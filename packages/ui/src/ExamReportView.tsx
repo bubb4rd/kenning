@@ -1,5 +1,13 @@
-import { useId, useMemo, useState } from "react";
-import { IS_PBQ, TYPE_LABEL, type ExamSession, type Pack } from "@kenning/core";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  IS_PBQ,
+  TYPE_LABEL,
+  type ExamItemResult,
+  type ExamReport,
+  type ExamSession,
+  type Item,
+  type Pack,
+} from "@kenning/core";
 import { CelebrationBurst } from "./Celebration.tsx";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, FlagIcon, PlayIcon } from "./Icons.tsx";
 import { ItemView } from "./ItemView.tsx";
@@ -25,17 +33,25 @@ export function ExamReportView({
   session,
   onBack,
   onStartNew,
+  renderReportTutor,
+  renderItemTutor,
 }: {
   pack: Pack;
   session: ExamSession;
   onBack?: () => void;
   onStartNew?: () => void;
+  renderReportTutor?: (
+    report: ExamReport,
+    actions: { jumpToItem: (itemId: string) => void },
+  ) => ReactNode;
+  renderItemTutor?: (ctx: { item: Item; result: ExamItemResult; questionNumber: number }) => ReactNode;
 }) {
   const uid = useId();
   const domainHeadingId = `${uid}-domain`;
   const typeHeadingId = `${uid}-type`;
   const objectiveHeadingId = `${uid}-objective`;
   const reviewHeadingId = `${uid}-review`;
+  const reviewDetailRef = useRef<HTMLDivElement>(null);
 
   const report = session.report;
   // Open on what went wrong: that is what the report is read for.
@@ -94,6 +110,21 @@ export function ExamReportView({
         `Viewing Question ${qNum} (${pos + 1} of ${filteredItems.length}), ${target.grade.correct ? "correct" : "incorrect"}.`,
       );
     }
+  };
+
+  const jumpToItem = (itemId: string) => {
+    const existsInCurrent = filteredItems.some((r) => r.itemId === itemId);
+    if (!existsInCurrent) {
+      setFilter("all");
+    }
+    setSelectedItemId(itemId);
+    const qNum = report.items.findIndex((x) => x.itemId === itemId) + 1;
+    if (qNum > 0) {
+      setLiveMessage(`Jumped to Question ${qNum} in Question review.`);
+    }
+    requestAnimationFrame(() => {
+      reviewDetailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   };
 
   const step = (delta: number) => {
@@ -169,6 +200,8 @@ export function ExamReportView({
           )}
         </div>
       </header>
+
+      {renderReportTutor?.(report, { jumpToItem })}
 
       <section className="k-report-section" aria-labelledby={domainHeadingId}>
         <h2 id={domainHeadingId}>By domain</h2>
@@ -314,7 +347,7 @@ export function ExamReportView({
         </div>
 
         {activeItem && activeResult ? (
-          <div className="k-review-detail">
+          <div ref={reviewDetailRef} className="k-review-detail">
             <div className="k-review-meta-row">
               <p className="k-review-meta tabular">
                 Question {report.items.findIndex((x) => x.itemId === activeResult.itemId) + 1} · Time spent{" "}
@@ -352,6 +385,11 @@ export function ExamReportView({
               response={session.answers[activeItem.id]}
               grade={activeResult.grade}
             />
+            {renderItemTutor?.({
+              item: activeItem,
+              result: activeResult,
+              questionNumber: report.items.findIndex((x) => x.itemId === activeResult.itemId) + 1,
+            })}
           </div>
         ) : (
           <p className="k-muted-text">No items match this filter.</p>

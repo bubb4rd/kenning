@@ -71,7 +71,7 @@ import {
 } from "@kenning/ui";
 import { ORIGIN_SHORT } from "./pickerOptions.tsx";
 import { BrandGlyph } from "./ProviderBrandLogos.tsx";
-import { TutorDrawer } from "./TutorDrawer.tsx";
+import { TutorActionBar } from "./tutor/TutorActionBar.tsx";
 import { useActiveTimer } from "./useActiveTimer.ts";
 import { useRephrase } from "./useRephrase.ts";
 
@@ -2137,13 +2137,13 @@ export function PracticeView({
 
               {!rephrase.isPending(activeBaseItem.id) && (
                 <>
-                  <TutorDrawer
-                    key={`tutor-${renderedItem.id}`}
+                  <TutorActionBar
                     item={renderedItem}
                     aiConfig={aiConfig}
                     lastGrade={currentAttempt?.grade ?? null}
                     lastResponse={currentAttempt?.response ?? null}
                     diagnosticContext={tutorDiagnosticContext}
+                    surfaceLabel="Practice"
                     onOpenSettings={onOpenSettings}
                   />
 

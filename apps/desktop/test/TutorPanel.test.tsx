@@ -1,0 +1,366 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_AI_CONFIG } from "@kenning/ai";
+import { buildExamSimulation, grade, scoreExamSession, type Item } from "@kenning/core";
+import { createTestPack } from "./fixtures.ts";
+import { TutorActionBar, TutorExamBar } from "../src/tutor/TutorActionBar.tsx";
+import { TutorProvider } from "../src/tutor/TutorContext.tsx";
+import { ToolbarTutorToggle, TutorPanel } from "../src/tutor/TutorPanel.tsx";
+import { buildTutorContextSummary } from "../src/tutor/tutorPrompts.ts";
+
+const pack = createTestPack();
+const mcq = pack.items.find((i): i is Extract<Item, { type: "mcq.single" }> => i.type === "mcq.single")!;
+const wrongChoice = mcq.choices.find((c) => c.id !== mcq.answer)!;
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("AI Study Tutor (TutorActionBar + Docked TutorPanel)", () => {
+  it("keeps pre-answer context strictly spoiler-safe and omits the answer key", () => {
+    const { summary } = buildTutorContextSummary({
+      kind: "item",
+      contextKey: `item:${mcq.id}`,
+      surfaceLabel: "Practice",
+      item: mcq,
+      lastGrade: null,
+      lastResponse: null,
+    });
+
+    expect(summary).toContain("SPOILER-SAFE MODE");
+    expect(summary).not.toContain("Correct answer:");
+    expect(summary).not.toContain(`Explanation: ${mcq.explanation}`);
+  });
+
+  it("renders pick-specific miss chips and opens the docked panel with structured breakdown", async () => {
+    const missGrade = grade(mcq, { choice: wrongChoice.id });
+    const aiConfig = { ...DEFAULT_AI_CONFIG };
+
+    render(
+      <TutorProvider aiConfig={aiConfig} examActive={false} onOpenSettings={vi.fn()}>
+        <ToolbarTutorToggle modGlyph="⌘" />
+        <TutorActionBar
+          item={mcq}
+          aiConfig={aiConfig}
+          lastGrade={missGrade}
+          lastResponse={{ choice: wrongChoice.id }}
+          surfaceLabel="Practice"
+        />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    expect(screen.getByText("Unpack this miss")).toBeTruthy();
+
+    // Open via the "Ask tutor" button, enable interactive preview, and click a miss starter card.
+    fireEvent.click(screen.getByRole("button", { name: /Ask tutor/i }));
+    expect(screen.getByRole("complementary", { name: "AI Study Tutor" })).toBeTruthy();
+    expect(screen.getByText("AI Tutor is open beside this question")).toBeTruthy();
+    expect(screen.getByText(/Missed · 0%/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Try interactive preview/i }));
+    const whyWrongChip = screen.getAllByRole("button", { name: /Why isn't [A-H] right\?/i })[0]!;
+    fireEvent.click(whyWrongChip);
+
+    await waitFor(() => {
+      expect(screen.getByText("Key takeaway")).toBeTruthy();
+    });
+    expect(screen.getByText("Your pick")).toBeTruthy();
+    expect(screen.getByText("Exam trap")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Give me a memory hook" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy response" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Regenerate response" })).toBeTruthy();
+  });
+
+  it("surfaces in-panel miss actions when an item transitions from spoiler-safe to missed", async () => {
+    const missGrade = grade(mcq, { choice: wrongChoice.id });
+    const aiConfig = { ...DEFAULT_AI_CONFIG };
+
+    const { rerender } = render(
+      <TutorProvider aiConfig={aiConfig} examActive={false} onOpenSettings={vi.fn()}>
+        <TutorActionBar
+          item={mcq}
+          aiConfig={aiConfig}
+          lastGrade={null}
+          lastResponse={null}
+          surfaceLabel="Practice"
+        />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    // Launch spoiler-safe chat from the 3-column card tile.
+    fireEvent.click(screen.getByRole("button", { name: /Ask tutor/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Try interactive preview/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Clarify question/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Key takeaway")).toBeTruthy();
+    });
+
+    // Now the learner submits a wrong answer while the docked panel stays open.
+    rerender(
+      <TutorProvider aiConfig={aiConfig} examActive={false} onOpenSettings={vi.fn()}>
+        <TutorActionBar
+          item={mcq}
+          aiConfig={aiConfig}
+          lastGrade={missGrade}
+          lastResponse={{ choice: wrongChoice.id }}
+          surfaceLabel="Practice"
+        />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    expect(screen.getByText("Answer checked · Unpack this miss")).toBeTruthy();
+    const transitionBtn = screen.getByRole("button", { name: /Why isn't [A-H] right\?/i });
+    fireEvent.click(transitionBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText("Your pick")).toBeTruthy();
+    });
+
+    // Verify slash quick-ask popover and @ mention popover open cleanly from composer tools.
+    fireEvent.click(screen.getByRole("button", { name: "Quick ask commands" }));
+    expect(screen.getByRole("listbox", { name: "Quick ask commands" })).toBeTruthy();
+    expect(screen.getByText("/trap")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mention context" }));
+    expect(screen.getByRole("listbox", { name: "Mention question context" })).toBeTruthy();
+    expect(screen.getByText("@Choice A")).toBeTruthy();
+  });
+
+  it("supports Exam Report debrief and switching between Whole exam and reviewed Q#", async () => {
+    const examCode = pack.exams[0]!.code;
+    const session = buildExamSimulation(pack, examCode, { maxQuestions: 6, seed: 3 });
+    for (const id of session.itemIds) {
+      const it = pack.items.find((x) => x.id === id)!;
+      if (it.type === "mcq.single") {
+        const bad = it.choices.find((c) => c.id !== it.answer)!;
+        session.answers[id] = { choice: bad.id };
+      }
+    }
+    session.status = "completed";
+    session.report = scoreExamSession(pack, session);
+    const firstResult = session.report.items[0]!;
+    const firstItem = pack.items.find((x) => x.id === firstResult.itemId)!;
+
+    render(
+      <TutorProvider aiConfig={DEFAULT_AI_CONFIG} examActive={false} onOpenSettings={vi.fn()}>
+        <TutorExamBar pack={pack} session={session} report={session.report} aiConfig={DEFAULT_AI_CONFIG} />
+        <TutorActionBar
+          item={firstItem}
+          aiConfig={DEFAULT_AI_CONFIG}
+          lastGrade={firstResult.grade}
+          lastResponse={session.answers[firstItem.id] ?? null}
+          surfaceLabel="Exam Report · Q1"
+          contextKey={`exam:${session.id}:item:${firstItem.id}`}
+        />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Open debrief/i }));
+    expect(screen.getByRole("tab", { name: "Whole exam" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Q1" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Q1" }));
+    expect(screen.getByRole("tab", { name: "Q1" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("hides triggers and stays closed in No-AI mode or during active timed exam", () => {
+    const noAiConfig = { ...DEFAULT_AI_CONFIG, noAiMode: true };
+    const { rerender } = render(
+      <TutorProvider aiConfig={noAiConfig} examActive={false} onOpenSettings={vi.fn()}>
+        <ToolbarTutorToggle modGlyph="⌘" />
+        <TutorActionBar item={mcq} aiConfig={noAiConfig} />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    expect(screen.queryByRole("button", { name: /Tutor/i })).toBeNull();
+    expect(screen.queryByLabelText("AI Tutor quick actions")).toBeNull();
+
+    rerender(
+      <TutorProvider aiConfig={DEFAULT_AI_CONFIG} examActive={true} onOpenSettings={vi.fn()}>
+        <ToolbarTutorToggle modGlyph="⌘" hidden={true} />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+    expect(screen.queryByRole("complementary", { name: "AI Study Tutor" })).toBeNull();
+  });
+
+  it("highlights the matching study card choice when hovering Pick-vs-Key rows or @Choice mentions", async () => {
+    const missGrade = grade(mcq, { choice: wrongChoice.id });
+    const wrongIdx = mcq.choices.findIndex((c) => c.id === wrongChoice.id);
+    const aiConfig = { ...DEFAULT_AI_CONFIG };
+
+    const { container } = render(
+      <TutorProvider aiConfig={aiConfig} examActive={false} onOpenSettings={vi.fn()}>
+        <div id="main">
+          <div className="k-choice-list">
+            {mcq.choices.map((c) => (
+              <div key={c.id} className="k-choice">
+                {c.text}
+              </div>
+            ))}
+          </div>
+        </div>
+        <TutorActionBar
+          item={mcq}
+          aiConfig={aiConfig}
+          lastGrade={missGrade}
+          lastResponse={{ choice: wrongChoice.id }}
+          surfaceLabel="Practice"
+        />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Ask tutor/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Try interactive preview/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Why isn't [A-H] right\?/i })[0]!);
+
+    await waitFor(() => {
+      expect(screen.getByText("Your pick")).toBeTruthy();
+    });
+
+    const choiceEls = container.querySelectorAll(".k-choice-list > .k-choice");
+    const yourPickRow = screen.getByText("Your pick").closest(".tp-compare-row")!;
+    fireEvent.mouseEnter(yourPickRow);
+    expect(choiceEls[wrongIdx]?.classList.contains("tutor-choice-highlight")).toBe(true);
+
+    fireEvent.mouseLeave(yourPickRow);
+    expect(choiceEls[wrongIdx]?.classList.contains("tutor-choice-highlight")).toBe(false);
+
+    // Opening @ mention popover highlights Choice A (first entry) on the study card.
+    fireEvent.click(screen.getByRole("button", { name: "Mention context" }));
+    expect(choiceEls[0]?.classList.contains("tutor-choice-highlight")).toBe(true);
+
+    // Closing popover clears the highlight.
+    fireEvent.click(screen.getByRole("button", { name: "Mention context" }));
+    expect(choiceEls[0]?.classList.contains("tutor-choice-highlight")).toBe(false);
+  });
+
+  it("renders clickable Q# jump chips in Exam debrief that jump left pane and switch scope", async () => {
+    const examCode = pack.exams[0]!.code;
+    const session = buildExamSimulation(pack, examCode, { maxQuestions: 6, seed: 3 });
+    for (const id of session.itemIds) {
+      const it = pack.items.find((x) => x.id === id)!;
+      if (it.type === "mcq.single") {
+        const bad = it.choices.find((c) => c.id !== it.answer)!;
+        session.answers[id] = { choice: bad.id };
+      }
+    }
+    session.status = "completed";
+    session.report = scoreExamSession(pack, session);
+    const firstResult = session.report.items[0]!;
+    const firstItem = pack.items.find((x) => x.id === firstResult.itemId)!;
+    const onJumpToItem = vi.fn();
+
+    render(
+      <TutorProvider aiConfig={DEFAULT_AI_CONFIG} examActive={false} onOpenSettings={vi.fn()}>
+        <TutorExamBar
+          pack={pack}
+          session={session}
+          report={session.report}
+          aiConfig={DEFAULT_AI_CONFIG}
+          onJumpToItem={onJumpToItem}
+        />
+        <TutorActionBar
+          item={firstItem}
+          aiConfig={DEFAULT_AI_CONFIG}
+          lastGrade={firstResult.grade}
+          lastResponse={session.answers[firstItem.id] ?? null}
+          surfaceLabel="Exam Report · Q1"
+          contextKey={`exam:${session.id}:item:${firstItem.id}`}
+        />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Open debrief/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Try interactive preview/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Diagnose .* misses/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("group", { name: "Jump to missed exam questions" })).toBeTruthy();
+    });
+
+    const jumpGroup = screen.getByRole("group", { name: "Jump to missed exam questions" });
+    const firstJumpBtn = jumpGroup.querySelector("button")!;
+    fireEvent.click(firstJumpBtn);
+
+    expect(onJumpToItem).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("tab", { name: "Q1" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("switches models inline from the composer popover (preview + live) and opens Settings", async () => {
+    const onOpenSettings = vi.fn();
+    const onUpdateAiConfig = vi.fn();
+    const aiConfig = { ...DEFAULT_AI_CONFIG };
+
+    const { rerender } = render(
+      <TutorProvider
+        aiConfig={aiConfig}
+        examActive={false}
+        onOpenSettings={onOpenSettings}
+        onUpdateAiConfig={onUpdateAiConfig}
+      >
+        <TutorActionBar item={mcq} aiConfig={aiConfig} surfaceLabel="Practice" />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Ask tutor/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Try interactive preview/i }));
+
+    const modelBtn = screen.getByRole("button", { name: /Switch AI model \(Claude Sonnet 4\.5\)/i });
+    fireEvent.click(modelBtn);
+
+    const modelListbox = screen.getByRole("listbox", { name: "Switch AI model" });
+    expect(modelListbox).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("option", { name: /GPT-4\.1/i }));
+    expect(screen.getByRole("button", { name: /Switch AI model \(GPT-4\.1\)/i })).toBeTruthy();
+
+    // Send a prompt and confirm the new assistant turn carries the switched model label.
+    fireEvent.click(screen.getByRole("button", { name: /Clarify question/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Key takeaway")).toBeTruthy();
+    });
+    expect(screen.getAllByText("GPT-4.1").length).toBeGreaterThanOrEqual(2);
+
+    // Open switcher again and verify Settings link works.
+    fireEvent.click(screen.getByRole("button", { name: /Switch AI model \(GPT-4\.1\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Connect live AI in Settings/i }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+
+    // Live provider mode: selecting another configured model updates AIConfig directly.
+    const liveConfig = {
+      ...DEFAULT_AI_CONFIG,
+      activeProviderId: "anthropic-api" as const,
+      configuredProviders: { "anthropic-api": true, "openai-api": true },
+      models: { "anthropic-api": "claude-sonnet-4-5", "openai-api": "gpt-4.1" },
+    };
+    rerender(
+      <TutorProvider
+        aiConfig={liveConfig}
+        examActive={false}
+        onOpenSettings={onOpenSettings}
+        onUpdateAiConfig={onUpdateAiConfig}
+      >
+        <TutorActionBar item={mcq} aiConfig={liveConfig} surfaceLabel="Practice" />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Switch AI model \(Claude Sonnet 4\.5\)/i }));
+    fireEvent.click(screen.getByRole("option", { name: /GPT-4\.1 OpenAI, Balanced/i }));
+    expect(onUpdateAiConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        activeProviderId: "openai-api",
+        models: expect.objectContaining({ "openai-api": "gpt-4.1" }),
+      }),
+    );
+  });
+});
