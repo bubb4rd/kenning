@@ -1,0 +1,425 @@
+import React from "react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Pack, type Grade, type ObjectiveMastery } from "@kenning/core";
+import { MemoryRepository } from "@kenning/storage";
+import { PracticeView } from "../src/PracticeView.tsx";
+import { TEST_AI_CONFIG } from "./fixtures.ts";
+
+function createPracticePack(): Pack {
+  return Pack.parse({
+    id: "practice-test-pack",
+    version: "1.0.0",
+    title: "Practice Test Pack",
+    license: "CC-BY-SA-4.0",
+    certification: { name: "Test Cert", vendor: "Independent" },
+    exams: [
+      {
+        code: "PRC-101",
+        title: "Test Exam PRC-101",
+        blueprint: {
+          maxQuestions: 10,
+          minutes: 30,
+          scale: { min: 100, max: 900 },
+          passingScore: 700,
+          pbqFirst: false,
+          domains: [
+            { id: "1", title: "Networking Fundamentals", weight: 0.6 },
+            { id: "2", title: "Security Operations", weight: 0.4 },
+          ],
+        },
+        objectives: [
+          { id: "1.1", domainId: "1", title: "IP Addressing", summary: "IPv4 and subnetting." },
+          { id: "1.2", domainId: "1", title: "Routing Basics", summary: "Static and dynamic routing." },
+          { id: "2.1", domainId: "2", title: "Incident Response", summary: "Contain and recover." },
+        ],
+      },
+    ],
+    items: [
+      {
+        id: "n-1",
+        type: "mcq.single",
+        objectives: ["1.1"],
+        concepts: ["dhcp"],
+        difficulty: 0.2,
+        provenance: { origin: "kenning_curated", method: "human" },
+        stem: "Q1.1a: Which protocol assigns IPv4 addresses dynamically?",
+        choices: [
+          { id: "a", text: "DHCP", why: "DHCP leases IPv4 addresses." },
+          { id: "b", text: "DNS", why: "DNS resolves hostnames." },
+        ],
+        answer: "a",
+        explanation: "DHCP assigns IP configuration dynamically.",
+      },
+      {
+        id: "n-2",
+        type: "mcq.single",
+        objectives: ["1.1"],
+        concepts: ["arp"],
+        difficulty: 0.5,
+        provenance: { origin: "kenning_curated", method: "human" },
+        stem: "Q1.1b: Which protocol resolves IPv4 to MAC addresses?",
+        choices: [
+          { id: "a", text: "ARP", why: "ARP maps IPv4 to Layer 2 MAC." },
+          { id: "b", text: "NTP", why: "NTP synchronizes time." },
+        ],
+        answer: "a",
+        explanation: "ARP resolves IPv4 addresses to MAC addresses.",
+      },
+      {
+        id: "n-3",
+        type: "mcq.single",
+        objectives: ["1.2"],
+        concepts: ["ospf"],
+        difficulty: 0.4,
+        provenance: { origin: "kenning_curated", method: "human" },
+        stem: "Q1.2a: Which protocol is a link-state interior routing protocol?",
+        choices: [
+          { id: "a", text: "OSPF", why: "OSPF is a link-state IGP." },
+          { id: "b", text: "RIP", why: "RIP is distance-vector." },
+        ],
+        answer: "a",
+        explanation: "OSPF uses Dijkstra SPF on link-state advertisements.",
+      },
+      {
+        id: "n-4",
+        type: "mcq.single",
+        objectives: ["1.2"],
+        concepts: ["bgp"],
+        difficulty: 0.7,
+        provenance: { origin: "kenning_curated", method: "human" },
+        stem: "Q1.2b: Which protocol routes between autonomous systems?",
+        choices: [
+          { id: "a", text: "BGP", why: "BGP is the exterior gateway protocol of the Internet." },
+          { id: "b", text: "STP", why: "STP prevents Layer 2 switching loops." },
+        ],
+        answer: "a",
+        explanation: "BGP exchanges reachability between autonomous systems.",
+      },
+      {
+        id: "s-1",
+        type: "mcq.single",
+        objectives: ["2.1"],
+        concepts: ["containment"],
+        difficulty: 0.3,
+        provenance: { origin: "kenning_curated", method: "human" },
+        stem: "Q2.1a: What stops lateral movement from an infected host first?",
+        choices: [
+          { id: "a", text: "Isolate the host from the network", why: "Network isolation halts spread." },
+          { id: "b", text: "Format the disk immediately", why: "Formatting destroys forensic evidence." },
+        ],
+        answer: "a",
+        explanation: "Isolate the endpoint while preserving volatile evidence.",
+      },
+      {
+        id: "s-2",
+        type: "mcq.single",
+        objectives: ["2.1"],
+        concepts: ["evidence"],
+        difficulty: 0.6,
+        provenance: { origin: "kenning_curated", method: "human" },
+        stem: "Q2.1b: Which evidence is most volatile during triage?",
+        choices: [
+          { id: "a", text: "RAM contents", why: "Memory disappears on power loss." },
+          { id: "b", text: "Archived backup tapes", why: "Offline tapes are non-volatile." },
+        ],
+        answer: "a",
+        explanation: "Collect CPU cache and RAM before disk images.",
+      },
+    ],
+  });
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
+
+describe("PracticeView", () => {
+  it("opens on the Setup screen with topics, expandable subtopics, presets, and memory boosters", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Topics & subtopics")).toBeTruthy();
+    expect(screen.getByText("3 of 3 subtopics selected across 2 topics")).toBeTruthy();
+    expect(screen.getByText("Networking Fundamentals")).toBeTruthy();
+    expect(screen.getByText("Security Operations")).toBeTruthy();
+    expect(screen.getByText("IP Addressing")).toBeTruthy();
+    expect(screen.getByText("Incident Response")).toBeTruthy();
+
+    // All three memory boosters start ON by default.
+    expect(screen.getByRole("switch", { name: /Memory curveballs/i }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("switch", { name: /Auto-retest misses/i }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("switch", { name: /Shuffle choices & variants/i }).getAttribute("aria-checked")).toBe("true");
+
+    // Clear disables Start practice, All re-enables it.
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByText("Select at least one topic or subtopic to start.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Start practice" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "All" }));
+    expect((screen.getByRole("button", { name: "Start practice" }) as HTMLButtonElement).disabled).toBe(false);
+
+    // Search filters visible topics/subtopics and Clear filter restores all.
+    const filterInput = screen.getByLabelText("Filter topics or subtopics");
+    await user.type(filterInput, "Routing");
+    expect(screen.getByText("Routing Basics")).toBeTruthy();
+    expect(screen.queryByText("Incident Response")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Clear filter" }));
+    expect(screen.getByText("Incident Response")).toBeTruthy();
+  });
+
+  it("filters started session to selected subtopics and respects In order sequencing", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    const { container } = render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    // Uncheck domain 2 (Security Operations) and uncheck subtopic 1.2 (Routing Basics), leaving only 1.1.
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByLabelText(/1\.2\s*Routing Basics/i));
+
+    expect(screen.getByText("1 of 3 subtopics selected across 1 topic")).toBeTruthy();
+
+    // Choose In order and turn off variant shuffling so stems and sequence are exact.
+    await user.click(screen.getByRole("radio", { name: "In order" }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    // Queue should contain only the 2 questions from objective 1.1 in ascending difficulty order.
+    const queue = screen.getByRole("complementary", { name: "Session queue" });
+    const rows = within(queue).getAllByRole("button", { name: /Q1\.1/i });
+    expect(rows).toHaveLength(2);
+    expect(within(queue).queryByText(/Q1\.2|Q2\.1/)).toBeNull();
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1a:");
+    expect(within(queue).getByText("In order")).toBeTruthy();
+  });
+
+  it("weaves a Memory curveball from prior missed history outside the chosen focus", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    const latestGrades: Record<string, Grade> = {
+      "s-1": { type: "mcq.single", correct: false, score: 0 },
+    };
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={latestGrades}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    // Focus exclusively on domain 1 (4 items); s-1 from domain 2 was missed earlier and should enter as a curveball.
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    expect(screen.getByText(/~1 curveball/i)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    const queue = screen.getByRole("complementary", { name: "Session queue" });
+    const curveballTag = within(queue).getByText("Curveball");
+    expect(curveballTag).toBeTruthy();
+
+    // Clicking the curveball row in the queue displays the Memory curveball badge.
+    await user.click(curveballTag.closest("button")!);
+    expect(screen.getByText("Memory curveball")).toBeTruthy();
+  });
+
+  it("auto-queues missed questions for a shuffled re-test and supports Setup/Resume + Session complete", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+    const onGraded = vi.fn(async () => {});
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={onGraded}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    // Focus only on objective 1.1 (2 items), In order, no variant shuffle, Auto-retest ON.
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByLabelText(/1\.2\s*Routing Basics/i));
+    await user.click(screen.getByRole("radio", { name: "In order" }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    // Answer Q1.1a incorrectly (DNS instead of DHCP).
+    await user.click(screen.getByRole("radio", { name: /DNS/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+
+    expect(onGraded).toHaveBeenCalledTimes(1);
+    // Auto-retest misses queued 1 item.
+    expect(screen.getByText("1 queued")).toBeTruthy();
+
+    // Return to Setup mid-session and resume — lands directly on the next unanswered question (Q1.1b).
+    await user.click(screen.getByRole("button", { name: "Setup" }));
+    const resumeBtn = screen.getByRole("button", { name: /Resume session \(1\/2\)/i });
+    expect(resumeBtn).toBeTruthy();
+    await user.click(resumeBtn);
+
+    // Answer Q1.1b correctly (ARP).
+    await user.click(screen.getByRole("radio", { name: /ARP/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+
+    // Next advances into the queued shuffled re-test of Q1.1a.
+    await user.click(screen.getByRole("button", { name: /Next question/i }));
+    expect(screen.getByText("Re-test, shuffled")).toBeTruthy();
+
+    // Answer the re-test correctly (DHCP).
+    await user.click(screen.getByRole("radio", { name: /DHCP/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+
+    // Queue is cleared and Session complete card is shown with 2 of 2 right.
+    expect(screen.queryByText("1 queued")).toBeNull();
+    expect(screen.getByText("Session complete")).toBeTruthy();
+    expect(screen.getByText(/2 of 2 right \(100%\)/i)).toBeTruthy();
+  });
+
+  it("shows the Session complete summary card after answering all questions cleanly", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    // Pick only 2.1 (2 items), In order, no variant shuffle.
+    await user.click(screen.getByLabelText(/Select all subtopics in 1\.0 Networking Fundamentals/i));
+    await user.click(screen.getByRole("radio", { name: "In order" }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    // Answer both correctly.
+    await user.click(screen.getByRole("radio", { name: /Isolate the host from the network/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+    await user.click(screen.getByRole("button", { name: /Next question/i }));
+
+    await user.click(screen.getByRole("radio", { name: /RAM contents/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+
+    expect(screen.getByText("Session complete")).toBeTruthy();
+    expect(screen.getByText(/2 of 2 right \(100%\)/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New shuffled round" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Change topics" })).toBeTruthy();
+  });
+
+  it("launches directly into an active session when given an objective launchIntent and Weakest preset targets low-mastery subtopics", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+    const onConsume = vi.fn();
+
+    const masteries: ObjectiveMastery[] = [
+      {
+        packId: pack.id,
+        examCode: "PRC-101",
+        objectiveId: "1.1",
+        score: 0.92,
+        attempts: 5,
+        correctCount: 5,
+        updatedAt: "2026-11-20T00:00:00Z",
+      },
+      {
+        packId: pack.id,
+        examCode: "PRC-101",
+        objectiveId: "2.1",
+        score: 0.35,
+        attempts: 4,
+        correctCount: 1,
+        updatedAt: "2026-11-20T00:00:00Z",
+      },
+    ];
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={masteries}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+        launchIntent={{ token: 1, kind: "objective", objectiveId: "2.1" }}
+        onConsumeLaunchIntent={onConsume}
+      />,
+    );
+
+    expect(onConsume).toHaveBeenCalledTimes(1);
+    const queue = screen.getByRole("complementary", { name: "Session queue" });
+    expect(within(queue).getByText("objective 2.1")).toBeTruthy();
+
+    // Open Setup and click Weakest — should select objective 2.1 (35% mastery).
+    await user.click(screen.getByRole("button", { name: "Setup" }));
+    await user.click(screen.getByRole("button", { name: "Weakest" }));
+    expect(screen.getByText("1 of 3 subtopics selected across 1 topic")).toBeTruthy();
+  });
+});

@@ -1,38 +1,23 @@
 import React, { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  canProduceVariant,
   checkPack,
-  createItemVariant,
-  findSiblingItem,
-  IS_PBQ,
   isNoAiPack,
   isReviewDue,
-  itemPrompt,
-  normalizeObjectiveId,
   Pack,
   primaryDomainForItem,
-  provenanceLabel,
-  selectNextAdaptiveItem,
-  TYPE_LABEL,
-  type AnyResponse,
   type ExamSession,
   type Grade,
-  type Item,
-  type ItemType,
   type ObjectiveMastery,
-  type Origin,
   type ReviewCard,
 } from "@kenning/core";
 import { PROVIDER_CATALOG, type AIConfig } from "@kenning/ai";
-import { syncBundledPack, type ItemReportInput, type Repository } from "@kenning/storage";
+import { syncBundledPack, type Repository } from "@kenning/storage";
 import {
   AlertCircleIcon,
   BookOpenIcon,
   Button,
   CardsIcon,
-  CelebrationBurst,
   ChartLineIcon,
-  CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ChevronUpDownIcon,
@@ -40,39 +25,34 @@ import {
   Emblem,
   emblemForPack,
   FileTextIcon,
-  FlagIcon,
   GearIcon,
   isOfficialPack,
-  ItemView,
   Kbd,
   KenningEmblem,
   LibraryIcon,
-  MasteryRing,
   MessageIcon,
   PencilIcon,
-  RefreshIcon,
   SearchIcon,
-  Segmented,
   Select,
   ShieldCheckIcon,
   SidebarIcon,
   StatusBadge,
-  StreakPill,
   SunIcon,
   TargetIcon,
   TimerIcon,
   Tooltip,
   WifiOffIcon,
-  type RetryActions,
 } from "@kenning/ui";
 import { loadAIConfig, saveAIConfig } from "./aiRuntime.ts";
 import { loadBundledPacks } from "./bundledPacks.ts";
-import { objectiveGroups, ORIGIN_SHORT } from "./pickerOptions.tsx";
+import {
+  PracticeView,
+  type PracticeActiveSession,
+  type PracticeLaunchIntent,
+} from "./PracticeView.tsx";
 import { BrandGlyph, BrandSvgDefs, PROVIDER_TO_BRAND } from "./ProviderBrandLogos.tsx";
 import { TodayView } from "./TodayView.tsx";
 import { openRepository, type StorageHandle } from "./storage.ts";
-import { TutorDrawer } from "./TutorDrawer.tsx";
-import { useRephrase } from "./useRephrase.ts";
 
 const DrillView = lazy(() => import("./DrillView.tsx").then((m) => ({ default: m.DrillView })));
 const ExamMode = lazy(() => import("./ExamMode.tsx").then((m) => ({ default: m.ExamMode })));
@@ -101,16 +81,6 @@ export type AppTab =
   | "library"
   | "author"
   | "settings";
-
-type SourceFilter = "all" | Origin;
-
-const REPORT_REASONS: Array<{ value: ItemReportInput["reason"]; label: string }> = [
-  { value: "wrong_answer", label: "Wrong answer key" },
-  { value: "ambiguous", label: "Ambiguous wording" },
-  { value: "outdated", label: "Outdated content" },
-  { value: "typo", label: "Typo" },
-  { value: "other", label: "Other" },
-];
 
 /** The sidebar switcher picks a pack and one of its exams in one go. */
 const PACK_EXAM_SEP = "::";
@@ -676,60 +646,25 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const paletteOpenRef = useRef(paletteOpen);
   paletteOpenRef.current = paletteOpen;
 
-  const [source, setSource] = useState<SourceFilter>("all");
-  const [objectiveFilter, setObjectiveFilter] = useState<string>("all");
   const [results, setResults] = useState<Record<string, Grade>>({});
-  const [lastPracticeAttempt, setLastPracticeAttempt] = useState<{
-    itemId: string;
-    grade: Grade;
-    response: AnyResponse;
-  } | null>(null);
   const [masteriesByExam, setMasteriesByExam] = useState<Record<string, ObjectiveMastery[]>>({});
   const [sessions, setSessions] = useState<ExamSession[]>([]);
   const [reviewSchedule, setReviewSchedule] = useState<ReviewCard[]>([]);
-  // Which pack/exam the loaded history belongs to, so Practice can open on the first unsolved question.
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  const practiceStartRef = useRef<string | null>(null);
   const [aiConfig, setAiConfig] = useState<AIConfig>(() => loadAIConfig());
+
+  const [practiceLaunchIntent, setPracticeLaunchIntent] = useState<PracticeLaunchIntent | null>(null);
+  const practiceLaunchTokenRef = useRef(0);
+  const [practiceSessionsByScope, setPracticeSessionsByScope] = useState<
+    Record<string, PracticeActiveSession | null>
+  >({});
 
   const updateAiConfig = useCallback((next: AIConfig) => {
     setAiConfig(next);
     saveAIConfig(next);
   }, []);
 
-  // Adaptive practice & variant tracking
-  const [recentPractice, setRecentPractice] = useState<Array<{ id: string; type: ItemType }>>([]);
-  const [adaptiveReason, setAdaptiveReason] = useState<string | null>(null);
-  const [variantSeed, setVariantSeed] = useState<number | null>(null);
-  const [practiceStreak, setPracticeStreak] = useState(0);
-  const [practiceBurstKey, setPracticeBurstKey] = useState(0);
-  const [practiceAutoFocus, setPracticeAutoFocus] = useState(false);
-  const [retestQueue, setRetestQueue] = useState<Array<{ itemId: string; dueAfter: number; seed: number }>>([]);
-  const [visitedSiblings, setVisitedSiblings] = useState<string[]>([]);
-  const rephrase = useRephrase(aiConfig);
-  const resetRephrase = rephrase.reset;
-
-  // Report issue UI state
-  const [reportOpen, setReportOpen] = useState(false);
-  const [reportReason, setReportReason] = useState<ItemReportInput["reason"]>("ambiguous");
-  const [reportNote, setReportNote] = useState("");
-  const [reportStatus, setReportStatus] = useState<string | null>(null);
-  const reportTriggerRef = useRef<HTMLButtonElement>(null);
-  const reportFormRef = useRef<HTMLFormElement>(null);
-
-  const itemOpenedAt = useRef<number>(Date.now());
-  const pendingVariantSeedRef = useRef<number | null>(null);
-
-  // Focus the first control when opening the inline issue-report form.
-  useEffect(() => {
-    if (!reportOpen) return;
-    const raf = requestAnimationFrame(() => {
-      reportFormRef.current?.querySelector<HTMLElement>("button, select, input")?.focus();
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [reportOpen]);
-
-  // Reset exam/filter when pack changes.
+  // Reset exam selection when pack changes.
   useEffect(() => {
     const requested = requestedExamRef.current;
     requestedExamRef.current = null;
@@ -738,37 +673,14 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     if (pack.id === savedPrefs.packId) pendingExamRef.current = null;
     if (requested !== null && pack.exams.some((e) => e.code === requested)) setActiveExamCode(requested);
     else setActiveExamCode(restore ? wanted : pack.exams[0]!.code);
-    setSource("all");
-    setObjectiveFilter("all");
-    setAdaptiveReason(null);
-    setRecentPractice([]);
-    setPracticeStreak(0);
-    setPracticeBurstKey(0);
-    setRetestQueue([]);
-    setVisitedSiblings([]);
-    setLastPracticeAttempt(null);
-    resetRephrase();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pack.exams is derived from pack.id
-  }, [pack.id, resetRephrase]);
+  }, [pack.id]);
 
   // Reopen on the same pack, exam and sidebar state next launch.
   useEffect(() => {
     if (!storage) return;
     saveUiPrefs({ packId: pack.id, examCode: exam.code, sidebarCollapsed });
   }, [storage, pack.id, exam.code, sidebarCollapsed]);
-
-  // Reset objective filter when exam changes.
-  useEffect(() => {
-    setObjectiveFilter("all");
-    setAdaptiveReason(null);
-    setRecentPractice([]);
-    setPracticeStreak(0);
-    setPracticeBurstKey(0);
-    setRetestQueue([]);
-    setVisitedSiblings([]);
-    setLastPracticeAttempt(null);
-    resetRephrase();
-  }, [exam.code, resetRephrase]);
 
   // Global keyboard shortcuts (Cmd/Ctrl+K palette, Cmd/Ctrl+\ sidebar, Cmd/Ctrl+[ / ] history, Cmd/Ctrl+1..9 and Cmd/Ctrl+, tabs)
   useEffect(() => {
@@ -883,280 +795,38 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     [pack, exam],
   );
 
-  const items = useMemo(
-    () =>
-      examItems
-        .filter((i) => source === "all" || i.provenance.origin === source)
-        .filter(
-          (i) =>
-            objectiveFilter === "all" ||
-            i.objectives.some((ref) => normalizeObjectiveId(exam, ref) === objectiveFilter),
-        )
-        .sort((a, b) => Number(IS_PBQ[b.type]) - Number(IS_PBQ[a.type])),
-    [examItems, exam, source, objectiveFilter],
-  );
-
-  const [selectedId, setSelectedId] = useState(items[0]?.id);
-  const selected = items.find((i) => i.id === selectedId) ?? items[0];
-  // Keyed by the selected item's id, so a rewrite can never render on a different question.
-  const rephrasedItem = rephrase.rewriteFor(selected?.id);
-  const renderedItem: Item | undefined = useMemo(() => {
-    if (rephrasedItem) return rephrasedItem;
-    return selected && variantSeed !== null ? createItemVariant(selected, variantSeed) : selected;
-  }, [selected, variantSeed, rephrasedItem]);
-  const origins = [...new Set(examItems.map((i) => i.provenance.origin))];
-  const objectiveCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of examItems) {
-      if (source !== "all" && item.provenance.origin !== source) continue;
-      for (const ref of item.objectives) {
-        const id = normalizeObjectiveId(exam, ref);
-        if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
-      }
-    }
-    return counts;
-  }, [examItems, exam, source]);
-  const sourceCount = source === "all" ? examItems.length : examItems.filter((i) => i.provenance.origin === source).length;
-
-  // Once this exam's history has loaded, start Practice on the first unseen question
-  // (falling back to the first unsolved question) instead of question 1 every launch.
-  // Runs once per pack/exam; later picks are the learner's.
-  useEffect(() => {
-    const key = `${pack.id}:${exam.code}`;
-    if (loadedKey !== key || practiceStartRef.current === key) return;
-    practiceStartRef.current = key;
-    const firstOpen = items.find((i) => !results[i.id]) ?? items.find((i) => !results[i.id]?.correct);
-    const untouched = selectedId === items[0]?.id || !items.some((i) => i.id === selectedId);
-    if (firstOpen && untouched) setSelectedId(firstOpen.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately keyed on the load, not on every answer
-  }, [loadedKey, pack.id, exam.code]);
-
-  const solvedPracticeIds = useMemo(
-    () =>
-      new Set(
-        Object.entries(results)
-          .filter(([, g]) => g.correct)
-          .map(([id]) => id),
-      ),
-    [results],
-  );
-
-  const practiceSibling = useMemo(() => {
-    if (!selected) return null;
-    const exclude = new Set(visitedSiblings);
-    return (
-      findSiblingItem(selected, items, { exam, excludeIds: exclude, solvedIds: solvedPracticeIds }) ??
-      findSiblingItem(selected, examItems, { exam, excludeIds: exclude, solvedIds: solvedPracticeIds }) ??
-      findSiblingItem(selected, examItems, { exam, solvedIds: solvedPracticeIds })
-    );
-  }, [selected, items, examItems, exam, visitedSiblings, solvedPracticeIds]);
-
-  const dueRetests = useMemo(
-    () =>
-      retestQueue.filter(
-        (entry) => entry.dueAfter <= 0 && entry.itemId !== selected?.id && examItems.some((i) => i.id === entry.itemId),
-      ),
-    [retestQueue, selected?.id, examItems],
-  );
-
   const dueCount = useMemo(() => {
     const examItemIds = new Set(examItems.map((i) => i.id));
     return reviewSchedule.filter((c) => examItemIds.has(c.itemId) && isReviewDue(c)).length;
   }, [reviewSchedule, examItems]);
 
-  useEffect(() => {
-    itemOpenedAt.current = Date.now();
-    setVariantSeed(pendingVariantSeedRef.current);
-    pendingVariantSeedRef.current = null;
-    setLastPracticeAttempt(null);
-    resetRephrase();
-    setReportOpen(false);
-    setReportNote("");
-    setReportStatus(null);
-  }, [selected?.id, resetRephrase]);
-
-  const openRetestItem = (entry: { itemId: string; seed: number }) => {
-    setRetestQueue((q) => q.filter((x) => x.itemId !== entry.itemId));
-    if (!items.some((i) => i.id === entry.itemId)) {
-      setSource("all");
-      setObjectiveFilter("all");
-    }
-    pendingVariantSeedRef.current = entry.seed;
-    setVariantSeed(entry.seed);
-    resetRephrase();
-    setPracticeAutoFocus(true);
-    setSelectedId(entry.itemId);
-    setAdaptiveReason("Re-test · shuffled variant of a missed question");
-  };
-
-  const handlePracticeGraded = async (g: Grade, response: AnyResponse) => {
-    if (!selected) return;
-    const wasSolved = Boolean(results[selected.id]?.correct);
-    const nextStreak = g.correct ? practiceStreak + 1 : 0;
-    const completedSet =
-      g.correct &&
-      !wasSolved &&
-      items.length > 1 &&
-      items.every((i) => (i.id === selected.id ? true : Boolean(results[i.id]?.correct)));
-    setPracticeStreak(nextStreak);
-    if (completedSet || nextStreak === 3 || (nextStreak >= 5 && nextStreak % 5 === 0)) {
-      setPracticeBurstKey((k) => k + 1);
-    }
-    setRetestQueue((prev) =>
-      prev
-        .filter((entry) => !(g.correct && entry.itemId === selected.id))
-        .map((entry) => (entry.itemId === selected.id ? entry : { ...entry, dueAfter: Math.max(0, entry.dueAfter - 1) })),
-    );
-    setResults((r) => ({ ...r, [selected.id]: g }));
-    setLastPracticeAttempt({ itemId: (renderedItem ?? selected).id, grade: g, response });
-    setRecentPractice((prev) => [...prev.slice(-49), { id: selected.id, type: selected.type }]);
-    if (!storage) return;
-    const elapsedMs = Math.max(0, Date.now() - itemOpenedAt.current);
-    await storage.repo.recordResponse({
-      pack,
-      examCode: exam.code,
-      item: selected,
-      mode: "practice",
-      response,
-      grade: g,
-      elapsedMs,
-    });
-    await refreshPackData(storage.repo, pack, exam.code);
-  };
-
-  const pickAdaptiveNext = () => {
-    if (dueRetests.length > 0) {
-      openRetestItem(dueRetests[0]!);
-      return;
-    }
-    const masteries = masteriesByExam[exam.code] ?? [];
-    const pick = selectNextAdaptiveItem(exam, items, masteries, recentPractice, undefined, {
-      latestGrades: results,
-      reviewCards: reviewSchedule,
-      currentItemId: selected?.id,
-    });
-    if (!pick) return;
-    if (results[pick.item.id] && canProduceVariant(pick.item)) {
-      const seed = Date.now() + 31;
-      if (pick.item.id === selected?.id) {
-        setVariantSeed(seed);
-      } else {
-        pendingVariantSeedRef.current = seed;
-      }
-    }
-    resetRephrase();
-    setPracticeAutoFocus(true);
-    setSelectedId(pick.item.id);
-    setAdaptiveReason(pick.reason);
-  };
-
-  // Next walks the filtered queue to the first unseen question, then unsolved, wrapping at the end.
-  const goNextQuestion = () => {
-    if (dueRetests.length > 0) {
-      openRetestItem(dueRetests[0]!);
-      return;
-    }
-    if (!selected || items.length < 2) return;
-    const idx = items.findIndex((i) => i.id === selected.id);
-    const order = [...items.slice(idx + 1), ...items.slice(0, Math.max(0, idx))];
-    const next = order.find((i) => !results[i.id]) ?? order.find((i) => !results[i.id]?.correct) ?? order[0];
-    if (!next) return;
-    if (results[next.id] && canProduceVariant(next)) {
-      pendingVariantSeedRef.current = Date.now() + 37;
-    }
-    resetRephrase();
-    setPracticeAutoFocus(true);
-    setSelectedId(next.id);
-    setAdaptiveReason(null);
-  };
-
   const practiceObjective = useCallback(
     (objectiveId: string) => {
       guardExamNav(`Practice (${objectiveId})`, () => {
-        setObjectiveFilter(objectiveId);
-        setSource("all");
-        setAdaptiveReason(null);
+        practiceLaunchTokenRef.current += 1;
+        setPracticeLaunchIntent({
+          token: practiceLaunchTokenRef.current,
+          kind: "objective",
+          objectiveId,
+        });
         setTab("practice");
       });
     },
     [guardExamNav, setTab],
   );
 
-  // Keep the current question visible in the queue when Next or Adaptive next jumps around.
-  const queueRef = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    const list = queueRef.current;
-    const row = list?.querySelector<HTMLElement>(".queue-item.is-current");
-    if (!list || !row) return;
-    const top = row.offsetTop - list.offsetTop;
-    const visible = top >= list.scrollTop && top + row.offsetHeight <= list.scrollTop + list.clientHeight;
-    if (!visible) list.scrollTop = Math.max(0, top - (list.clientHeight - row.offsetHeight) / 2);
-  }, [selected?.id, tab]);
-
-  const handlePracticeTrySibling = () => {
-    if (!selected || !practiceSibling) return;
-    setVisitedSiblings((prev) => [...prev.slice(-12), selected.id, practiceSibling.item.id]);
-    if (!items.some((i) => i.id === practiceSibling.item.id)) {
-      setSource("all");
-      setObjectiveFilter("all");
-    }
-    const seed = Date.now() + 53;
-    pendingVariantSeedRef.current = seed;
-    setVariantSeed(seed);
-    resetRephrase();
-    setPracticeAutoFocus(true);
-    setSelectedId(practiceSibling.item.id);
-    setAdaptiveReason(practiceSibling.reason);
-  };
-
-  const handlePracticeQueueRetest = () => {
-    if (!selected) return;
-    setRetestQueue((prev) => {
-      if (prev.some((e) => e.itemId === selected.id)) return prev;
-      return [...prev, { itemId: selected.id, dueAfter: 2, seed: Date.now() + 89 }];
-    });
-  };
-
-  const handlePracticeRephrase = (target: Item) => {
-    void rephrase.request(target, () => {
-      itemOpenedAt.current = Date.now();
-    });
-  };
-
-  const practiceRetryActions: RetryActions | undefined = selected
-    ? {
-        siblingReason: practiceSibling?.reason,
-        onTrySibling: practiceSibling ? handlePracticeTrySibling : undefined,
-        retestQueued: retestQueue.some((e) => e.itemId === selected.id),
-        onRetestLater: handlePracticeQueueRetest,
-        onRephrase: rephrase.canRephrase(selected) ? () => handlePracticeRephrase(selected) : undefined,
-        rephrasing: rephrase.isPending(selected.id),
-        rephraseError: rephrase.errorFor(selected.id),
-      }
-    : undefined;
-
-  const closeReportForm = () => {
-    setReportOpen(false);
-    requestAnimationFrame(() => reportTriggerRef.current?.focus());
-  };
-
-  const handleReportSubmit = async () => {
-    if (!storage || !selected || !reportNote.trim()) return;
-    try {
-      await storage.repo.reportItem({
-        packId: pack.id,
-        itemId: selected.id,
-        reason: reportReason,
-        note: reportNote.trim(),
+  const openPracticeItem = useCallback(
+    (itemId: string) => {
+      practiceLaunchTokenRef.current += 1;
+      setPracticeLaunchIntent({
+        token: practiceLaunchTokenRef.current,
+        kind: "item",
+        itemId,
       });
-      setReportNote("");
-      setReportOpen(false);
-      setReportStatus("Issue logged locally.");
-      requestAnimationFrame(() => reportTriggerRef.current?.focus());
-    } catch {
-      setReportStatus("Could not save report. Please try again.");
-    }
-  };
+      setTab("practice");
+    },
+    [setTab],
+  );
 
   const handlePackInstalled = async (installed: Pack) => {
     setPacks((prev) => {
@@ -1273,9 +943,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     tab === "exam" ||
     tab === "library" ||
     tab === "author";
-  const practiceSolvedCount = items.filter((i) => results[i.id]?.correct).length;
-  const practiceSolvedPct = items.length > 0 ? practiceSolvedCount / items.length : 0;
-  const canVariantSelected = Boolean(selected && canProduceVariant(selected));
+  const practiceScopeKey = `${pack.id}:${exam.code}`;
 
   useEffect(() => {
     document.title = `${currentNav.label} — ${pack.title} · Kenning`;
@@ -1619,292 +1287,27 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               )}
 
               {tab === "practice" && (
-                <div className="practice-screen">
-                  <header className="screen-head">
-                    <div>
-                      <h1 className="screen-title">Practice</h1>
-                      <p className="screen-sub">
-                        {items.length === 0
-                          ? `0 questions match these filters${objectiveFilter === "all" ? "" : ` (objective ${objectiveFilter})`}`
-                          : adaptiveReason
-                            ? `Picked for you: ${adaptiveReason}`
-                            : `Question ${Math.max(1, items.findIndex((i) => i.id === selected?.id) + 1)} of ${items.length}${
-                                objectiveFilter === "all" ? "" : `, objective ${objectiveFilter}`
-                              }`}
-                      </p>
-                    </div>
-                    <div className="head-actions">
-                      <StreakPill streak={practiceStreak} />
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon={<TargetIcon size={14} />}
-                        disabled={items.length === 0 && dueRetests.length === 0}
-                        onClick={pickAdaptiveNext}
-                      >
-                        Adaptive next
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon={<RefreshIcon size={14} />}
-                        disabled={!canVariantSelected}
-                        onClick={() => {
-                          resetRephrase();
-                          setVariantSeed((s) => (s === null ? Date.now() : s + 17));
-                        }}
-                        title={
-                          canVariantSelected
-                            ? "Shuffle choices or re-roll firewall subnets"
-                            : "Variants aren't available for this question type"
-                        }
-                      >
-                        New variant
-                      </Button>
-                      {rephrasedItem ? (
-                        <StatusBadge status="info" label="AI rephrased" />
-                      ) : (
-                        variantSeed !== null && <StatusBadge status="info" label="Variant" />
-                      )}
-                      {retestQueue.length > 0 && (
-                        <StatusBadge
-                          status="learning"
-                          label={`${retestQueue.length} queued`}
-                          title="Missed questions scheduled to come back shuffled"
-                        />
-                      )}
-                    </div>
-                  </header>
-
-                  {dueRetests.length > 0 && (
-                    <div className="retest-banner" role="status">
-                      <span className="retest-banner-copy">
-                        <TimerIcon size={15} />
-                        <span>
-                          <strong>
-                            {dueRetests.length} missed question{dueRetests.length === 1 ? "" : "s"}
-                          </strong>{" "}
-                          ready for a shuffled re-test
-                        </span>
-                      </span>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        className="btn-next-pop"
-                        onClick={() => openRetestItem(dueRetests[0]!)}
-                      >
-                        Re-test now
-                      </Button>
-                    </div>
-                  )}
-
-                  <div className="practice-layout">
-                    <div className="practice-main stage-celebrate-host">
-                      <CelebrationBurst
-                        active={practiceBurstKey > 0}
-                        triggerKey={practiceBurstKey}
-                        tone="mixed"
-                        count={26}
-                        spread={1.05}
-                      />
-                      {selected && renderedItem ? (
-                        <>
-                          <ItemView
-                            key={`${renderedItem.id}-${variantSeed ?? "base"}`}
-                            item={renderedItem}
-                            streak={practiceStreak}
-                            retryActions={practiceRetryActions}
-                            onGraded={(g, r) => void handlePracticeGraded(g, r)}
-                            hotkeys={singleKeyShortcuts}
-                            autoFocusStem={practiceAutoFocus}
-                            onNext={items.length > 1 || dueRetests.length > 0 ? goNextQuestion : undefined}
-                            nextLabel={dueRetests.length > 0 ? "Re-test a miss" : "Next question"}
-                          />
-                          <TutorDrawer
-                            key={`tutor-${renderedItem.id}`}
-                            item={renderedItem}
-                            aiConfig={aiConfig}
-                            lastGrade={lastPracticeAttempt?.itemId === renderedItem.id ? lastPracticeAttempt.grade : null}
-                            lastResponse={
-                              lastPracticeAttempt?.itemId === renderedItem.id ? lastPracticeAttempt.response : null
-                            }
-                            onOpenSettings={() => requestTab("settings")}
-                          />
-                          <div className="report-bar">
-                            {!reportOpen ? (
-                              <Button
-                                ref={reportTriggerRef}
-                                variant="quiet"
-                                size="sm"
-                                icon={<FlagIcon size={13} />}
-                                onClick={() => setReportOpen(true)}
-                              >
-                                Report an issue with this item
-                              </Button>
-                            ) : (
-                              <form
-                                ref={reportFormRef}
-                                className="report-form sheet-compact"
-                                onSubmit={(e) => {
-                                  e.preventDefault();
-                                  void handleReportSubmit();
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Escape") {
-                                    e.preventDefault();
-                                    closeReportForm();
-                                  }
-                                }}
-                              >
-                                <Select
-                                  aria-label="Issue reason"
-                                  className="report-reason"
-                                  value={reportReason}
-                                  options={REPORT_REASONS}
-                                  onChange={setReportReason}
-                                />
-                                <input
-                                  aria-label="Issue details"
-                                  placeholder="Briefly describe the issue…"
-                                  value={reportNote}
-                                  onChange={(e) => setReportNote(e.target.value)}
-                                />
-                                <Button type="submit" variant="primary" size="sm" disabled={!reportNote.trim()}>
-                                  Save report
-                                </Button>
-                                <Button variant="quiet" size="sm" onClick={closeReportForm}>
-                                  Cancel
-                                </Button>
-                              </form>
-                            )}
-                            <span className="k-muted-text" role="status" aria-live="polite">
-                              {reportStatus ?? ""}
-                            </span>
-                          </div>
-                        </>
-                      ) : (
-                        <section className="sheet">
-                          <p className="k-muted-text">No items match these filters.</p>
-                        </section>
-                      )}
-                    </div>
-
-                    <aside className="practice-rail" aria-label="Question queue and filters">
-                      <div className="rail-head">
-                        <div>
-                          <span className="rail-title">Questions</span>
-                          <div className="rail-sub tabular">
-                            {practiceSolvedCount} of {items.length} solved
-                          </div>
-                        </div>
-                        <MasteryRing
-                          value={practiceSolvedPct}
-                          size={36}
-                          stroke={3.5}
-                          tone="cobalt"
-                          ariaLabel={`${practiceSolvedCount} of ${items.length} questions solved (${Math.round(practiceSolvedPct * 100)}%)`}
-                        />
-                      </div>
-
-                      <div className="rail-filters">
-                        {/* One origin means "All" and that origin are the same list, so there is nothing to switch. */}
-                        {origins.length > 1 && (
-                          <div className="field-label">
-                            <span>Source</span>
-                            {origins.length <= 3 ? (
-                              <Segmented
-                                size="sm"
-                                label="Source"
-                                value={source}
-                                onChange={setSource}
-                                options={[
-                                  { value: "all" as SourceFilter, label: "All" },
-                                  ...origins.map((o) => ({ value: o as SourceFilter, label: ORIGIN_SHORT[o] })),
-                                ]}
-                              />
-                            ) : (
-                              <Select
-                                size="sm"
-                                aria-label="Source"
-                                value={source}
-                                onChange={setSource}
-                                options={[
-                                  { value: "all" as SourceFilter, label: "All sources" },
-                                  ...origins.map((o) => ({
-                                    value: o as SourceFilter,
-                                    label: provenanceLabel({ origin: o, method: "human" }).badge,
-                                  })),
-                                ]}
-                              />
-                            )}
-                          </div>
-                        )}
-
-                        <label className="field-label">
-                          <span>Objective</span>
-                          <Select
-                            size="sm"
-                            aria-label="Objective"
-                            value={objectiveFilter}
-                            onChange={setObjectiveFilter}
-                            options={[
-                              {
-                                value: "all",
-                                label: "All objectives",
-                                meta: <span className="tabular">{sourceCount}</span>,
-                              },
-                              ...objectiveGroups(exam, {
-                                meta: (id) => <span className="tabular">{objectiveCounts.get(id) ?? 0}</span>,
-                              }),
-                            ]}
-                          />
-                        </label>
-                      </div>
-
-                      <ul
-                        ref={queueRef}
-                        className="item-list"
-                        data-tells-ok="clipped-text each row previews the question's opening; the full question opens beside it on click"
-                      >
-                        {items.map((i, idx) => {
-                          const g = results[i.id];
-                          const isCurrent = i.id === selected?.id;
-                          return (
-                            <li key={i.id}>
-                              <button
-                                type="button"
-                                className={`queue-item ${isCurrent ? "is-current" : ""}`}
-                                aria-current={isCurrent ? "true" : undefined}
-                                onClick={() => {
-                                  setPracticeAutoFocus(true);
-                                  setSelectedId(i.id);
-                                  setAdaptiveReason(null);
-                                }}
-                              >
-                                <span className="queue-idx tabular">{idx + 1}</span>
-                                <span className="queue-body">
-                                  <span className="queue-type">
-                                    {TYPE_LABEL[i.type]}
-                                    <span className="queue-obj tabular">{i.objectives.join(", ")}</span>
-                                  </span>
-                                  <span className="queue-prompt" title={itemPrompt(i)}>
-                                    {itemPrompt(i)}
-                                  </span>
-                                </span>
-                                {g && (
-                                  <span className={`queue-mark tabular ${g.correct ? "is-pass" : "is-fail"}`}>
-                                    <span className="k-sr">{g.correct ? "Correct" : "Incorrect, "}</span>
-                                    {g.correct ? <CheckIcon size={13} /> : `${Math.round(g.score * 100)}%`}
-                                  </span>
-                                )}
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </aside>
-                  </div>
-                </div>
+                <PracticeView
+                  key={`practice-${practiceScopeKey}`}
+                  pack={pack}
+                  examCode={exam.code}
+                  masteries={masteriesByExam[exam.code] ?? []}
+                  latestGrades={results}
+                  reviewSchedule={reviewSchedule}
+                  aiConfig={aiConfig}
+                  repo={storage?.repo ?? null}
+                  singleKeyShortcuts={singleKeyShortcuts}
+                  launchIntent={practiceLaunchIntent}
+                  onConsumeLaunchIntent={() => setPracticeLaunchIntent(null)}
+                  initialSession={practiceSessionsByScope[practiceScopeKey] ?? null}
+                  onSessionChange={(nextSession) =>
+                    setPracticeSessionsByScope((prev) => ({ ...prev, [practiceScopeKey]: nextSession }))
+                  }
+                  onGraded={async () => {
+                    if (storage) await refreshPackData(storage.repo, pack, exam.code);
+                  }}
+                  onOpenSettings={() => requestTab("settings")}
+                />
               )}
 
               <Suspense
@@ -2015,12 +1418,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                       setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
                     }}
                     onPackDeleted={handlePackDeleted}
-                    onOpenItem={(itemId) => {
-                      setObjectiveFilter("all");
-                      setSource("all");
-                      setSelectedId(itemId);
-                      setTab("practice");
-                    }}
+                    onOpenItem={openPracticeItem}
                     onOpenSettings={() => requestTab("settings")}
                   />
                 )}
@@ -2031,9 +1429,8 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     pack={pack}
                     examCode={exam.code}
                     repo={storage.repo}
-                    onPackUpdated={async (updated, createdId) => {
+                    onPackUpdated={async (updated) => {
                       setPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-                      setSelectedId(createdId);
                     }}
                   />
                 )}
