@@ -15,12 +15,9 @@ function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-/**
- * Open the local storage backend.
- * Uses SQLite via @tauri-apps/plugin-sql inside Tauri, and falls back to
- * localStorage-backed MemoryRepository when developing in a plain browser.
- */
-export async function openRepository(): Promise<StorageHandle> {
+let pendingOpen: Promise<StorageHandle> | null = null;
+
+async function openRepositoryOnce(): Promise<StorageHandle> {
   if (isTauriRuntime()) {
     try {
       const { default: Database } = await import("@tauri-apps/plugin-sql");
@@ -46,4 +43,21 @@ export async function openRepository(): Promise<StorageHandle> {
   });
   await repo.init();
   return { repo, backend: "localStorage" };
+}
+
+/**
+ * Open the local storage backend.
+ * Uses SQLite via @tauri-apps/plugin-sql inside Tauri, and falls back to
+ * localStorage-backed MemoryRepository when developing in a plain browser.
+ * Coalesces concurrent/repeated calls (e.g. React StrictMode double-mount)
+ * so initialization, migrations, and serialized writes share one instance.
+ */
+export function openRepository(): Promise<StorageHandle> {
+  if (!pendingOpen) {
+    pendingOpen = openRepositoryOnce().catch((err) => {
+      pendingOpen = null;
+      throw err;
+    });
+  }
+  return pendingOpen;
 }

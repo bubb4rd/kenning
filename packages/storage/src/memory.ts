@@ -37,11 +37,15 @@ export interface MemorySnapshot {
   packs: Record<string, { pack: Pack; installedAt: string }>;
   responses: StoredResponse[];
   mastery: Record<string, ObjectiveMastery>;
-  conceptMastery: Record<string, ConceptMastery>;
+  conceptMastery?: Record<string, ConceptMastery>;
   reviews: Record<string, ReviewCard>;
   examSessions: Record<string, ExamSession>;
   reports: ItemReport[];
   bundledSync?: Record<string, BundledSyncEntry>;
+}
+
+interface MemoryState extends MemorySnapshot {
+  conceptMastery: Record<string, ConceptMastery>;
 }
 
 export interface KeyValueStore {
@@ -59,7 +63,7 @@ function makeId(prefix: string): string {
  * Used in browser dev mode (`pnpm dev`) when Tauri's SQLite plugin isn't present.
  */
 export class MemoryRepository implements Repository {
-  private state: MemorySnapshot = {
+  private state: MemoryState = {
     packs: {},
     responses: [],
     mastery: {},
@@ -85,11 +89,14 @@ export class MemoryRepository implements Repository {
       const parsed = JSON.parse(raw) as Partial<MemorySnapshot>;
       this.state = {
         packs: parsed.packs ?? {},
-        responses: (parsed.responses ?? []).map((r) => ({
-          ...r,
-          hintUsed: Boolean(r.hintUsed),
-          eliminatedCount: Number(r.eliminatedCount ?? 0),
-        })),
+        responses: (parsed.responses ?? []).map((r) => {
+          const elim = Number(r.eliminatedCount ?? 0);
+          return {
+            ...r,
+            hintUsed: Boolean(r.hintUsed),
+            eliminatedCount: Number.isFinite(elim) ? Math.max(0, Math.floor(elim)) : 0,
+          };
+        }),
         mastery: parsed.mastery ?? {},
         conceptMastery: parsed.conceptMastery ?? {},
         reviews: parsed.reviews ?? {},

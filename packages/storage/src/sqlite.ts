@@ -41,6 +41,7 @@ export interface SnapshotImportCounts {
   packs: number;
   responses: number;
   mastery: number;
+  conceptMastery: number;
   reviews: number;
   examSessions: number;
   reports: number;
@@ -50,6 +51,12 @@ const CONCEPT_MISS_WINDOW_MS = 14 * 86_400_000;
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function finiteOr(value: unknown, fallback: number): number {
+  if (value === null || value === undefined || value === "") return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
 }
 
 function defaultRatingFor(score: number, attempts: number): number {
@@ -653,16 +660,19 @@ export class SqliteRepository implements Repository {
         score,
         attempts,
         correctCount: Number(r.correct_count),
-        rating: r.rating != null ? Number(r.rating) : defaultRatingFor(score, attempts),
-        rd: r.rd != null ? Number(r.rd) : defaultRdFor(attempts),
-        volatility: r.volatility != null ? Number(r.volatility) : GLICKO_DEFAULT_VOLATILITY,
-        fluency: r.fluency != null ? Number(r.fluency) : 0.5,
+        rating: finiteOr(r.rating, defaultRatingFor(score, attempts)),
+        rd: finiteOr(r.rd, defaultRdFor(attempts)),
+        volatility: finiteOr(r.volatility, GLICKO_DEFAULT_VOLATILITY),
+        fluency: finiteOr(r.fluency, 0.5),
         updatedAt: r.updated_at,
       };
     });
   }
 
   async upsertMastery(mastery: ObjectiveMastery): Promise<void> {
+    const score = finiteOr(mastery.score, 0.5);
+    const attempts = Math.max(0, Math.floor(finiteOr(mastery.attempts, 0)));
+    const correctCount = Math.max(0, Math.floor(finiteOr(mastery.correctCount, 0)));
     await this.db.execute(
       `INSERT INTO mastery (pack_id, exam_code, objective_id, score, attempts, correct_count, rating, rd, volatility, fluency, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -679,13 +689,13 @@ export class SqliteRepository implements Repository {
         mastery.packId,
         mastery.examCode,
         mastery.objectiveId,
-        mastery.score,
-        mastery.attempts,
-        mastery.correctCount,
-        mastery.rating ?? defaultRatingFor(mastery.score, mastery.attempts),
-        mastery.rd ?? defaultRdFor(mastery.attempts),
-        mastery.volatility ?? GLICKO_DEFAULT_VOLATILITY,
-        mastery.fluency ?? 0.5,
+        score,
+        attempts,
+        correctCount,
+        finiteOr(mastery.rating, defaultRatingFor(score, attempts)),
+        finiteOr(mastery.rd, defaultRdFor(attempts)),
+        finiteOr(mastery.volatility, GLICKO_DEFAULT_VOLATILITY),
+        finiteOr(mastery.fluency, 0.5),
         mastery.updatedAt,
       ],
     );
@@ -720,10 +730,10 @@ export class SqliteRepository implements Repository {
         attempts,
         correctCount: Number(r.correct_count),
         lapses: r.lapses != null ? Number(r.lapses) : 0,
-        rating: r.rating != null ? Number(r.rating) : defaultRatingFor(score, attempts),
-        rd: r.rd != null ? Number(r.rd) : defaultRdFor(attempts),
-        volatility: r.volatility != null ? Number(r.volatility) : GLICKO_DEFAULT_VOLATILITY,
-        fluency: r.fluency != null ? Number(r.fluency) : 0.5,
+        rating: finiteOr(r.rating, defaultRatingFor(score, attempts)),
+        rd: finiteOr(r.rd, defaultRdFor(attempts)),
+        volatility: finiteOr(r.volatility, GLICKO_DEFAULT_VOLATILITY),
+        fluency: finiteOr(r.fluency, 0.5),
         updatedAt: r.updated_at,
       };
     });
@@ -731,6 +741,10 @@ export class SqliteRepository implements Repository {
 
   async upsertConceptMastery(mastery: ConceptMastery): Promise<void> {
     const concept = normalizeConceptKey(mastery.concept);
+    const score = finiteOr(mastery.score, 0.5);
+    const attempts = Math.max(0, Math.floor(finiteOr(mastery.attempts, 0)));
+    const correctCount = Math.max(0, Math.floor(finiteOr(mastery.correctCount, 0)));
+    const lapses = Math.max(0, Math.floor(finiteOr(mastery.lapses, 0)));
     await this.db.execute(
       `INSERT INTO concept_mastery (pack_id, exam_code, concept, score, attempts, correct_count, lapses, rating, rd, volatility, fluency, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
@@ -748,14 +762,14 @@ export class SqliteRepository implements Repository {
         mastery.packId,
         mastery.examCode,
         concept,
-        mastery.score,
-        mastery.attempts,
-        mastery.correctCount,
-        mastery.lapses,
-        mastery.rating ?? defaultRatingFor(mastery.score, mastery.attempts),
-        mastery.rd ?? defaultRdFor(mastery.attempts),
-        mastery.volatility ?? GLICKO_DEFAULT_VOLATILITY,
-        mastery.fluency ?? 0.5,
+        score,
+        attempts,
+        correctCount,
+        lapses,
+        finiteOr(mastery.rating, defaultRatingFor(score, attempts)),
+        finiteOr(mastery.rd, defaultRdFor(attempts)),
+        finiteOr(mastery.volatility, GLICKO_DEFAULT_VOLATILITY),
+        finiteOr(mastery.fluency, 0.5),
         mastery.updatedAt,
       ],
     );
@@ -946,6 +960,7 @@ export class SqliteRepository implements Repository {
          EXISTS(SELECT 1 FROM course_pack) OR
          EXISTS(SELECT 1 FROM response) OR
          EXISTS(SELECT 1 FROM mastery) OR
+         EXISTS(SELECT 1 FROM concept_mastery) OR
          EXISTS(SELECT 1 FROM review_schedule) OR
          EXISTS(SELECT 1 FROM exam_session) OR
          EXISTS(SELECT 1 FROM item_report)
@@ -956,7 +971,8 @@ export class SqliteRepository implements Repository {
 
   /**
    * Idempotently import a raw MemoryRepository snapshot (e.g. from localStorage) into SQLite
-   * without recomputing mastery or FSRS schedules.
+   * without recomputing mastery or FSRS schedules. Legacy mastery entries missing Glicko-2
+   * rating/rd fields are backfilled from score/attempts so adaptive scoring does not reset.
    */
   async importSnapshot(snapshot: Partial<MemorySnapshot>): Promise<SnapshotImportCounts> {
     return this.serialize(async () => {
@@ -964,6 +980,7 @@ export class SqliteRepository implements Repository {
         packs: 0,
         responses: 0,
         mastery: 0,
+        conceptMastery: 0,
         reviews: 0,
         examSessions: 0,
         reports: 0,
@@ -988,7 +1005,7 @@ export class SqliteRepository implements Repository {
       );
       if (validResponses.length > 0) {
         await this.insertBatch(
-          `INSERT OR IGNORE INTO response (id, pack_id, exam_code, exam_session_id, item_id, mode, response_json, grade_json, score, correct, elapsed_ms, created_at) VALUES`,
+          `INSERT OR IGNORE INTO response (id, pack_id, exam_code, exam_session_id, item_id, mode, response_json, grade_json, score, correct, elapsed_ms, hint_used, eliminated_count, created_at) VALUES`,
           validResponses.map((r) => [
             r.id,
             r.packId,
@@ -1000,7 +1017,9 @@ export class SqliteRepository implements Repository {
             JSON.stringify(r.grade),
             Number(r.score),
             r.correct ? 1 : 0,
-            Number(r.elapsedMs ?? 0),
+            Math.max(0, Math.floor(finiteOr(r.elapsedMs, 0))),
+            r.hintUsed ? 1 : 0,
+            Math.max(0, Math.floor(finiteOr(r.eliminatedCount, 0))),
             r.createdAt,
           ]),
           50,
@@ -1009,11 +1028,64 @@ export class SqliteRepository implements Repository {
       }
 
       for (const m of Object.values(snapshot.mastery ?? {})) {
-        if (!m || typeof m !== "object" || typeof m.packId !== "string" || typeof m.objectiveId !== "string") {
+        if (
+          !m ||
+          typeof m !== "object" ||
+          typeof m.packId !== "string" ||
+          typeof m.examCode !== "string" ||
+          typeof m.objectiveId !== "string"
+        ) {
           continue;
         }
-        await this.upsertMastery(m);
+        const score = finiteOr(m.score, 0.5);
+        const attempts = Math.max(0, Math.floor(finiteOr(m.attempts, 0)));
+        const correctCount = Math.max(0, Math.floor(finiteOr(m.correctCount, 0)));
+        await this.upsertMastery({
+          packId: m.packId,
+          examCode: m.examCode,
+          objectiveId: m.objectiveId,
+          score,
+          attempts,
+          correctCount,
+          rating: finiteOr(m.rating, defaultRatingFor(score, attempts)),
+          rd: finiteOr(m.rd, defaultRdFor(attempts)),
+          volatility: finiteOr(m.volatility, GLICKO_DEFAULT_VOLATILITY),
+          fluency: finiteOr(m.fluency, 0.5),
+          updatedAt: typeof m.updatedAt === "string" && m.updatedAt.length > 0 ? m.updatedAt : new Date().toISOString(),
+        });
         counts.mastery++;
+      }
+
+      for (const cm of Object.values(snapshot.conceptMastery ?? {})) {
+        if (
+          !cm ||
+          typeof cm !== "object" ||
+          typeof cm.packId !== "string" ||
+          typeof cm.examCode !== "string" ||
+          typeof cm.concept !== "string"
+        ) {
+          continue;
+        }
+        const score = finiteOr(cm.score, 0.5);
+        const attempts = Math.max(0, Math.floor(finiteOr(cm.attempts, 0)));
+        const correctCount = Math.max(0, Math.floor(finiteOr(cm.correctCount, 0)));
+        const lapses = Math.max(0, Math.floor(finiteOr(cm.lapses, 0)));
+        await this.upsertConceptMastery({
+          packId: cm.packId,
+          examCode: cm.examCode,
+          concept: cm.concept,
+          score,
+          attempts,
+          correctCount,
+          lapses,
+          rating: finiteOr(cm.rating, defaultRatingFor(score, attempts)),
+          rd: finiteOr(cm.rd, defaultRdFor(attempts)),
+          volatility: finiteOr(cm.volatility, GLICKO_DEFAULT_VOLATILITY),
+          fluency: finiteOr(cm.fluency, 0.5),
+          updatedAt:
+            typeof cm.updatedAt === "string" && cm.updatedAt.length > 0 ? cm.updatedAt : new Date().toISOString(),
+        });
+        counts.conceptMastery++;
       }
 
       for (const card of Object.values(snapshot.reviews ?? {})) {

@@ -744,6 +744,241 @@ describe("migrateLocalStorageToSqlite", () => {
     const res = await migrateLocalStorageToSqlite(sqlite, store);
     expect(res).toEqual({ migrated: false, reason: "corrupt_source" });
   });
+
+  it("backfills Glicko-2 rating/rd when migrating a legacy v0.5.5 localStorage snapshot into a v3 SQLite DB", async () => {
+    const store = createMemoryStore();
+    const mcq = pack.items.find((i) => i.type === "mcq.single")!;
+    if (mcq.type !== "mcq.single") throw new Error("unreachable");
+    const objId = mcq.objectives[0]!;
+    const now = "2026-11-20T00:00:00.000Z";
+
+    // Hand-craft a raw pre-adaptive (v0.5.5) localStorage snapshot:
+    // mastery has score/attempts without rating/rd/volatility/fluency,
+    // responses lack hintUsed/eliminatedCount, and no conceptMastery field exists.
+    const legacySnapshot = {
+      packs: {
+        [pack.id]: { pack, installedAt: now },
+      },
+      responses: [
+        {
+          id: "resp-v055-1",
+          packId: pack.id,
+          examCode: "SY0-701",
+          examSessionId: null,
+          itemId: mcq.id,
+          mode: "practice",
+          response: { choice: mcq.answer },
+          grade: grade(mcq, { choice: mcq.answer }),
+          score: 1,
+          correct: true,
+          elapsedMs: 9_000,
+          createdAt: now,
+        },
+      ],
+      mastery: {
+        [`${pack.id}:SY0-701:${objId}`]: {
+          packId: pack.id,
+          examCode: "SY0-701",
+          objectiveId: objId,
+          score: 0.92,
+          attempts: 12,
+          correctCount: 11,
+          updatedAt: now,
+        },
+        [`${pack.id}:SY0-701:1.2`]: {
+          packId: pack.id,
+          examCode: "SY0-701",
+          objectiveId: "1.2",
+          score: 0.85,
+          attempts: 8,
+          correctCount: 7,
+          rating: null,
+          rd: "not-a-number",
+          updatedAt: now,
+        },
+      },
+      reviews: {},
+      examSessions: {},
+      reports: [],
+    };
+    store.setItem(DEFAULT_MEMORY_STORAGE_KEY, JSON.stringify(legacySnapshot));
+
+    // Migrate into a fresh v3 SQLite DB (repo.init() already ran v1 -> v2 -> v3)
+    const sqlite = await createSqliteRepo();
+    const res = await migrateLocalStorageToSqlite(sqlite, store);
+    expect(res.migrated).toBe(true);
+    expect(res.counts).toMatchObject({
+      packs: 1,
+      responses: 1,
+      mastery: 2,
+      conceptMastery: 0,
+    });
+
+    // Legacy response defaults assist fields cleanly to false / 0
+    const responses = await sqlite.listResponses(pack.id);
+    expect(responses).toHaveLength(1);
+    expect(responses[0]).toMatchObject({
+      id: "resp-v055-1",
+      hintUsed: false,
+      eliminatedCount: 0,
+    });
+
+    // Backfilled rating & rd must reflect score=0.92 & attempts=12 (NOT default 1500 / 220)
+    const masteries = await sqlite.getMastery(pack.id, "SY0-701");
+    const before = masteries.find((m) => m.objectiveId === objId)!;
+    expect(before.rating).toBeCloseTo(ratingFromScore(0.92), 1);
+    expect(before.rd).toBeCloseTo(220 / Math.sqrt(1 + 0.45 * 12), 1);
+
+    // Non-finite rating/rd in snapshot also backfills cleanly instead of writing NaN or 1500/220
+    const badFields = masteries.find((m) => m.objectiveId === "1.2")!;
+    expect(badFields.rating).toBeCloseTo(ratingFromScore(0.85), 1);
+    expect(badFields.rd).toBeCloseTo(220 / Math.sqrt(1 + 0.45 * 8), 1);
+
+    // Next correct answer must keep mastery high and increase it (never drop to ~0.68)
+    await sqlite.recordResponse({
+      pack,
+      examCode: "SY0-701",
+      item: mcq,
+      mode: "practice",
+      response: { choice: mcq.answer },
+      grade: grade(mcq, { choice: mcq.answer }),
+      elapsedMs: 10_000,
+      createdAt: "2026-11-20T01:00:00.000Z",
+    });
+    const after = (await sqlite.getMastery(pack.id, "SY0-701")).find((m) => m.objectiveId === objId)!;
+    expect(after.score).toBeGreaterThanOrEqual(0.92);
+    expect(after.rating!).toBeGreaterThanOrEqual(before.rating!);
+  });
+
+  it("round-trips adaptive Glicko-2 fields, conceptMastery, and assist telemetry and handles concurrent calls", async () => {
+    const store = createMemoryStore();
+    const legacy = new MemoryRepository({ store });
+    await legacy.init();
+    await legacy.upsertPack(pack);
+
+    const mcq = pack.items.find((i) => i.type === "mcq.single")!;
+    if (mcq.type !== "mcq.single") throw new Error("unreachable");
+
+    await legacy.recordResponse({
+      id: "resp-assist-1",
+      pack,
+      examCode: "SY0-701",
+      item: mcq,
+      mode: "practice",
+      response: { choice: mcq.answer },
+      grade: grade(mcq, { choice: mcq.answer }),
+      elapsedMs: 14_500,
+      hintUsed: true,
+      eliminatedCount: 2,
+      createdAt: "2026-12-07T20:00:00.000Z",
+    });
+    await legacy.upsertMastery({
+      packId: pack.id,
+      examCode: "SY0-701",
+      objectiveId: "1.1",
+      score: 0.81,
+      attempts: 9,
+      correctCount: 7,
+      rating: 1742.5,
+      rd: 88.25,
+      volatility: 0.072,
+      fluency: 0.79,
+      updatedAt: "2026-12-07T20:05:00.000Z",
+    });
+    await legacy.upsertConceptMastery({
+      packId: pack.id,
+      examCode: "SY0-701",
+      concept: "Zero Trust",
+      score: 0.76,
+      attempts: 5,
+      correctCount: 4,
+      lapses: 1,
+      rating: 1680.5,
+      rd: 109.4,
+      volatility: 0.068,
+      fluency: 0.71,
+      updatedAt: "2026-12-07T20:06:00.000Z",
+    });
+
+    const sqlite = await createSqliteRepo();
+    // Concurrent calls (e.g. StrictMode double-invoke) serialize cleanly and migrate exactly once
+    const [r1, r2] = await Promise.all([
+      migrateLocalStorageToSqlite(sqlite, store),
+      migrateLocalStorageToSqlite(sqlite, store),
+    ]);
+    expect([r1.migrated, r2.migrated].sort()).toEqual([false, true]);
+    const migratedResult = r1.migrated ? r1 : r2;
+    expect(migratedResult.counts?.conceptMastery).toBeGreaterThanOrEqual(1);
+
+    // Assist telemetry preserved on imported response
+    const responses = await sqlite.listResponses(pack.id);
+    expect(responses).toHaveLength(1);
+    expect(responses[0]).toMatchObject({
+      id: "resp-assist-1",
+      hintUsed: true,
+      eliminatedCount: 2,
+    });
+
+    // Explicit Glicko-2 fields preserved verbatim
+    const m11 = (await sqlite.getMastery(pack.id, "SY0-701")).find((m) => m.objectiveId === "1.1")!;
+    expect(m11).toMatchObject({
+      score: 0.81,
+      attempts: 9,
+      correctCount: 7,
+      rating: 1742.5,
+      rd: 88.25,
+      volatility: 0.072,
+      fluency: 0.79,
+    });
+
+    // Concept mastery preserved cleanly
+    const concepts = await sqlite.getConceptMastery(pack.id, "SY0-701");
+    expect(concepts.find((c) => c.concept === "zero trust")).toMatchObject({
+      score: 0.76,
+      attempts: 5,
+      correctCount: 4,
+      lapses: 1,
+      rating: 1680.5,
+      rd: 109.4,
+      volatility: 0.068,
+      fluency: 0.71,
+    });
+
+    // A DB with only concept_mastery counts as non-empty and skips migration
+    const sqlite2 = await createSqliteRepo();
+    await sqlite2.upsertConceptMastery({
+      packId: pack.id,
+      examCode: "SY0-701",
+      concept: "tls",
+      score: 0.7,
+      attempts: 2,
+      correctCount: 2,
+      lapses: 0,
+      updatedAt: "2026-12-07T20:06:00.000Z",
+    });
+    const store2 = createMemoryStore();
+    store2.setItem(
+      DEFAULT_MEMORY_STORAGE_KEY,
+      JSON.stringify({
+        conceptMastery: {
+          [`${pack.id}:SY0-701:dns`]: {
+            packId: pack.id,
+            examCode: "SY0-701",
+            concept: "dns",
+            score: 0.6,
+            attempts: 1,
+            correctCount: 1,
+            lapses: 0,
+            updatedAt: "2026-12-07T20:06:00.000Z",
+          },
+        },
+      }),
+    );
+    expect(await migrateLocalStorageToSqlite(sqlite2, store2)).toEqual({
+      migrated: false,
+      reason: "sqlite_non_empty",
+    });
+  });
 });
 
 describe("SqliteRepository migrations", () => {
