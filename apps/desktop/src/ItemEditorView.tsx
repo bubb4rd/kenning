@@ -464,7 +464,7 @@ export function ItemEditorView({
       )}
 
       <div className="author-layout">
-      <section className="sheet form-stack">
+      <section className="sheet form-stack author-form">
         <label className="field-label">
           <span>Edit existing or create new</span>
           <Select
@@ -497,19 +497,19 @@ export function ItemEditorView({
               options={objectiveGroups(exam)}
             />
           </label>
-
-          <label className="field-label">
-            <span className="tabular">Difficulty ({Math.round(difficulty * 100)}%)</span>
-            <input
-              type="range"
-              min={0.1}
-              max={0.95}
-              step={0.05}
-              value={difficulty}
-              onChange={(e) => setDifficulty(Number(e.target.value))}
-            />
-          </label>
         </div>
+
+        <label className="field-label">
+          <span className="tabular">Difficulty ({Math.round(difficulty * 100)}%)</span>
+          <input
+            type="range"
+            min={0.1}
+            max={0.95}
+            step={0.05}
+            value={difficulty}
+            onChange={(e) => setDifficulty(Number(e.target.value))}
+          />
+        </label>
 
         <label className="field-label">
           <span>
@@ -672,9 +672,9 @@ export function ItemEditorView({
                     setPairs((prev) => prev.map((x, j) => (j === idx ? { ...x, left: e.target.value } : x)))
                   }
                 />
-                <div style={{ display: "flex", gap: 6 }}>
+                <div style={{ display: "flex", gap: 6, minWidth: 0 }}>
                   <input
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, minWidth: 0 }}
                     placeholder={`Matching right item ${idx + 1}`}
                     value={p.right}
                     onChange={(e) =>
