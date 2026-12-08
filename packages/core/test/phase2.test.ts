@@ -27,6 +27,7 @@ import {
   type ObjectiveMastery,
 } from "../src/index.ts";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
+import rawAPlus from "../../../packs/aplus/pack.json";
 
 describe("pbq.config archetype", () => {
   const sampleConfig: ItemOf<"pbq.config"> = {
@@ -255,6 +256,61 @@ describe("FSRS scheduler and adaptive selector", () => {
       if (pick) pickedIds.add(pick.item.id);
     }
     expect(pickedIds.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it("sweeps all unseen A+ Core 1 (220-1201) and Core 2 (220-1202) items with 0% repeats and strict core isolation", () => {
+    const aplus = Pack.parse(rawAPlus);
+    const now = "2026-11-26T12:00:00Z";
+
+    const expectations: Array<{ code: string; expectedCount: number; topDomains: string[] }> = [
+      { code: "220-1201", expectedCount: 152, topDomains: ["5"] },
+      { code: "220-1202", expectedCount: 153, topDomains: ["1", "2"] },
+    ];
+
+    for (const { code, expectedCount, topDomains } of expectations) {
+      const exam = aplus.exams.find((e) => e.code === code)!;
+      expect(exam).toBeDefined();
+      const prefix = `${code}:`;
+
+      const latestGrades: Record<string, { correct: boolean; score: number }> = {};
+      const recent: Array<{ id: string; type: Item["type"] }> = [];
+      const seen = new Set<string>();
+      let currentId: string | undefined;
+
+      for (let rep = 0; rep < expectedCount; rep++) {
+        // Pass the entire 305-item multi-exam A+ pack to verify cross-core isolation too.
+        const pick = selectNextAdaptiveItem(exam, aplus.items, [], recent, now, {
+          latestGrades,
+          currentItemId: currentId,
+          seed: 500 + rep,
+        });
+        expect(pick).not.toBeNull();
+        if (rep === 0) {
+          expect(topDomains).toContain(pick!.domainId);
+        }
+        expect(pick!.item.objectives.some((ref) => ref.startsWith(prefix))).toBe(true);
+        expect(pick!.item.id).not.toBe(currentId);
+        expect(seen.has(pick!.item.id)).toBe(false);
+        seen.add(pick!.item.id);
+        const ok = rep % 5 !== 0;
+        latestGrades[pick!.item.id] = { correct: ok, score: ok ? 1 : 0 };
+        recent.push({ id: pick!.item.id, type: pick!.item.type });
+        currentId = pick!.item.id;
+      }
+
+      expect(seen.size).toBe(expectedCount);
+
+      // Once all unseen items are exhausted, next pick must come from missed items outside cooldown (not current).
+      const afterSweep = selectNextAdaptiveItem(exam, aplus.items, [], recent, now, {
+        latestGrades,
+        currentItemId: currentId,
+        seed: 999,
+      });
+      expect(afterSweep).not.toBeNull();
+      expect(afterSweep!.item.id).not.toBe(currentId);
+      expect(afterSweep!.item.objectives.some((ref) => ref.startsWith(prefix))).toBe(true);
+      expect(latestGrades[afterSweep!.item.id]?.correct).toBe(false);
+    }
   });
 });
 

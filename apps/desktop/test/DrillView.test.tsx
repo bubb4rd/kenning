@@ -2,9 +2,11 @@ import React from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Pack } from "@kenning/core";
 import { MemoryRepository } from "@kenning/storage";
 import { DrillView } from "../src/DrillView.tsx";
 import { createTestPack, TEST_AI_CONFIG } from "./fixtures.ts";
+import rawAPlus from "../../../packs/aplus/pack.json";
 
 afterEach(() => {
   cleanup();
@@ -159,6 +161,57 @@ describe("DrillView", () => {
 
     expect(screen.getByText(/2\.1 Incident Containment/)).toBeTruthy();
     expect(screen.queryByText("Variant")).toBeNull();
+  });
+
+  it("opens A+ Core 1 (220-1201) and Core 2 (220-1202) in Objective mode on highest-weight domains with unique unseen reps", async () => {
+    const user = userEvent.setup();
+    const aplus = Pack.parse(rawAPlus);
+    const repo = new MemoryRepository();
+    await repo.upsertPack(aplus);
+    const onGraded = vi.fn(async () => {});
+
+    const cases: Array<{ examCode: string; expectedObjectivePrefix: RegExp }> = [
+      // Core 1 Domain 5 (Hardware & Network Troubleshooting) has highest weight (28%).
+      { examCode: "220-1201", expectedObjectivePrefix: /^5\.\d+\s/ },
+      // Core 2 Domains 1 & 2 (OS / Security) tie for highest weight (28%), picking 1.1 first.
+      { examCode: "220-1202", expectedObjectivePrefix: /^[12]\.\d+\s/ },
+    ];
+
+    for (const { examCode, expectedObjectivePrefix } of cases) {
+      const view = render(
+        <DrillView
+          pack={aplus}
+          examCode={examCode}
+          masteries={[]}
+          latestGrades={{}}
+          historyReady={true}
+          aiConfig={TEST_AI_CONFIG}
+          repo={repo}
+          onGraded={onGraded}
+        />,
+      );
+
+      const objRadio = screen.getByRole("radio", { name: "Objective" });
+      expect(objRadio.getAttribute("aria-checked")).toBe("true");
+      const subText = view.container.querySelector(".screen-sub")?.textContent?.trim() ?? "";
+      expect(subText).toMatch(expectedObjectivePrefix);
+
+      // Step through 4 reps in the opening objective and confirm every question is unique and never prematurely badged Variant.
+      const seenPrompts = new Set<string>();
+      for (let i = 0; i < 4; i++) {
+        expect(screen.queryByText("Variant")).toBeNull();
+        const prompt =
+          view.container.querySelector(".k-stem, .k-scenario, .k-item")?.textContent?.trim().slice(0, 160) ?? "";
+        expect(prompt.length).toBeGreaterThan(0);
+        expect(seenPrompts.has(prompt)).toBe(false);
+        seenPrompts.add(prompt);
+        if (i < 3) {
+          await user.click(screen.getByRole("button", { name: "Skip" }));
+        }
+      }
+      expect(seenPrompts.size).toBe(4);
+      view.unmount();
+    }
   });
 });
 

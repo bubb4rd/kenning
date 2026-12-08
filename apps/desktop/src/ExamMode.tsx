@@ -487,7 +487,11 @@ export function ExamMode({
     return () => cancelAnimationFrame(raf);
   }, [view]);
 
-  const priorExposure = useMemo(() => summarizeExamExposure(sessions), [sessions]);
+  const examSessions = useMemo(
+    () => sessions.filter((s) => s.examCode === exam.code),
+    [sessions, exam.code],
+  );
+  const priorExposure = useMemo(() => summarizeExamExposure(examSessions), [examSessions]);
 
   const filteredEligible = useMemo(
     () => eligibleItems.filter((i) => sourceFilter === "all" || i.provenance.origin === sourceFilter),
@@ -547,7 +551,7 @@ export function ExamMode({
     setView(session.status === "completed" ? "report" : "exam");
   };
 
-  const inProgressSessions = sessions.filter((s) => s.status === "in_progress");
+  const inProgressSessions = examSessions.filter((s) => s.status === "in_progress");
 
   const timerLiveRegion = (
     <div className="sr-only" aria-live={timerUrgent ? "assertive" : "polite"} aria-atomic="true">
@@ -706,8 +710,8 @@ export function ExamMode({
             </div>
             <p className="k-muted-text tabular exam-bank-note">
               Drawn from {availableCount} eligible questions
-              {sessions.length > 0 ? ` (${unseenCount} unseen in exams)` : ""}, {pbqCount} of them PBQs, weighted by the
-              exam&apos;s domain blueprint.
+              {examSessions.length > 0 ? ` (${unseenCount} unseen in exams)` : ""}, {pbqCount} of them PBQs, weighted by
+              the exam&apos;s domain blueprint.
             </p>
 
             <label className="switch-row" htmlFor={strictId}>
@@ -745,7 +749,7 @@ export function ExamMode({
           <h2 id={pastSimHeadingId} ref={pastSimHeadingRef} tabIndex={-1} className="sheet-title">
             Past simulations
           </h2>
-          {sessions.length === 0 ? (
+          {examSessions.length === 0 ? (
             <p className="k-muted-text">None yet. Each finished simulation shows its score by domain here.</p>
           ) : (
             <table className="k-table exam-history" aria-labelledby={pastSimHeadingId}>
@@ -762,7 +766,7 @@ export function ExamMode({
                 </tr>
               </thead>
               <tbody>
-                {sessions.map((s) => {
+                {examSessions.map((s) => {
                   const min = exam.blueprint.scale.min;
                   const span = exam.blueprint.scale.max - min;
                   const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - min) / span) * 100))}%`;

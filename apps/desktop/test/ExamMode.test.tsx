@@ -2,10 +2,11 @@ import React from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildExamSimulation } from "@kenning/core";
+import { buildExamSimulation, Pack } from "@kenning/core";
 import { MemoryRepository } from "@kenning/storage";
 import { ExamMode } from "../src/ExamMode.tsx";
 import { createTestPack } from "./fixtures.ts";
+import rawAPlus from "../../../packs/aplus/pack.json";
 
 afterEach(() => {
   cleanup();
@@ -164,5 +165,55 @@ describe("ExamMode", () => {
     const saved = await repo.listExamSessions(pack.id, "TST-101");
     expect(saved).toHaveLength(1);
     expect(saved[0]!.itemIds).toContain("q-3");
+  });
+
+  it("isolates A+ Core 1 (220-1201) and Core 2 (220-1202) sessions and draws 59 unseen Core 1 items on Exam 2", async () => {
+    const user = userEvent.setup();
+    const aplus = Pack.parse(rawAPlus);
+    const repo = new MemoryRepository();
+    await repo.upsertPack(aplus);
+    const onSessionsChanged = vi.fn(async () => {});
+
+    const priorCore1 = {
+      ...buildExamSimulation(aplus, "220-1201", { seed: 42, now: "2026-11-01T10:00:00Z" }),
+      id: "aplus-core1-sim1",
+      completedAt: "2026-11-01T11:00:00Z",
+      status: "completed" as const,
+    };
+
+    // Viewing Core 2 while Core 1 has a past session must NOT leak Core 1 history or unseen badge into Core 2.
+    const core2View = render(
+      <ExamMode
+        pack={aplus}
+        examCode="220-1202"
+        repo={repo}
+        sessions={[priorCore1]}
+        onSessionsChanged={onSessionsChanged}
+      />,
+    );
+    expect(screen.getByText(/Drawn from 150 eligible questions, 11 of them PBQs/i)).toBeTruthy();
+    expect(screen.queryByText(/unseen in exams/i)).toBeNull();
+    expect(screen.getByText(/None yet\./i)).toBeTruthy();
+    core2View.unmount();
+
+    // Viewing Core 1 shows 60 unseen items remaining out of 150 and draws all 54 unseen MCQs + 5 unseen PBQs on Exam 2.
+    render(
+      <ExamMode
+        pack={aplus}
+        examCode="220-1201"
+        repo={repo}
+        sessions={[priorCore1]}
+        onSessionsChanged={onSessionsChanged}
+      />,
+    );
+    expect(screen.getByText(/150 eligible questions \(60 unseen in exams\)/i)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: /Start exam simulation/i }));
+    const savedCore1 = await repo.listExamSessions(aplus.id, "220-1201");
+    expect(savedCore1).toHaveLength(1);
+    expect(savedCore1[0]!.itemIds).toHaveLength(90);
+
+    const covered = new Set([...priorCore1.itemIds, ...savedCore1[0]!.itemIds]);
+    expect(covered.size).toBe(149);
   });
 });

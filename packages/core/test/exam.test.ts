@@ -12,8 +12,10 @@ import {
   type ObjectiveMastery,
 } from "../src/index.ts";
 import raw from "../../../packs/secplus-701/pack.json";
+import rawAPlus from "../../../packs/aplus/pack.json";
 
 const pack = Pack.parse(raw);
+const aplusPack = Pack.parse(rawAPlus);
 
 describe("exam simulation", () => {
   it("builds a full 90-question, 90-minute SY0-701 exam with 5 PBQs first and domain weighting", () => {
@@ -208,6 +210,98 @@ describe("exam simulation", () => {
     const fromSim1 = sim4.itemIds.filter((id) => s1.has(id)).length;
     const fromSim3 = sim4.itemIds.filter((id) => s3.has(id)).length;
     expect(fromSim1).toBeGreaterThan(fromSim3);
+  });
+
+  it("maximizes unseen coverage across consecutive simulations on A+ Core 1 (220-1201) and Core 2 (220-1202)", () => {
+    // Both cores have 150 exam-eligible items: 11 PBQs (including matching/ordering) + 139 standard MCQs.
+    const cores: Array<{ code: string; totalEligible: number; totalPbqs: number }> = [
+      { code: "220-1201", totalEligible: 150, totalPbqs: 11 },
+      { code: "220-1202", totalEligible: 150, totalPbqs: 11 },
+    ];
+
+    const sessionsByCore = new Map<string, ReturnType<typeof buildExamSimulation>[]>();
+
+    for (const { code, totalEligible, totalPbqs } of cores) {
+      const exam = aplusPack.exams.find((e) => e.code === code)!;
+      const prefix = `${code}:`;
+      const sessions = [];
+
+      const sim1 = buildExamSimulation(aplusPack, code, {
+        seed: 111,
+        now: "2026-11-01T10:00:00Z",
+      });
+      sessions.push(sim1);
+
+      const sim2 = buildExamSimulation(aplusPack, code, {
+        seed: 222,
+        now: "2026-11-05T10:00:00Z",
+        priorExposure: summarizeExamExposure(sessions),
+      });
+      sessions.push(sim2);
+
+      const sim3 = buildExamSimulation(aplusPack, code, {
+        seed: 333,
+        now: "2026-11-10T10:00:00Z",
+        priorExposure: summarizeExamExposure(sessions),
+      });
+      sessions.push(sim3);
+      sessionsByCore.set(code, sessions);
+
+      const s1 = new Set(sim1.itemIds);
+      const s2 = new Set(sim2.itemIds);
+      const s3 = new Set(sim3.itemIds);
+      const union12 = new Set([...s1, ...s2]);
+      const union123 = new Set([...s1, ...s2, ...s3]);
+
+      expect(sim1.itemIds).toHaveLength(90);
+      expect(sim2.itemIds).toHaveLength(90);
+      expect(sim3.itemIds).toHaveLength(90);
+
+      // Every item drawn belongs strictly to this core, with 5 PBQs first on every simulation.
+      for (const sim of [sim1, sim2, sim3]) {
+        const items = sim.itemIds.map((id) => aplusPack.items.find((i) => i.id === id)!);
+        expect(items.every((i) => i.objectives.some((r) => r.startsWith(prefix)))).toBe(true);
+        expect(items.slice(0, 5).every((i) => IS_PBQ[i.type])).toBe(true);
+        expect(items.slice(5).every((i) => !IS_PBQ[i.type])).toBe(true);
+
+        const counts = new Map<string, number>();
+        for (const item of items) {
+          const domainId = primaryDomainForItem(exam, item);
+          if (domainId) counts.set(domainId, (counts.get(domainId) ?? 0) + 1);
+        }
+        for (const domain of exam.blueprint.domains) {
+          const share = (counts.get(domain.id) ?? 0) / items.length;
+          expect(Math.abs(share - domain.weight)).toBeLessThanOrEqual(0.06);
+        }
+      }
+
+      // With 139 standard MCQs + 11 PBQs and a 5-PBQ cap per exam:
+      // - Exams 1 & 2 cover all 139/139 MCQs and 10/11 PBQs (0% PBQ overlap) = 149/150 unique items.
+      // - Exam 3 draws the 11th unseen PBQ, reaching 150/150 (100%) bank coverage.
+      expect(union12.size).toBe(totalEligible - (totalPbqs - 10));
+      const pbqUnion12 = new Set(
+        [...union12].filter((id) => IS_PBQ[aplusPack.items.find((i) => i.id === id)!.type]),
+      );
+      expect(pbqUnion12.size).toBe(10);
+      expect(union123.size).toBe(totalEligible);
+
+      // Exam 3 must backfill from single-exposure items (oldest Exam 1-only items) before twice-seen items.
+      const seenTwiceBefore3 = new Set([...s1].filter((id) => s2.has(id)));
+      const sim1Only = new Set([...s1].filter((id) => !s2.has(id)));
+      const sim3FromOldest = sim3.itemIds.filter((id) => sim1Only.has(id)).length;
+      const sim3FromTwiceSeen = sim3.itemIds.filter((id) => seenTwiceBefore3.has(id)).length;
+      expect(sim3FromOldest).toBeGreaterThan(sim3FromTwiceSeen);
+    }
+
+    // Passing 220-1201 exposure into a 220-1202 draw does not alter 220-1202 selection.
+    const core1Exposure = summarizeExamExposure(sessionsByCore.get("220-1201")!);
+    const core2Fresh = buildExamSimulation(aplusPack, "220-1202", { seed: 777, now: "2026-11-12T10:00:00Z" });
+    const core2WithCore1Exposure = buildExamSimulation(aplusPack, "220-1202", {
+      seed: 777,
+      now: "2026-11-12T10:00:00Z",
+      priorExposure: core1Exposure,
+    });
+    expect(core2WithCore1Exposure.itemIds).toEqual(core2Fresh.itemIds);
   });
 });
 
