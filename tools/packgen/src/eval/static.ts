@@ -238,7 +238,8 @@ function lintMcqChoices(item: Extract<Item, { type: "mcq.single" | "mcq.multi" }
   // 1. mcq/length-bias (single-choice)
   if (item.type === "mcq.single" && correctChoices[0] && distractors.length > 0) {
     const avgOther = distractors.reduce((s, c) => s + c.text.length, 0) / distractors.length;
-    if (avgOther > 0 && correctChoices[0].text.length > avgOther * 1.65) {
+    const diff = correctChoices[0].text.length - avgOther;
+    if (avgOther > 0 && diff >= 12 && correctChoices[0].text.length > avgOther * 1.35) {
       add(
         "mcq/length-bias",
         "warning",
@@ -503,7 +504,16 @@ export function evaluatePackStatic(raw: unknown, options: EvalOptions = {}): Eva
     const singleMcqs = pack.items.filter((i) => i.type === "mcq.single");
     if (singleMcqs.length >= 12) {
       const counts = new Map<string, number>();
-      for (const m of singleMcqs) counts.set(m.answer, (counts.get(m.answer) ?? 0) + 1);
+      let strictlyLongestCorrect = 0;
+      for (const m of singleMcqs) {
+        counts.set(m.answer, (counts.get(m.answer) ?? 0) + 1);
+        const correct = m.choices.find((c) => c.id === m.answer);
+        const others = m.choices.filter((c) => c.id !== m.answer);
+        if (correct && others.length > 0) {
+          const maxOther = Math.max(...others.map((o) => o.text.length));
+          if (correct.text.length > maxOther) strictlyLongestCorrect++;
+        }
+      }
       for (const [letter, count] of counts) {
         const pct = Math.round((count / singleMcqs.length) * 100);
         if (pct > 40) {
@@ -515,6 +525,17 @@ export function evaluatePackStatic(raw: unknown, options: EvalOptions = {}): Eva
             message: `choice "${letter}" is correct on ${count}/${singleMcqs.length} (${pct}%) of single-choice MCQs (>40%)`,
           });
         }
+      }
+      const longestShare = strictlyLongestCorrect / singleMcqs.length;
+      if (longestShare > 0.32) {
+        const pct = Math.round(longestShare * 100);
+        findings.push({
+          ruleId: "mcq/longest-choice-skew",
+          severity: "warning",
+          tier: "tier1",
+          itemId: null,
+          message: `strictly longest choice is correct on ${strictlyLongestCorrect}/${singleMcqs.length} (${pct}%) of single-choice MCQs (>32% target; ~25% chance baseline)`,
+        });
       }
     }
 
