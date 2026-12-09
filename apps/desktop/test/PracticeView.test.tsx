@@ -1249,4 +1249,3 @@ describe("PracticeView", () => {
     expect(screen.getByText("1 queued")).toBeTruthy();
   });
 });
-
