@@ -12,6 +12,7 @@ import {
   filterPracticeItems,
   findSiblingItem,
   formatTutorDiagnosticContext,
+  isResponseAnswered,
   itemPrompt,
   normalizeObjectiveId,
   pickUnseenOrMissedObjectives,
@@ -48,6 +49,7 @@ import {
   CelebrationBurst,
   CheckIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
   CloseIcon,
@@ -79,6 +81,7 @@ type SourceFilter = "all" | Origin;
 type LengthPreset = "10" | "20" | "30" | "all";
 
 const PRACTICE_PREFS_KEY = "kenning.practice.prefs.v1";
+const PBQ_WIDGET_SELECTOR = ".k-fw, .k-terminal, .k-ordering, .k-topo, .k-hotspot, .k-config, .k-log";
 
 const REPORT_REASONS: Array<{ value: ItemReportInput["reason"]; label: string }> = [
   { value: "wrong_answer", label: "Wrong answer key" },
@@ -136,6 +139,12 @@ export interface PracticeSessionAttempt {
   rephrasedBrand?: ModelBrandId | null;
 }
 
+export interface PracticeDraftResponse {
+  /** Matches the rendered item's variant/rephrase key so fresh variants or AI rewrites start clean. */
+  variantKey: string;
+  response: AnyResponse;
+}
+
 export interface PracticeActiveSession {
   config: PracticeSessionConfig;
   entries: PracticeQueueEntry[];
@@ -143,6 +152,10 @@ export interface PracticeActiveSession {
   sessionResults: Record<string, Grade>;
   /** Full latest attempt (rendered item, user response, and grade) per base item answered in this session. */
   sessionAttempts?: Record<string, PracticeSessionAttempt>;
+  /** Base item IDs skipped via forward navigation without answering in this session; cleared once answered. */
+  skippedIds?: string[];
+  /** In-progress unsubmitted responses per base item ID so moving away and coming back preserves drafts. */
+  draftResponses?: Record<string, PracticeDraftResponse>;
   streak: number;
   retestQueue: Array<{ itemId: string; dueAfter: number; seed: number }>;
   recentPractice: Array<{ id: string; type: ItemType }>;
@@ -625,6 +638,8 @@ export function PracticeView({
         currentIndex: startIndex,
         sessionResults: {},
         sessionAttempts: {},
+        skippedIds: [],
+        draftResponses: {},
         streak: 0,
         retestQueue: [],
         recentPractice: [],
@@ -731,6 +746,13 @@ export function PracticeView({
     return activeVariantSeed !== null ? createItemVariant(activeBaseItem, activeVariantSeed) : activeBaseItem;
   }, [activeBaseItem, rephrasedItem, savedSlotAttempt, session?.overrideCard, activeVariantSeed]);
 
+  const activeVariantKey = `${manualVariantSeed ?? activeVariantSeed ?? "base"}-${rephrasedItem?.id ?? "std"}`;
+  const restoredDraftResponse: AnyResponse | undefined = useMemo(() => {
+    if (!session || !activeBaseItem || savedSlotAttempt) return undefined;
+    const draft = session.draftResponses?.[activeBaseItem.id];
+    return draft && draft.variantKey === activeVariantKey ? draft.response : undefined;
+  }, [session, activeBaseItem, savedSlotAttempt, activeVariantKey]);
+
   const tutorDiagnosticContext = useMemo(
     () => (activeBaseItem ? formatTutorDiagnosticContext(effectiveProfile, activeBaseItem, exam) : ""),
     [effectiveProfile, activeBaseItem, exam],
@@ -742,6 +764,46 @@ export function PracticeView({
     : session && activeEntry
       ? `entry-${session.currentIndex}-${activeEntry.item.id}`
       : "none";
+
+  const singleKeyRef = useRef(singleKeyShortcuts);
+  singleKeyRef.current = singleKeyShortcuts;
+  const navKeyActionsRef = useRef<{
+    canPrev: boolean;
+    canNext: boolean;
+    prev: () => void;
+    next: () => void;
+  } | null>(null);
+  navKeyActionsRef.current = null;
+
+  // P moves back, N skips/moves forward in the practice set (matching ExamMode single-key shortcuts).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const actions = navKeyActionsRef.current;
+      if (!actions || !singleKeyRef.current || e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      }
+      if (document.querySelector('[aria-modal="true"], [data-k-popover]')) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const tag = target?.tagName ?? "";
+      const isChoiceInput =
+        target instanceof HTMLInputElement && (target.type === "radio" || target.type === "checkbox");
+      if (!isChoiceInput && (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tag))) return;
+      if (target?.getAttribute("role") === "combobox") return;
+      if (target?.closest(PBQ_WIDGET_SELECTOR)) return;
+      if (target && target !== document.body && target.id !== "main" && !target.closest(".practice-screen")) return;
+
+      const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+      if (key === "P" && actions.canPrev) {
+        e.preventDefault();
+        actions.prev();
+      } else if (key === "N" && actions.canNext) {
+        e.preventDefault();
+        actions.next();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     resetTimer();
@@ -768,6 +830,7 @@ export function PracticeView({
           resetTimer();
         },
         retestCard.baseItem.id,
+        retestCard.item,
       );
     }
   }, [activeSlotKey]); // once per slot; rephrase identity changes every render
@@ -938,10 +1001,16 @@ export function PracticeView({
         nextBanner = nextDualTrack.lastWheelSpinAlert;
       }
 
+      const nextDraftResponses = { ...(prev.draftResponses ?? {}) };
+      delete nextDraftResponses[activeBaseItem.id];
+      const nextSkippedIds = (prev.skippedIds ?? []).filter((id) => id !== activeBaseItem.id);
+
       return {
         ...prev,
         sessionResults: nextSessionResults,
         sessionAttempts: { ...(prev.sessionAttempts ?? {}), [activeBaseItem.id]: nextAttempt },
+        skippedIds: nextSkippedIds,
+        draftResponses: nextDraftResponses,
         overrideCard: prev.overrideCard ? { ...prev.overrideCard, attempt: nextAttempt } : null,
         streak: nextStreak,
         retestQueue: nextRetestQueue,
@@ -965,6 +1034,151 @@ export function PracticeView({
       });
       await onGraded();
     }
+  };
+
+  const clearDraftForItem = (itemId: string) => {
+    setSession((prev) => {
+      if (!prev?.draftResponses?.[itemId]) return prev;
+      const nextDrafts = { ...prev.draftResponses };
+      delete nextDrafts[itemId];
+      return { ...prev, draftResponses: nextDrafts };
+    });
+  };
+
+  const handleDraftChange = (response: AnyResponse) => {
+    if (!session || !activeBaseItem || !renderedItem || savedSlotAttempt) return;
+    const itemId = activeBaseItem.id;
+    const variantKey = activeVariantKey;
+    const hasAnswer = isResponseAnswered(renderedItem, response);
+    setSession((prev) => {
+      if (!prev) return prev;
+      const prevDrafts = prev.draftResponses ?? {};
+      if (!hasAnswer) {
+        if (!(itemId in prevDrafts)) return prev;
+        const nextDrafts = { ...prevDrafts };
+        delete nextDrafts[itemId];
+        return { ...prev, draftResponses: nextDrafts };
+      }
+      return {
+        ...prev,
+        draftResponses: { ...prevDrafts, [itemId]: { variantKey, response } },
+      };
+    });
+  };
+
+  const requeueUnansweredRetest = (
+    prev: PracticeActiveSession,
+    dueAfter: number,
+  ): PracticeActiveSession["retestQueue"] => {
+    if (
+      !prev.overrideCard ||
+      prev.overrideCard.badge !== RETEST_BADGE ||
+      prev.overrideCard.attempt ||
+      prev.retestQueue.some((e) => e.itemId === prev.overrideCard!.baseItem.id)
+    ) {
+      return prev.retestQueue;
+    }
+    return [
+      ...prev.retestQueue,
+      { itemId: prev.overrideCard.baseItem.id, dueAfter, seed: prev.overrideCard.seed },
+    ];
+  };
+
+  const goPrevQuestion = () => {
+    if (!session || session.entries.length === 0) return;
+    if (session.overrideCard) {
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              retestQueue: requeueUnansweredRetest(prev, 1),
+              overrideCard: null,
+            }
+          : prev,
+      );
+    } else if (session.currentIndex > 0) {
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              currentIndex: prev.currentIndex - 1,
+              overrideCard: null,
+            }
+          : prev,
+      );
+    } else {
+      return;
+    }
+    setAdaptiveReason(null);
+    setAutoFocusStem(true);
+    resetRephrase();
+  };
+
+  const goNextInQueue = () => {
+    if (!session || session.entries.length === 0) return;
+    if (session.overrideCard) {
+      setSession((prev) => {
+        if (!prev) return prev;
+        const nextIdx = Math.min(prev.entries.length - 1, prev.currentIndex + 1);
+        return {
+          ...prev,
+          retestQueue: requeueUnansweredRetest(prev, 2),
+          currentIndex: nextIdx,
+          overrideCard: null,
+        };
+      });
+    } else if (session.currentIndex < session.entries.length - 1) {
+      setSession((prev) => {
+        if (!prev) return prev;
+        const curEntry = prev.entries[prev.currentIndex];
+        const isUnanswered = Boolean(curEntry && !prev.sessionResults[curEntry.item.id]);
+        const prevSkipped = prev.skippedIds ?? [];
+        const nextSkipped =
+          isUnanswered && curEntry && !prevSkipped.includes(curEntry.item.id)
+            ? [...prevSkipped, curEntry.item.id]
+            : prevSkipped;
+        return {
+          ...prev,
+          currentIndex: prev.currentIndex + 1,
+          skippedIds: nextSkipped,
+          overrideCard: null,
+        };
+      });
+    } else {
+      return;
+    }
+    setAdaptiveReason(null);
+    setAutoFocusStem(true);
+    resetRephrase();
+  };
+
+  const jumpToQueueMatching = (predicate: (entry: PracticeQueueEntry, idx: number) => boolean) => {
+    if (!session || session.entries.length === 0) return;
+    const total = session.entries.length;
+    const startFrom = session.overrideCard ? session.currentIndex : session.currentIndex + 1;
+    let targetIdx = -1;
+    for (let offset = 0; offset < total; offset++) {
+      const candidateIdx = (startFrom + offset) % total;
+      if (!session.overrideCard && candidateIdx === session.currentIndex) continue;
+      if (predicate(session.entries[candidateIdx]!, candidateIdx)) {
+        targetIdx = candidateIdx;
+        break;
+      }
+    }
+    if (targetIdx < 0) return;
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            retestQueue: requeueUnansweredRetest(prev, 1),
+            currentIndex: targetIdx,
+            overrideCard: null,
+          }
+        : prev,
+    );
+    setAdaptiveReason(null);
+    setAutoFocusStem(true);
+    resetRephrase();
   };
 
   const goNextQuestion = () => {
@@ -1174,13 +1388,14 @@ export function PracticeView({
 
   const handleRephrase = (baseItem: Item, sourceItem: Item) => {
     void rephrase.request(
-      sourceItem,
+      baseItem,
       () => {
         setLastAttempt(null);
         setIsRetrying(false);
         resetTimer();
       },
       baseItem.id,
+      sourceItem,
     );
   };
 
@@ -1841,6 +2056,22 @@ export function PracticeView({
   // ================= ACTIVE SESSION VIEW =================
   const answeredCount = session.entries.filter((e) => Boolean(session.sessionResults[e.item.id])).length;
   const correctCount = session.entries.filter((e) => Boolean(session.sessionResults[e.item.id]?.correct)).length;
+  const skippedSet = new Set(
+    (session.skippedIds ?? []).filter((id) => !session.sessionResults[id]),
+  );
+  const skippedCount = session.entries.filter(
+    (e) => !session.sessionResults[e.item.id] && skippedSet.has(e.item.id),
+  ).length;
+  const otherSkippedCount = session.entries.filter(
+    (e, idx) =>
+      !session.sessionResults[e.item.id] &&
+      skippedSet.has(e.item.id) &&
+      (Boolean(session.overrideCard) || idx !== session.currentIndex),
+  ).length;
+  const otherUnansweredCount = session.entries.filter(
+    (e, idx) =>
+      !session.sessionResults[e.item.id] && (Boolean(session.overrideCard) || idx !== session.currentIndex),
+  ).length;
   const missedInSession = session.entries
     .filter((e) => session.sessionResults[e.item.id] && !session.sessionResults[e.item.id]!.correct)
     .map((e) => e.item);
@@ -1857,6 +2088,24 @@ export function PracticeView({
     answeredCount === session.entries.length &&
     session.retestQueue.length === 0 &&
     Boolean(currentAttempt);
+
+  const canGoPrev = Boolean(session.overrideCard) || session.currentIndex > 0;
+  const canGoNext = Boolean(session.overrideCard) || session.currentIndex < session.entries.length - 1;
+  const showQuestionNav = session.entries.length > 1 || Boolean(session.overrideCard);
+  const nextNavLabel = !currentAttempt && canGoNext ? "Skip" : "Next";
+  const isCurrentSkipped = Boolean(
+    !session.overrideCard && activeEntry && !currentAttempt && skippedSet.has(activeEntry.item.id),
+  );
+  const isRephrasingCurrent = Boolean(activeBaseItem && rephrase.isPending(activeBaseItem.id));
+
+  if (showQuestionNav && !isRephrasingCurrent && !reportOpen) {
+    navKeyActionsRef.current = {
+      canPrev: canGoPrev,
+      canNext: canGoNext,
+      prev: goPrevQuestion,
+      next: goNextInQueue,
+    };
+  }
 
   const canVariantSelected = Boolean(activeBaseItem && canProduceVariant(activeBaseItem));
   const isCurveballNow = Boolean(activeEntry?.isCurveball && !session.overrideCard);
@@ -1929,6 +2178,7 @@ export function PracticeView({
             icon={<RefreshIcon size={14} />}
             disabled={!canVariantSelected}
             onClick={() => {
+              if (activeBaseItem) clearDraftForItem(activeBaseItem.id);
               resetRephrase();
               setLastAttempt(null);
               setIsRetrying(false);
@@ -2062,14 +2312,16 @@ export function PracticeView({
           {activeBaseItem && renderedItem ? (
             <>
               <ItemView
-                key={`${activeSlotKey}-${manualVariantSeed ?? activeVariantSeed ?? "base"}-${rephrasedItem?.id ?? "std"}`}
+                key={`${activeSlotKey}-${activeVariantKey}`}
                 item={renderedItem}
-                response={savedSlotAttempt?.response}
+                response={savedSlotAttempt?.response ?? restoredDraftResponse}
+                onResponseChange={handleDraftChange}
                 grade={savedSlotAttempt?.grade ?? null}
                 streak={session.streak}
                 retryActions={retryActions}
                 onGraded={(g, r, assist, gradedItem) => void handleGraded(g, r, assist, gradedItem)}
                 onRetry={() => {
+                  clearDraftForItem(activeBaseItem.id);
                   setIsRetrying(true);
                   setLastAttempt(null);
                 }}
@@ -2082,6 +2334,76 @@ export function PracticeView({
                 }
                 nextLabel={dueRetests.length > 0 ? "Re-test a miss" : "Next question"}
               />
+
+              {showQuestionNav && !isRephrasingCurrent && (
+                /* tells-ok: fake-shortcut P and N are bound in the PracticeView keydown listener above */
+                <nav className="practice-nav-bar" aria-label="Question navigation">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<ChevronLeftIcon size={14} />}
+                    kbd={singleKeyShortcuts ? "P" : undefined}
+                    aria-keyshortcuts={singleKeyShortcuts ? "P" : undefined}
+                    disabled={!canGoPrev}
+                    onClick={goPrevQuestion}
+                    title={session.overrideCard ? "Return to question in queue" : "Previous question"}
+                  >
+                    Previous
+                  </Button>
+
+                  <div className="practice-nav-status tabular">
+                    <span>
+                      {session.overrideCard
+                        ? `Queue ${Math.min(session.entries.length, session.currentIndex + 1)} of ${session.entries.length}`
+                        : `Question ${Math.min(session.entries.length, session.currentIndex + 1)} of ${session.entries.length}`}
+                    </span>
+                    {otherSkippedCount > 0 ? (
+                      <button
+                        type="button"
+                        className="practice-nav-jump"
+                        onClick={() =>
+                          jumpToQueueMatching(
+                            (e) => !session.sessionResults[e.item.id] && skippedSet.has(e.item.id),
+                          )
+                        }
+                        title="Jump to next skipped question"
+                      >
+                        {skippedCount} skipped
+                      </button>
+                    ) : isCurrentSkipped ? (
+                      <span className="practice-nav-tag">Skipped earlier</span>
+                    ) : !canGoNext && otherUnansweredCount > 0 ? (
+                      <button
+                        type="button"
+                        className="practice-nav-jump"
+                        onClick={() => jumpToQueueMatching((e) => !session.sessionResults[e.item.id])}
+                        title="Jump to next unanswered question"
+                      >
+                        {otherUnansweredCount} unanswered
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    kbd={singleKeyShortcuts ? "N" : undefined}
+                    aria-keyshortcuts={singleKeyShortcuts ? "N" : undefined}
+                    disabled={!canGoNext}
+                    onClick={goNextInQueue}
+                    title={
+                      !currentAttempt && canGoNext
+                        ? "Skip for now and come back later"
+                        : "Next question in queue"
+                    }
+                  >
+                    <span className="practice-nav-btn-label">
+                      <span>{nextNavLabel}</span>
+                      <ChevronRightIcon size={14} />
+                    </span>
+                  </Button>
+                </nav>
+              )}
 
               {sessionComplete && (
                 <section className="sheet sheet-celebrate practice-complete-card" aria-label="Session complete">
@@ -2135,7 +2457,7 @@ export function PracticeView({
                 </section>
               )}
 
-              {!rephrase.isPending(activeBaseItem.id) && (
+              {!isRephrasingCurrent && (
                 <>
                   <TutorActionBar
                     item={renderedItem}
@@ -2214,6 +2536,7 @@ export function PracticeView({
               <span className="rail-title">Session queue</span>
               <div className="rail-sub tabular">
                 {answeredCount} of {session.entries.length} answered ({correctCount} right)
+                {skippedCount > 0 ? ` · ${skippedCount} skipped` : ""}
               </div>
             </div>
             <MasteryRing
@@ -2242,16 +2565,26 @@ export function PracticeView({
               const g = session.sessionResults[entry.item.id] ?? mergedGrades[entry.item.id];
               const answeredThisSession = Boolean(session.sessionResults[entry.item.id]);
               const isCurrent = !session.overrideCard && idx === session.currentIndex;
+              const isSkipped = !answeredThisSession && skippedSet.has(entry.item.id);
               return (
                 <li key={`${entry.item.id}-${idx}`}>
                   <button
                     type="button"
                     className={`queue-item ${isCurrent ? "is-current" : ""} ${
                       entry.isCurveball ? "is-curveball" : ""
-                    }`}
+                    } ${isSkipped ? "is-skipped" : ""}`}
                     aria-current={isCurrent ? "true" : undefined}
                     onClick={() => {
-                      setSession((prev) => (prev ? { ...prev, currentIndex: idx, overrideCard: null } : prev));
+                      setSession((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              retestQueue: requeueUnansweredRetest(prev, 1),
+                              currentIndex: idx,
+                              overrideCard: null,
+                            }
+                          : prev,
+                      );
                       setAdaptiveReason(null);
                       setAutoFocusStem(true);
                     }}
@@ -2273,16 +2606,22 @@ export function PracticeView({
                         {itemPrompt(entry.item)}
                       </span>
                     </span>
-                    {g && (
-                      <span
-                        className={`queue-mark tabular ${g.correct ? "is-pass" : "is-fail"} ${
-                          answeredThisSession ? "" : "is-prior"
-                        }`}
-                        title={answeredThisSession ? "Answered in this session" : "From earlier practice"}
-                      >
-                        <span className="k-sr">{g.correct ? "Correct" : "Incorrect, "}</span>
-                        {g.correct ? <CheckIcon size={13} /> : `${Math.round(g.score * 100)}%`}
+                    {isSkipped ? (
+                      <span className="queue-mark is-skipped" title="Skipped — click to return">
+                        Skipped
                       </span>
+                    ) : (
+                      g && (
+                        <span
+                          className={`queue-mark tabular ${g.correct ? "is-pass" : "is-fail"} ${
+                            answeredThisSession ? "" : "is-prior"
+                          }`}
+                          title={answeredThisSession ? "Answered in this session" : "From earlier practice"}
+                        >
+                          <span className="k-sr">{g.correct ? "Correct" : "Incorrect, "}</span>
+                          {g.correct ? <CheckIcon size={13} /> : `${Math.round(g.score * 100)}%`}
+                        </span>
+                      )
                     )}
                   </button>
                 </li>

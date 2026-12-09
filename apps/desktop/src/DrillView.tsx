@@ -534,7 +534,7 @@ export function DrillView({
     // Next rep, sibling jump and drill reset all call rephrase.reset(), so a late
     // response is dropped instead of pulling the learner back to an old card.
     void rephrase.request(
-      sourceItem,
+      baseItem,
       (rewritten) => {
         setOverrideCard({
           baseItem,
@@ -548,6 +548,7 @@ export function DrillView({
         activeTimer.reset();
       },
       baseItem.id,
+      sourceItem,
     );
   };
 

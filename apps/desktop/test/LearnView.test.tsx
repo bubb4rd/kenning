@@ -255,6 +255,10 @@ describe("LearnView", () => {
     expect(screen.queryByText("AI Rephrased")).toBeNull();
     expect(screen.queryByText("Reading the core concept…")).toBeNull();
     expect(generateMock).toHaveBeenCalledTimes(2);
+    const secondPrompt = String((generateMock.mock.calls[1]?.[0] as { prompt?: string } | undefined)?.prompt ?? "");
+    expect(secondPrompt).toContain(originalStem);
+    expect(secondPrompt).toContain("Earlier rewrites already shown");
+    expect(secondPrompt).toContain("branch office printer");
   });
 
   it("opens on initialObjectiveId and invokes onConsumeInitialObjective once", () => {

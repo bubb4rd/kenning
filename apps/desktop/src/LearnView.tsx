@@ -673,13 +673,14 @@ export function LearnView({
 
   const handleRephrase = (baseItem: Item, sourceItem: Item) => {
     void rephrase.request(
-      sourceItem,
+      baseItem,
       () => {
         setGradedCurrent(false);
         setLastAttempt(null);
         activeTimer.reset();
       },
       baseItem.id,
+      sourceItem,
     );
   };
 

@@ -225,6 +225,7 @@ export function ItemView({
   const handleChange = (next: AnyResponse) => {
     if (mode === "practice") {
       setPracticeResponse(next);
+      onResponseChange?.(next);
     } else if (mode === "exam") {
       onResponseChange?.(next);
     }
@@ -284,6 +285,7 @@ export function ItemView({
       announce(`Ruled out choice ${letter}.`);
       if ((practiceResponse as ResponseFor<"mcq.single"> | undefined)?.choice === target.id) {
         setPracticeResponse(undefined);
+        onResponseChange?.({ choice: "" });
       }
     } else if (activeItem.type === "mcq.multi") {
       const idx = activeItem.choices.findIndex((c) => c.id === target.id);
@@ -291,7 +293,9 @@ export function ItemView({
       announce(`Ruled out choice ${letter}.`);
       const picked = (practiceResponse as ResponseFor<"mcq.multi"> | undefined)?.choices ?? [];
       if (picked.includes(target.id)) {
-        setPracticeResponse({ choices: picked.filter((x) => x !== target.id) });
+        const next = { choices: picked.filter((x) => x !== target.id) };
+        setPracticeResponse(next);
+        onResponseChange?.(next);
       }
     }
   };

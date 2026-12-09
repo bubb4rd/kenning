@@ -15,14 +15,206 @@ import { countItemsByObjective, findFixFirst, MASTERY_TARGET } from "./studyPlan
 
 /** Target as a whole percent: the line on the chart. */
 const TARGET = Math.round(MASTERY_TARGET * 100);
+/** Below this percent, mastery reads as low (rose) rather than building (amber). */
+const LOW_THRESHOLD = 55;
 /** Below this card width the columns turn into horizontal bars. */
 const NARROW_PX = 720;
+/** Discrete bars across the estimated score distribution. */
+const DIST_BARS = 44;
+/** Segments in the compact objectives mastery strip (matches table BarStrip). */
+const OBJ_STRIP_SEGMENTS = 18;
 
 const FILL_MS = 520;
 const STAGGER_MS = 60;
 const SETTLE_MS = 200;
 
 const easeOut = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+
+type MasteryTone = "empty" | "low" | "mid" | "pass";
+
+function masteryTone(pct: number | null): MasteryTone {
+  if (pct === null) return "empty";
+  if (pct < LOW_THRESHOLD) return "low";
+  if (pct < TARGET) return "mid";
+  return "pass";
+}
+
+interface DistributionBar {
+  index: number;
+  score: number;
+  heightPct: number;
+  inRange: boolean;
+  isPeak: boolean;
+  color?: string;
+}
+
+interface ScoreDistributionModel {
+  axisMin: number;
+  axisMax: number;
+  passPct: number;
+  lowPct: number | null;
+  highPct: number | null;
+  peakHeightPct: number;
+  peakTagLeftPct: number | null;
+  ticks: Array<{ value: number; leftPct: number; edge: "left" | "right" | "mid" }>;
+  bars: DistributionBar[];
+}
+
+function scoreBarColor(score: number, passingScore: number, scaleMax: number, fullSpan: number, isPeak: boolean): string {
+  if (score < passingScore) {
+    const rampFloor = passingScore - fullSpan * 0.17;
+    const t = clamp01((score - rampFloor) / Math.max(1, passingScore - rampFloor));
+    const midPct = Math.round(t * 100);
+    return isPeak
+      ? `color-mix(in srgb, var(--mx-mid-peak) ${midPct}%, var(--mx-low-peak))`
+      : `color-mix(in srgb, var(--mx-mid) ${midPct}%, var(--mx-low))`;
+  }
+  if (isPeak) return "var(--mx-pass-peak)";
+  const rampCeil = Math.min(scaleMax, passingScore + fullSpan * 0.14);
+  const t = clamp01((score - passingScore) / Math.max(1, rampCeil - passingScore));
+  const deepPct = Math.round(t * 100);
+  return `color-mix(in srgb, var(--mx-pass-deep) ${deepPct}%, var(--mx-pass))`;
+}
+
+function buildScoreDistribution(readiness: ReturnType<typeof computeReadiness>): ScoreDistributionModel {
+  const { scaleMin, scaleMax, passingScore, calibrated, estimatedScore, lowScore, highScore } = readiness;
+  const fullSpan = Math.max(1, scaleMax - scaleMin);
+  const step = fullSpan >= 400 ? 100 : fullSpan >= 100 ? 50 : 10;
+  const halfStep = Math.max(1, step / 2);
+
+  let axisMin = Math.max(scaleMin, Math.floor((passingScore - fullSpan * 0.24) / halfStep) * halfStep);
+  if (calibrated && lowScore !== null && highScore !== null) {
+    const pad = Math.max(halfStep * 0.6, (highScore - lowScore) * 0.35);
+    axisMin = Math.max(scaleMin, Math.min(axisMin, Math.floor((lowScore - pad) / halfStep) * halfStep));
+  }
+  if (axisMin >= passingScore) {
+    axisMin = Math.max(scaleMin, passingScore - step);
+  }
+  const axisMax = Math.max(scaleMax, passingScore + halfStep);
+  const axisSpan = Math.max(1, axisMax - axisMin);
+  const pctOf = (v: number) => clamp01((v - axisMin) / axisSpan) * 100;
+
+  const passPct = pctOf(passingScore);
+  const hasRange = calibrated && estimatedScore !== null && lowScore !== null && highScore !== null;
+  const lowPct = hasRange ? pctOf(lowScore) : null;
+  const highPct = hasRange ? pctOf(highScore) : null;
+
+  const rawTicks: number[] = [];
+  const firstTick = Math.ceil(axisMin / step) * step;
+  for (let v = firstTick; v <= axisMax; v += step) {
+    rawTicks.push(v);
+  }
+  if (rawTicks[rawTicks.length - 1] !== axisMax) {
+    rawTicks.push(axisMax);
+  }
+  const ticks = rawTicks
+    .map((value) => {
+      const leftPct = pctOf(value);
+      const edge: "left" | "right" | "mid" = leftPct <= 3 ? "left" : leftPct >= 97 ? "right" : "mid";
+      return { value, leftPct, edge };
+    })
+    .filter(({ leftPct }) => {
+      if (lowPct !== null && Math.abs(leftPct - lowPct) < 7.5) return false;
+      if (highPct !== null && Math.abs(leftPct - highPct) < 7.5) return false;
+      return true;
+    });
+
+  if (!hasRange) {
+    return {
+      axisMin,
+      axisMax,
+      passPct,
+      lowPct: null,
+      highPct: null,
+      peakHeightPct: 0,
+      peakTagLeftPct: null,
+      ticks,
+      bars: Array.from({ length: DIST_BARS }, (_, index) => ({
+        index,
+        score: Math.round(axisMin + ((index + 0.5) / DIST_BARS) * axisSpan),
+        heightPct: 6,
+        inRange: false,
+        isPeak: false,
+      })),
+    };
+  }
+
+  const half = Math.max(1, (highScore - lowScore) / 2);
+  const sigma = Math.max(axisSpan * 0.025, half / 1.45);
+  const refSigma = axisSpan * 0.075;
+  const peakHeightPct = Math.max(54, Math.min(76, (refSigma / sigma) * 58));
+
+  let peakIdx = 0;
+  let minDist = Infinity;
+  const centers = Array.from({ length: DIST_BARS }, (_, index) => {
+    const score = axisMin + ((index + 0.5) / DIST_BARS) * axisSpan;
+    const dist = Math.abs(score - estimatedScore);
+    if (dist < minDist) {
+      minDist = dist;
+      peakIdx = index;
+    }
+    return score;
+  });
+
+  const bars: DistributionBar[] = centers.map((score, index) => {
+    const z = (score - estimatedScore) / sigma;
+    const heightPct = Math.max(6, Math.exp(-0.5 * z * z) * peakHeightPct);
+    const inRange = score >= lowScore && score <= highScore;
+    const isPeak = index === peakIdx;
+    return {
+      index,
+      score: Math.round(score),
+      heightPct,
+      inRange,
+      isPeak,
+      color: inRange ? scoreBarColor(score, passingScore, scaleMax, fullSpan, isPeak) : undefined,
+    };
+  });
+
+  const scorePct = pctOf(estimatedScore);
+  const peakTagLeftPct =
+    Math.abs(scorePct - passPct) < 5.5
+      ? Math.min(95, Math.max(5, scorePct + (scorePct >= passPct ? 4.8 : -4.8)))
+      : Math.min(95, Math.max(5, scorePct));
+
+  return {
+    axisMin,
+    axisMax,
+    passPct,
+    lowPct,
+    highPct,
+    peakHeightPct,
+    peakTagLeftPct,
+    ticks,
+    bars,
+  };
+}
+
+function buildObjectiveSegments(passCount: number, midCount: number, lowCount: number, total: number): MasteryTone[] {
+  if (total <= 0) return Array.from({ length: OBJ_STRIP_SEGMENTS }, () => "empty");
+  const raw = [
+    { tone: "pass" as const, count: passCount, exact: (passCount / total) * OBJ_STRIP_SEGMENTS },
+    { tone: "mid" as const, count: midCount, exact: (midCount / total) * OBJ_STRIP_SEGMENTS },
+    { tone: "low" as const, count: lowCount, exact: (lowCount / total) * OBJ_STRIP_SEGMENTS },
+  ];
+  const segCounts = raw.map((item) => (item.count > 0 ? Math.max(1, Math.round(item.exact)) : 0));
+  let sum = segCounts.reduce((a, b) => a + b, 0);
+  while (sum > OBJ_STRIP_SEGMENTS) {
+    let maxIdx = 0;
+    for (let i = 1; i < segCounts.length; i++) {
+      if (segCounts[i]! > segCounts[maxIdx]!) maxIdx = i;
+    }
+    segCounts[maxIdx]! -= 1;
+    sum -= 1;
+  }
+  const out: MasteryTone[] = [];
+  raw.forEach((item, idx) => {
+    for (let i = 0; i < segCounts[idx]!; i++) out.push(item.tone);
+  });
+  while (out.length < OBJ_STRIP_SEGMENTS) out.push("empty");
+  return out;
+}
 
 /**
  * The chart starts at 50% so 70 and 90 read as different heights, and drops in steps of 10
@@ -128,6 +320,7 @@ export function MasteryView({
     () => computeReadiness(exam, masteries, sessions, pack.id),
     [exam, masteries, sessions, pack.id],
   );
+  const distribution = useMemo(() => buildScoreDistribution(readiness), [readiness]);
   const masteryByObj = useMemo(() => new Map(masteries.map((m) => [m.objectiveId, m])), [masteries]);
   const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
@@ -150,6 +343,14 @@ export function MasteryView({
   const totalAttempts = masteries.reduce((s, m) => s + m.attempts, 0);
   const attemptedObjectives = masteries.filter((m) => m.attempts > 0).length;
   const objectivesAtTarget = masteries.filter((m) => m.attempts > 0 && m.score >= MASTERY_TARGET).length;
+  const objectivesMid = masteries.filter(
+    (m) => m.attempts > 0 && m.score >= LOW_THRESHOLD / 100 && m.score < MASTERY_TARGET,
+  ).length;
+  const objectivesLow = masteries.filter((m) => m.attempts > 0 && m.score < LOW_THRESHOLD / 100).length;
+  const objectiveSegments = useMemo(
+    () => buildObjectiveSegments(objectivesAtTarget, objectivesMid, objectivesLow, exam.objectives.length),
+    [objectivesAtTarget, objectivesMid, objectivesLow, exam.objectives.length],
+  );
 
   const columns = useMemo<DomainColumn[]>(() => {
     let before = 0;
@@ -213,10 +414,20 @@ export function MasteryView({
   const fillEnd = STAGGER_MS * Math.max(0, columns.length - 1) + FILL_MS;
   const elapsed = useFillClock(`${pack.id}-${exam.code}`, fillEnd + SETTLE_MS, reduced);
   const progress = (i: number) => easeOut((elapsed - i * STAGGER_MS) / FILL_MS);
+  const distProgress = easeOut(elapsed / FILL_MS);
   const settled = easeOut((elapsed - fillEnd + 40) / SETTLE_MS);
 
   const calibrated = readiness.calibrated && readiness.estimatedScore !== null;
+  const hasRange = calibrated && readiness.lowScore !== null && readiness.highScore !== null;
   const gap = calibrated ? readiness.passingScore - readiness.estimatedScore! : null;
+  const fullScaleSpan = Math.max(1, readiness.scaleMax - readiness.scaleMin);
+  const readinessToneClass = !calibrated
+    ? "is-muted"
+    : gap! <= 0
+      ? "is-good"
+      : gap! > fullScaleSpan * 0.05
+        ? "is-low"
+        : "is-short";
   const readinessNote = !calibrated
     ? "Not enough answers yet"
     : gap! > 0
@@ -224,6 +435,10 @@ export function MasteryView({
       : gap === 0
         ? `Right at the ${readiness.passingScore} pass`
         : `${-gap!} above the ${readiness.passingScore} pass`;
+
+  const distAriaLabel = hasRange
+    ? `Estimated score ${readiness.estimatedScore} out of ${readiness.scaleMax}, likely range ${readiness.lowScore} to ${readiness.highScore}, passing score ${readiness.passingScore}, ${readinessNote}`
+    : `No estimated score yet. Passing score is ${readiness.passingScore} out of ${readiness.scaleMax}.`;
 
   const isFix = (c: DomainColumn) => fixFirst?.domain.domainId === c.summary.domainId;
   const describe = (c: DomainColumn) =>
@@ -253,49 +468,49 @@ export function MasteryView({
       </header>
 
       <section ref={cardRef} className={`mx-card ${narrow ? "is-narrow" : ""}`} aria-labelledby={cardHeadingId}>
-        <div className="mx-head">
-          <div className="mx-head-left">
-            {pack.exams.length > 1 ? (
-              <>
-                <h2 id={cardHeadingId} className="sr-only">
-                  {exam.title}
-                </h2>
-                <Select
-                  value={exam.code}
-                  onChange={(code) => onSelectExam(code)}
-                  aria-label="Exam"
-                  triggerClassName="mx-picker"
-                  options={certExams.map((c) => ({
-                    value: c.exam.code,
-                    label: c.exam.title,
-                    textValue: c.exam.title,
-                    meta: c.ready ? "Ready" : c.avgPct === null ? "Not started" : `${c.avgPct}% average`,
-                  }))}
-                  renderTrigger={(selected) => (
-                    <>
-                      <span className="mx-picker-text">{selected?.textValue ?? exam.title}</span>
-                      <ChevronDownIcon size={16} />
-                    </>
-                  )}
-                />
-                <p className="mx-sub tabular">
-                  {pack.certification.name} needs all {pack.exams.length} exams. {readyCount} of {pack.exams.length}{" "}
-                  ready.
-                </p>
-              </>
-            ) : (
-              <>
-                <h2 id={cardHeadingId} className="mx-title">
-                  {exam.title}
-                </h2>
-                <p className="mx-sub tabular">
-                  {attemptedObjectives} of {exam.objectives.length} objectives started
-                </p>
-              </>
-            )}
-          </div>
+        <div className="mx-dist-hero">
+          <div className="mx-dist-left">
+            <div className="mx-head-left">
+              {pack.exams.length > 1 ? (
+                <>
+                  <h2 id={cardHeadingId} className="sr-only">
+                    {exam.title}
+                  </h2>
+                  <Select
+                    value={exam.code}
+                    onChange={(code) => onSelectExam(code)}
+                    aria-label="Exam"
+                    triggerClassName="mx-picker"
+                    options={certExams.map((c) => ({
+                      value: c.exam.code,
+                      label: c.exam.title,
+                      textValue: c.exam.title,
+                      meta: c.ready ? "Ready" : c.avgPct === null ? "Not started" : `${c.avgPct}% average`,
+                    }))}
+                    renderTrigger={(selected) => (
+                      <>
+                        <span className="mx-picker-text">{selected?.textValue ?? exam.title}</span>
+                        <ChevronDownIcon size={16} />
+                      </>
+                    )}
+                  />
+                  <p className="mx-sub tabular">
+                    {pack.certification.name} needs all {pack.exams.length} exams. {readyCount} of {pack.exams.length}{" "}
+                    ready.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2 id={cardHeadingId} className="mx-title">
+                    {exam.title}
+                  </h2>
+                  <p className="mx-sub tabular">
+                    {attemptedObjectives} of {exam.objectives.length} objectives started
+                  </p>
+                </>
+              )}
+            </div>
 
-          <div className="mx-head-right">
             <div className="mx-ready">
               <p className="mx-ready-label">Estimated score</p>
               <p className="mx-ready-value tabular">
@@ -309,52 +524,112 @@ export function MasteryView({
                 )}
                 <span className="mx-ready-of"> / {readiness.scaleMax}</span>
               </p>
-              <p className={`mx-ready-note tabular ${!calibrated ? "is-muted" : gap! > 0 ? "is-short" : "is-good"}`}>
-                {readinessNote}
-              </p>
+              <p className={`mx-ready-note tabular ${readinessToneClass}`}>{readinessNote}</p>
             </div>
-            <dl className="mx-readouts">
-              <div>
-                <dt>Likely range</dt>
-                <dd className="tabular">
-                  {calibrated && readiness.lowScore !== null && readiness.highScore !== null ? (
-                    `${readiness.lowScore}–${readiness.highScore}`
-                  ) : (
-                    <>
-                      <span aria-hidden="true">–</span>
-                      <span className="sr-only">Not available yet</span>
-                    </>
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>Objectives at {TARGET}%</dt>
-                <dd className="tabular">
-                  {objectivesAtTarget}
-                  <span className="mx-readout-of"> of {exam.objectives.length}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Practice</dt>
-                <dd className="tabular">
-                  {totalAttempts}
-                  <span className="mx-readout-of">
-                    {" "}
-                    answers, {readiness.completedSims} sim{readiness.completedSims === 1 ? "" : "s"}
+          </div>
+
+          <div className="mx-dist-right">
+            <div className="mx-hist-wrap" role="img" aria-label={distAriaLabel}>
+              <span className="mx-hist-pass-label tabular" style={{ left: `${distribution.passPct}%` }} aria-hidden="true">
+                {readiness.passingScore} pass
+              </span>
+              <div className="mx-hist-stage" aria-hidden="true">
+                {distribution.bars.map((bar) => {
+                  const animatedHeight = hasRange ? Math.max(6, bar.heightPct * distProgress) : 6;
+                  return (
+                    <span
+                      key={bar.index}
+                      className={`mx-hist-bar ${bar.inRange ? "is-in-range" : ""}`}
+                      title={`~${bar.score}`}
+                    >
+                      <i
+                        className="mx-hist-bar-fill"
+                        style={{
+                          height: `${animatedHeight.toFixed(1)}%`,
+                          background: bar.color,
+                        }}
+                      />
+                    </span>
+                  );
+                })}
+                <span className="mx-hist-pass-line" style={{ left: `${distribution.passPct}%` }} />
+                {hasRange && distribution.peakTagLeftPct !== null && (
+                  <span
+                    className="mx-hist-peak-tag tabular"
+                    style={{
+                      left: `${distribution.peakTagLeftPct}%`,
+                      bottom: `calc(${(distribution.peakHeightPct * distProgress).toFixed(1)}% + 5px)`,
+                      opacity: Math.min(1, distProgress * 1.4),
+                    }}
+                  >
+                    {readiness.estimatedScore}
                   </span>
-                </dd>
+                )}
+                {!calibrated && readiness.reason && <p className="mx-hist-uncal">{readiness.reason}</p>}
               </div>
-            </dl>
+              <div className="mx-hist-axis tabular" aria-hidden="true">
+                {distribution.ticks.map((tick) => (
+                  <span
+                    key={tick.value}
+                    className={`mx-hist-tick ${tick.edge !== "mid" ? `is-${tick.edge}` : ""}`}
+                    style={tick.edge === "right" ? { right: 0 } : { left: `${tick.leftPct}%` }}
+                  >
+                    {tick.value}
+                  </span>
+                ))}
+                {hasRange && distribution.lowPct !== null && (
+                  <span className="mx-hist-bound" style={{ left: `${distribution.lowPct}%` }}>
+                    {readiness.lowScore}
+                  </span>
+                )}
+                {hasRange && distribution.highPct !== null && (
+                  <span className="mx-hist-bound" style={{ left: `${distribution.highPct}%` }}>
+                    {readiness.highScore}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="mx-dist-meta tabular">
+              <div className="mx-dist-obj">
+                <span className="mx-dist-meta-label">
+                  Objectives at {TARGET}% <strong>{objectivesAtTarget}</strong> of {exam.objectives.length}
+                </span>
+                <span className="mx-mini-strip" aria-hidden="true">
+                  {objectiveSegments.map((tone, idx) => (
+                    <span key={idx} className={`mx-mini-seg ${tone !== "empty" ? `is-${tone}` : ""}`} />
+                  ))}
+                </span>
+              </div>
+              <div className="mx-dist-prac">
+                <span>
+                  Range{" "}
+                  <strong>
+                    {hasRange ? (
+                      `${readiness.lowScore}–${readiness.highScore}`
+                    ) : (
+                      <>
+                        <span aria-hidden="true">–</span>
+                        <span className="sr-only">Not available yet</span>
+                      </>
+                    )}
+                  </strong>
+                </span>
+                <span>
+                  <strong>{totalAttempts}</strong> answers, <strong>{readiness.completedSims}</strong> sim
+                  {readiness.completedSims === 1 ? "" : "s"}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
-
-        {!calibrated && readiness.reason && <p className="mx-calib">{readiness.reason}</p>}
 
         {narrow ? (
           <div className="mx-hbars" role="group" aria-label="Mastery by domain">
             {columns.map((c, i) => {
               const id = c.summary.domainId;
-              const weak = c.pct !== null && c.pct < TARGET;
+              const tone = masteryTone(c.pct);
+              const toneCls = tone === "low" ? "is-low" : tone === "mid" ? "is-weak" : "";
               const isSel = selectedDomainId === id;
               const fill = c.pct === null ? 0 : toScale(c.pct) * progress(i);
               return (
@@ -371,12 +646,12 @@ export function MasteryView({
                       <span className="tabular">{id}.0</span> {c.summary.title}
                       <small className="tabular">{c.weightPct}% of exam</small>
                     </span>
-                    <strong className={`tabular ${weak ? "is-weak" : ""} ${c.pct === null ? "is-empty" : ""}`}>
+                    <strong className={`tabular ${toneCls} ${c.pct === null ? "is-empty" : ""}`}>
                       {c.pct === null ? "Not started" : `${c.pct}%`}
                     </strong>
                   </span>
                   <span
-                    className={`mx-hbar-track ${weak ? "is-weak" : ""}`}
+                    className={`mx-hbar-track ${toneCls}`}
                     style={{ height: Math.max(8, Math.round(c.weightPct * 0.6)) }}
                   >
                     <i style={{ width: `${fill}%` }} />
@@ -385,7 +660,7 @@ export function MasteryView({
                   <span className="mx-hbar-meta">
                     <span className="tabular">{startedNote(c)}</span>
                     {isFix(c) && (
-                      <span className="mx-hbar-fix" style={{ opacity: settled }}>
+                      <span className={`mx-hbar-fix ${tone === "low" ? "is-low" : ""}`} style={{ opacity: settled }}>
                         Fix first
                       </span>
                     )}
@@ -418,6 +693,7 @@ export function MasteryView({
               >
                 {columns.map((c, i) => {
                   const id = c.summary.domainId;
+                  const tone = masteryTone(c.pct);
                   const weak = c.pct !== null && c.pct < TARGET;
                   const isSel = selectedDomainId === id;
                   const e = progress(i);
@@ -426,7 +702,8 @@ export function MasteryView({
                   const valueInside = h > 84;
                   const cls = [
                     "mx-col",
-                    weak && "is-weak",
+                    tone === "low" && "is-low",
+                    tone === "mid" && "is-weak",
                     c.pct === null && "is-empty",
                     isFix(c) && !isSel && settled > 0.5 && "is-fix",
                     isSel && "is-selected",
@@ -462,7 +739,7 @@ export function MasteryView({
                         >
                           {Math.round(floor + (c.pct - floor) * e)}%
                           {isSel && (
-                            <span className={weak ? "is-weak" : ""}>
+                            <span className={tone === "low" ? "is-low" : weak ? "is-weak" : ""}>
                               {weak ? `${TARGET - c.pct} under ${TARGET}%` : `${c.pct - TARGET} over ${TARGET}%`}
                             </span>
                           )}
@@ -523,7 +800,13 @@ export function MasteryView({
                       <span className="mx-weak-head">
                         <span>{c.weakest.pct === null ? "Start with" : "Weakest"}</span>
                         {c.weakest.pct !== null && (
-                          <b className={`tabular ${c.weakest.pct < TARGET ? "is-weak" : ""}`}>{c.weakest.pct}%</b>
+                          <b
+                            className={`tabular ${
+                              c.weakest.pct < LOW_THRESHOLD ? "is-low" : c.weakest.pct < TARGET ? "is-weak" : "is-good"
+                            }`}
+                          >
+                            {c.weakest.pct}%
+                          </b>
                         )}
                       </span>
                       <span className="mx-weak-title">
