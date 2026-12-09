@@ -53,12 +53,17 @@ export interface RephraseController {
   /** Official brand glyph identifier for the active model. */
   modelBrand: ModelBrandId | null;
   /**
-   * Ask the active provider for a fresh rewrite of `target` (the currently presented question).
-   * Pass `baseId` when `target` is already a shuffled variant or prior rewrite of an underlying slot item
-   * so pending/error/rewrite state stays bound to the slot's base item id.
+   * Ask the active provider for a fresh rewrite anchored to `baseItem` (for concept, difficulty,
+   * and target length). Pass `presentedItem` when the currently displayed card is a shuffled
+   * variant or prior rewrite so its wording and answer slot are avoided without compounding drift.
    * `onApplied` runs only if the request is still current when it resolves.
    */
-  request: (target: Item, onApplied?: (rewritten: Item) => void, baseId?: string) => Promise<void>;
+  request: (
+    baseItem: Item,
+    onApplied?: (rewritten: Item) => void,
+    baseId?: string,
+    presentedItem?: Item,
+  ) => Promise<void>;
   /** Cancel an in-flight rewrite and return to the current question without dropping any applied rewrite. */
   cancel: () => void;
   /** Drop the current rewrite and ignore any in-flight response. Call on every navigation. */
@@ -76,6 +81,7 @@ export function useRephrase(
 ): RephraseController {
   const [state, setState] = useState<RephraseState>(IDLE);
   const tokenRef = useRef(0);
+  const historyRef = useRef<{ baseId: string; items: Item[] } | null>(null);
 
   const providerId =
     aiConfig.noAiMode ||
@@ -128,6 +134,7 @@ export function useRephrase(
 
   const reset = useCallback(() => {
     tokenRef.current += 1;
+    historyRef.current = null;
     setState((prev) => (prev === IDLE ? prev : IDLE));
   }, []);
 
@@ -150,21 +157,45 @@ export function useRephrase(
   );
 
   const request = useCallback(
-    async (target: Item, onApplied?: (rewritten: Item) => void, baseId?: string) => {
+    async (
+      baseItem: Item,
+      onApplied?: (rewritten: Item) => void,
+      baseId?: string,
+      presentedItem?: Item,
+    ) => {
       if (!providerId) return;
-      const trackId = baseId ?? target.id;
+      const trackId = baseId ?? baseItem.id;
       const token = ++tokenRef.current;
       const metaSnapshot = activeModelMetaRef.current;
+      const recorded = historyRef.current?.baseId === trackId ? historyRef.current.items : [];
+      const previousItems =
+        presentedItem && presentedItem.id !== baseItem.id && !recorded.some((p) => p.id === presentedItem.id)
+          ? [...recorded, presentedItem]
+          : recorded;
+      const rephraseOptions =
+        previousItems.length > 0 || (presentedItem && presentedItem !== baseItem)
+          ? {
+              previousItems: previousItems.length > 0 ? previousItems : undefined,
+              slotAnchor: presentedItem ?? previousItems[previousItems.length - 1] ?? baseItem,
+            }
+          : undefined;
       setState((prev) => ({ ...prev, pendingId: trackId, error: null }));
       try {
         const provider = buildProvider(providerId, configRef.current);
-        const rewritten = await rephraseItemForRetry(provider, target, Date.now(), {
-          brandLabel: metaSnapshot.brandLabel ?? undefined,
-          modelLabel: metaSnapshot.modelLabel ?? undefined,
-          modelId: metaSnapshot.modelId ?? undefined,
-          providerLabel: metaSnapshot.providerLabel ?? undefined,
-        });
+        const rewritten = await rephraseItemForRetry(
+          provider,
+          baseItem,
+          Date.now(),
+          {
+            brandLabel: metaSnapshot.brandLabel ?? undefined,
+            modelLabel: metaSnapshot.modelLabel ?? undefined,
+            modelId: metaSnapshot.modelId ?? undefined,
+            providerLabel: metaSnapshot.providerLabel ?? undefined,
+          },
+          rephraseOptions,
+        );
         if (tokenRef.current !== token) return;
+        historyRef.current = { baseId: trackId, items: [...previousItems, rewritten].slice(-5) };
         const attributionLabel = formatAiModelAttribution(rewritten.provenance);
         setState({
           rewrite: {

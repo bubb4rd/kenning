@@ -9,6 +9,7 @@ import {
   assertProviderAllowed,
   canRephraseItem,
   checkRephraseOriginality,
+  checkRephraseParity,
   createProviderAdapter,
   DEFAULT_AI_CONFIG,
   detectApiKeyProvider,
@@ -817,6 +818,242 @@ describe("runtime AI item generation and Explain-it-Back", () => {
     };
 
     await expect(rephraseItemForRetry(provider, mcq, 99)).rejects.toThrow(/too similar/i);
+  });
+
+  it("strips explanation/why from the rephrase prompt, includes difficulty and length budgets, and allows concise taxonomy shifts", async () => {
+    const pack = Pack.parse(rawSecPlus);
+    const mcq = pack.items.find((i) => i.id === "mcq-bollards-category")!;
+    if (mcq.type !== "mcq.single") throw new Error("missing mcq-bollards-category");
+
+    let capturedPrompt = "";
+    const provider: AIProvider = {
+      id: "openai-api",
+      name: "OpenAI",
+      kind: "api_key",
+      capabilities: { structuredOutput: true, vision: true, maxContext: 128000, allowPbq: false },
+      detect: async () => ({ available: true, detail: "ok" }),
+      generate: async ({ prompt, schema }) => {
+        capturedPrompt = prompt;
+        return schema.parse({
+          ...mcq,
+          stem: "An organization runs quarterly phishing drills and onboarding awareness briefings for all staff. Which control category does this BEST represent?",
+          // Same concise 1-word canonical taxonomy set, but the correct answer shifted from Physical -> Operational.
+          answer: "d",
+          explanation: "Awareness training and drills are people-driven operational controls.",
+        });
+      },
+    };
+
+    const rewritten = await rephraseItemForRetry(provider, mcq, 77);
+    expect(capturedPrompt).toContain("Difficulty tier: 0.25 (foundational / recall)");
+    expect(capturedPrompt).toContain("Stem/prompt length target:");
+    expect(capturedPrompt).toContain("original choices are concise terms");
+    expect(capturedPrompt).not.toContain(mcq.explanation);
+    expect(capturedPrompt).not.toContain(mcq.choices[0]!.why);
+    expect(checkRephraseOriginality(mcq, rewritten)).toEqual([]);
+    expect(checkRephraseParity(mcq, rewritten)).toEqual([]);
+    if (rewritten.type === "mcq.single") {
+      expect(rewritten.choices.find((c) => c.id === rewritten.answer)?.text).toBe("Operational");
+    }
+  });
+
+  it("allows crisp 3-token reframings of 1-token answers while still rejecting trivial 2-token wrappers", () => {
+    const base = Item.parse({
+      id: "dhcp-1",
+      type: "mcq.single",
+      objectives: ["1.1"],
+      concepts: ["dhcp"],
+      difficulty: 0.3,
+      provenance: { origin: "kenning_curated", method: "human" },
+      stem: "Which protocol leases IPv4 addresses automatically to endpoints?",
+      choices: [
+        { id: "a", text: "DHCP", why: "Leases IP addresses dynamically." },
+        { id: "b", text: "DNS", why: "Resolves hostnames." },
+        { id: "c", text: "ARP", why: "Maps IPv4 to MAC." },
+        { id: "d", text: "NTP", why: "Synchronizes clocks." },
+      ],
+      answer: "a",
+      explanation: "DHCP handles dynamic IPv4 address assignment.",
+    });
+
+    const trivialWrapper = Item.parse({
+      ...base,
+      id: "dhcp-trivial",
+      stem: "A new laptop receives an IPv4 lease automatically upon joining Wi-Fi. What provides this service?",
+      choices: [
+        { id: "a", text: "DHCP server", why: "Hands out leases." },
+        { id: "b", text: "Name resolver", why: "Translates domains." },
+        { id: "c", text: "Address mapper", why: "Finds MACs." },
+        { id: "d", text: "Time daemon", why: "Syncs clocks." },
+      ],
+    });
+    expect(checkRephraseOriginality(base, trivialWrapper).length).toBeGreaterThan(0);
+
+    const crispReframing = Item.parse({
+      ...base,
+      id: "dhcp-reframed",
+      stem: "Workstations on a growing subnet begin receiving 169.254.x.x addresses after noon. What is the likeliest cause?",
+      choices: [
+        { id: "a", text: "DHCP scope exhaustion", why: "No free addresses remain in the pool." },
+        { id: "b", text: "Zone transfer failure", why: "Affects name lookups, not leasing." },
+        { id: "c", text: "Broadcast storm loop", why: "Degrades switching rather than issuing APIPA." },
+        { id: "d", text: "Clock skew drift", why: "Impacts Kerberos tickets, not IP leases." },
+      ],
+    });
+    expect(checkRephraseOriginality(base, crispReframing)).toEqual([]);
+    expect(checkRephraseParity(base, crispReframing)).toEqual([]);
+  });
+
+  it("rejects bloated stems, inflated choices, choice-count drift, and correct-answer length tells, then retries concisely", async () => {
+    const pack = Pack.parse(rawSecPlus);
+    const mcq = pack.items.find((i) => i.id === "mcq-bollards-category")!;
+    if (mcq.type !== "mcq.single") throw new Error("missing mcq-bollards-category");
+
+    // Direct parity check for correct-answer length tell and choice-count change.
+    const lengthTell = Item.parse({
+      ...mcq,
+      id: "tell-1",
+      stem: "A branch clinic installs badge-locked server racks to stop unauthorized hardware access. Which option fits?",
+      choices: [
+        {
+          id: "a",
+          text: "Enforce hardware-enforced physical rack locking with audit-logged proximity badges at every cabinet door",
+          why: "Physically restricts rack access.",
+        },
+        { id: "b", text: "Enable packet filtering", why: "Technical control." },
+        { id: "c", text: "Publish audit charter", why: "Managerial control." },
+        { id: "d", text: "Run tabletop drills", why: "Operational control." },
+      ],
+    });
+    const tellIssues = checkRephraseParity(mcq, lengthTell);
+    expect(tellIssues.some((m) => /longer and more detailed than the distractors/i.test(m))).toBe(true);
+
+    const wrongCount = Item.parse({
+      ...mcq,
+      id: "count-1",
+      stem: "A branch clinic locks server racks behind badge readers. Which control applies?",
+      choices: mcq.choices.slice(0, 3),
+    });
+    expect(checkRephraseParity(mcq, wrongCount).some((m) => /Choice count changed/i.test(m))).toBe(true);
+
+    // End-to-end retry when Attempt 1 returns a bloated essay stem + verbose choices.
+    const prompts: string[] = [];
+    let calls = 0;
+    const provider: AIProvider = {
+      id: "anthropic-api",
+      name: "Anthropic",
+      kind: "api_key",
+      capabilities: { structuredOutput: true, vision: true, maxContext: 128000, allowPbq: false },
+      detect: async () => ({ available: true, detail: "ok" }),
+      generate: async ({ prompt, schema }) => {
+        prompts.push(prompt);
+        calls += 1;
+        if (calls === 1) {
+          return schema.parse({
+            ...mcq,
+            stem:
+              "During a comprehensive multi-site enterprise compliance transformation across three regional banking facilities, the chief information security officer, physical facilities director, and external auditors review perimeter defenses, HVAC cages, mantrap interlocks, visitor sign-in ledgers, CCTV retention schedules, and backup generator enclosures after an audit finding highlighted unauthorized tailgating into wiring closets during peak shift changes. Which control action best resolves this finding?",
+            choices: [
+              {
+                id: "a",
+                text: "Install biometric mantrap vestibules with anti-tailgating weight sensors at every restricted wiring closet entrance across all regional offices",
+                why: "Directly prevents physical tailgating.",
+              },
+              {
+                id: "b",
+                text: "Deploy stateful next-generation perimeter firewalls with deep packet inspection and TLS decryption on all outbound branch internet circuits",
+                why: "Network control rather than physical entry control.",
+              },
+              {
+                id: "c",
+                text: "Draft an annual board-approved enterprise risk management framework documenting vendor assessment criteria and third-party insurance minimums",
+                why: "Governance paperwork rather than an entry barrier.",
+              },
+              {
+                id: "d",
+                text: "Schedule semiannual security awareness tabletop exercises covering phishing recognition and incident escalation call trees for branch tellers",
+                why: "People-focused training rather than physical barriers.",
+              },
+            ],
+          });
+        }
+        return schema.parse({
+          ...mcq,
+          stem: "A clinic installs badge-controlled mantrap doors outside its server room to prevent tailgating. Which safeguard is being implemented?",
+          choices: [
+            { id: "a", text: "Restricted facility entry barrier", why: "Physically blocks unauthorized entry." },
+            { id: "b", text: "Automated packet inspection rule", why: "Technical network control." },
+            { id: "c", text: "Annual vendor risk assessment", why: "Managerial governance activity." },
+            { id: "d", text: "Staff phishing simulation drill", why: "Operational awareness exercise." },
+          ],
+          explanation: "Mantraps are physical barriers that prevent unauthorized facility access.",
+        });
+      },
+    };
+
+    const rewritten = await rephraseItemForRetry(provider, mcq, 101);
+    expect(calls).toBe(2);
+    expect(prompts[1]).toContain("Parity:");
+    expect(checkRephraseParity(mcq, rewritten)).toEqual([]);
+  });
+
+  it("anchors chained rephrases to the base item while preventing repetition of prior rewrites", async () => {
+    const pack = Pack.parse(rawSecPlus);
+    const base = pack.items.find((i) => i.id === "mcq-bollards-category")!;
+    if (base.type !== "mcq.single") throw new Error("missing mcq-bollards-category");
+
+    const priorRewrite = Item.parse({
+      ...base,
+      id: "mcq-bollards-category-rephrase-1",
+      stem: "A clinic places locked steel cages around its wiring closets to stop tampering. Which safeguard applies?",
+      choices: [
+        { id: "a", text: "Locked hardware enclosure", why: "Physical barrier around equipment." },
+        { id: "b", text: "Stateful firewall policy", why: "Technical network filter." },
+        { id: "c", text: "Quarterly risk register", why: "Managerial oversight artifact." },
+        { id: "d", text: "Guard patrol checklist", why: "Operational procedure." },
+      ],
+    });
+
+    const prompts: string[] = [];
+    let calls = 0;
+    const provider: AIProvider = {
+      id: "openai-api",
+      name: "OpenAI",
+      kind: "api_key",
+      capabilities: { structuredOutput: true, vision: true, maxContext: 128000, allowPbq: false },
+      detect: async () => ({ available: true, detail: "ok" }),
+      generate: async ({ prompt, schema }) => {
+        prompts.push(prompt);
+        calls += 1;
+        if (calls === 1) {
+          // Repeats the prior rewrite even though it differs from base!
+          return schema.parse({ ...priorRewrite });
+        }
+        return schema.parse({
+          ...base,
+          stem: "A warehouse deploys badge-only turnstiles at the loading dock to stop unescorted entry. Which control is this?",
+          choices: [
+            { id: "a", text: "Access-controlled perimeter turnstile", why: "Physically restricts entry." },
+            { id: "b", text: "Encrypted VPN gateway", why: "Technical network control." },
+            { id: "c", text: "Board compliance charter", why: "Managerial control." },
+            { id: "d", text: "Shift handover briefing", why: "Operational control." },
+          ],
+        });
+      },
+    };
+
+    const rewritten = await rephraseItemForRetry(provider, base, 202, undefined, {
+      previousItems: [priorRewrite],
+      slotAnchor: priorRewrite,
+    });
+    expect(calls).toBe(2);
+    expect(prompts[0]).toContain("concrete bollards");
+    expect(prompts[0]).toContain("Earlier rewrites already shown");
+    expect(prompts[0]).toContain("locked steel cages");
+    expect(rewritten.id).toContain(base.id);
+    expect(checkRephraseOriginality(base, rewritten)).toEqual([]);
+    expect(checkRephraseOriginality(priorRewrite, rewritten)).toEqual([]);
+    expect(checkRephraseParity(base, rewritten)).toEqual([]);
   });
 });
 

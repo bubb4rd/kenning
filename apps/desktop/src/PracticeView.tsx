@@ -830,6 +830,7 @@ export function PracticeView({
           resetTimer();
         },
         retestCard.baseItem.id,
+        retestCard.item,
       );
     }
   }, [activeSlotKey]); // once per slot; rephrase identity changes every render
@@ -1387,13 +1388,14 @@ export function PracticeView({
 
   const handleRephrase = (baseItem: Item, sourceItem: Item) => {
     void rephrase.request(
-      sourceItem,
+      baseItem,
       () => {
         setLastAttempt(null);
         setIsRetrying(false);
         resetTimer();
       },
       baseItem.id,
+      sourceItem,
     );
   };
 

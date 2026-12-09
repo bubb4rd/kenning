@@ -315,12 +315,42 @@ export interface RephraseAttribution {
   providerLabel?: string;
 }
 
+/** Optional anchoring and de-duplication controls for chained or variant-based rephrases. */
+export interface RephraseOptions {
+  /**
+   * Earlier rewrites already shown to the learner for this base item.
+   * `item` stays the authoritative anchor for concept, difficulty, and target length, while
+   * every entry here is also guarded against repetition so chained rephrases don't drift or bloat.
+   */
+  previousItems?: Item[];
+  /** Currently displayed item (e.g. a shuffled variant) whose answer slot(s) should be avoided. */
+  slotAnchor?: Item;
+}
+
 const STOP_WORDS = new Set([
   "a", "an", "and", "are", "as", "at", "be", "best", "by", "can", "could", "do", "does",
   "following", "for", "from", "has", "have", "in", "into", "is", "it", "its", "most",
   "of", "on", "or", "should", "that", "the", "their", "them", "they", "this", "to",
   "was", "were", "what", "when", "where", "which", "who", "why", "will", "with", "would", "your",
 ]);
+
+const CJK_CHAR_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+
+/** Word-equivalent length measurement that stays accurate for both space-delimited and CJK scripts. */
+function measureTextUnits(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  const cjkMatches = trimmed.match(CJK_CHAR_RE);
+  const cjkCount = cjkMatches ? cjkMatches.length : 0;
+  const nonCjk = trimmed.replace(CJK_CHAR_RE, " ").trim();
+  const latinWords = nonCjk ? nonCjk.split(/\s+/).filter(Boolean).length : 0;
+  return latinWords + Math.ceil(cjkCount / 2.5);
+}
+
+function mean(values: number[]): number {
+  if (values.length === 0) return 0;
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
 
 // Unicode-aware so non-Latin packs don't collapse every stem/choice to "" and read as identical.
 function normalizeRephraseText(text: string): string {
@@ -340,6 +370,11 @@ function contentTokenSet(text: string): Set<string> {
     }
   }
   return tokens;
+}
+
+/** True for concise canonical terms/labels (e.g. "Physical", "OCSP stapling", "DHCP"). */
+function isShortCanonicalChoice(text: string): boolean {
+  return contentTokenSet(text).size <= 3 && measureTextUnits(text) <= 4;
 }
 
 function diceSimilarity(a: string, b: string): number {
@@ -368,7 +403,9 @@ function isNearDuplicateText(original: string, candidate: string, threshold = 0.
   }
   const origTokens = contentTokenSet(original);
   const candTokens = contentTokenSet(candidate);
-  if (origTokens.size === 1 && candTokens.size <= 3) {
+  // Catch trivial wrappers like "Physical" -> "Physical control" without forcing 3-token
+  // reframings like "DHCP scope exhaustion" into bloated full sentences.
+  if (origTokens.size === 1 && candTokens.size <= 2) {
     const [only] = origTokens;
     if (only && candTokens.has(only)) return true;
   }
@@ -393,6 +430,126 @@ function primaryQuestionText(item: Item): string | null {
     default:
       return null;
   }
+}
+
+function difficultyBand(difficulty: number): string {
+  if (difficulty <= 0.35) return "foundational / recall";
+  if (difficulty <= 0.65) return "intermediate / applied";
+  return "advanced / troubleshooting";
+}
+
+/**
+ * Compact item snapshot for the rephrase prompt: omits `explanation`, choice `why` rationales,
+ * `provenance`, and `variantParams` so teaching notes aren't pulled into the rewritten stem/choices.
+ */
+function summarizeItemForRephrase(item: Item): Record<string, unknown> {
+  switch (item.type) {
+    case "mcq.single":
+      return {
+        type: item.type,
+        stem: item.stem,
+        choices: item.choices.map((c) => ({ id: c.id, text: c.text })),
+        answer: item.answer,
+      };
+    case "mcq.multi":
+      return {
+        type: item.type,
+        stem: item.stem,
+        choices: item.choices.map((c) => ({ id: c.id, text: c.text })),
+        answers: item.answers,
+      };
+    case "tf":
+      return {
+        type: item.type,
+        statement: item.statement,
+        answer: item.answer,
+      };
+    case "matching":
+      return {
+        type: item.type,
+        prompt: item.prompt,
+        left: item.left,
+        right: item.right,
+        pairs: item.pairs,
+      };
+    case "ordering":
+      return {
+        type: item.type,
+        prompt: item.prompt,
+        steps: item.steps,
+        correctOrder: item.correctOrder,
+      };
+    case "pbq.config":
+      return {
+        type: item.type,
+        scenario: item.scenario,
+        panelTitle: item.panelTitle,
+        fields: item.fields.map((f) => ({
+          id: f.id,
+          label: f.label,
+          options: f.options,
+          accepted: f.accepted,
+        })),
+      };
+    default:
+      return { type: item.type };
+  }
+}
+
+function buildParityGuidance(item: Item): string[] {
+  const lines: string[] = [
+    `Difficulty tier: ${item.difficulty.toFixed(2)} (${difficultyBand(item.difficulty)}) — match this cognitive level; do NOT make the rewrite harder, deeper, or more multi-layered.`,
+  ];
+
+  const promptText = primaryQuestionText(item);
+  if (promptText) {
+    const promptUnits = measureTextUnits(promptText);
+    const promptCeiling =
+      item.type === "tf"
+        ? Math.max(24, Math.round(promptUnits * 1.3))
+        : item.type === "pbq.config"
+          ? Math.max(45, Math.round(promptUnits * 1.35))
+          : Math.max(30, Math.round(promptUnits * 1.35));
+    lines.push(
+      `Stem/prompt length target: ~${promptUnits} words (stay under ~${promptCeiling} words; 1–2 crisp sentences).`,
+    );
+  }
+
+  if (item.type === "mcq.single" || item.type === "mcq.multi") {
+    const counts = item.choices.map((c) => measureTextUnits(c.text));
+    const avgChoice = Math.round(mean(counts));
+    const maxChoice = Math.max(...counts);
+    const selectClause =
+      item.type === "mcq.multi" ? ` and exactly ${item.answers.length} correct answers` : "";
+    lines.push(`Structure parity: keep exactly ${item.choices.length} choices${selectClause}.`);
+    if (maxChoice <= 4) {
+      lines.push(
+        "Choice length target: original choices are concise terms (1–4 words). Keep every rewritten choice concise (1–8 words, parallel in form) — do NOT turn short terms into long sentences.",
+      );
+    } else {
+      const choiceCeiling = Math.max(12, Math.round(maxChoice * 1.35));
+      lines.push(
+        `Choice length target: ~${avgChoice} words per choice (stay under ~${choiceCeiling} words) and keep all choices balanced in length so the correct option does not stand out.`,
+      );
+    }
+    lines.push("Rationale budget: keep each choice `why` to 1 concise sentence (≤ 20 words) and `explanation` to 1–2 concise sentences.");
+  } else if (item.type === "matching") {
+    const avgEntry = Math.round(mean([...item.left, ...item.right].map((x) => measureTextUnits(x.text))));
+    lines.push(
+      `Structure parity: keep ${item.left.length} left entries and concise labels (~${Math.max(2, avgEntry)} words each).`,
+    );
+  } else if (item.type === "ordering") {
+    const avgStep = Math.round(mean(item.steps.map((s) => measureTextUnits(s.text))));
+    lines.push(
+      `Structure parity: keep ${item.steps.length} steps at similar length (~${Math.max(4, avgStep)} words per step).`,
+    );
+  } else if (item.type === "pbq.config") {
+    lines.push(`Structure parity: keep ${item.fields.length} configuration fields with concise option labels.`);
+  } else {
+    lines.push("Rationale budget: keep `explanation` to 1–2 concise sentences.");
+  }
+
+  return lines;
 }
 
 /**
@@ -429,23 +586,34 @@ export function checkRephraseOriginality(original: Item, candidate: Item): strin
     const origCorrect = original.choices.find((c) => c.id === original.answer);
     const candCorrect = candidate.choices.find((c) => c.id === candidate.answer);
 
+    const sameCorrect =
+      Boolean(origCorrect && candCorrect) && isNearDuplicateText(origCorrect!.text, candCorrect!.text, 0.72);
+    // Allow concise closed-set taxonomy shifts (e.g. Physical -> Operational on a fresh scenario)
+    // when all options remain short canonical terms and the correct answer actually changed.
+    const isCanonicalTermSetShift =
+      !sameCorrect &&
+      original.choices.every((c) => isShortCanonicalChoice(c.text)) &&
+      candidate.choices.every((c) => isShortCanonicalChoice(c.text));
+
     if (origCorrect && candCorrect) {
       const candCorrectNorm = normalizeRephraseText(candCorrect.text);
-      if (isNearDuplicateText(origCorrect.text, candCorrect.text, 0.72) || origChoiceNorms.has(candCorrectNorm)) {
+      if (sameCorrect || (!isCanonicalTermSetShift && origChoiceNorms.has(candCorrectNorm))) {
         reasons.push(
-          "The correct answer text is identical or nearly identical to the original answer; shift the question angle and rewrite the correct answer so the learner cannot pick the same wording from memory.",
+          "The correct answer text is identical or nearly identical to the original answer; shift the question angle or rewrite the correct answer so the learner cannot pick the same wording from memory.",
         );
       }
     }
 
-    const verbatimMatches = candidate.choices.filter((c) => origChoiceNorms.has(normalizeRephraseText(c.text))).length;
-    const nearDupMatches = candidate.choices.filter((c) =>
-      original.choices.some((oc) => isNearDuplicateText(oc.text, c.text, 0.78)),
-    ).length;
-    if (verbatimMatches > 0) {
-      reasons.push("One or more answer choices were copied verbatim from the original item; rewrite every choice.");
-    } else if (nearDupMatches >= Math.ceil(candidate.choices.length / 2)) {
-      reasons.push("Most answer choices remain too close to the original wording; rewrite all answer choices.");
+    if (!isCanonicalTermSetShift) {
+      const verbatimMatches = candidate.choices.filter((c) => origChoiceNorms.has(normalizeRephraseText(c.text))).length;
+      const nearDupMatches = candidate.choices.filter((c) =>
+        original.choices.some((oc) => isNearDuplicateText(oc.text, c.text, 0.78)),
+      ).length;
+      if (verbatimMatches > 0) {
+        reasons.push("One or more answer choices were copied verbatim from the original item; rewrite every choice.");
+      } else if (nearDupMatches >= Math.ceil(candidate.choices.length / 2)) {
+        reasons.push("Most answer choices remain too close to the original wording; rewrite all answer choices.");
+      }
     }
   } else if (original.type === "mcq.multi" && candidate.type === "mcq.multi") {
     const origChoiceNorms = new Set(original.choices.map((c) => normalizeRephraseText(c.text)));
@@ -454,25 +622,34 @@ export function checkRephraseOriginality(original: Item, candidate: Item): strin
     const candCorrectSet = new Set(candidate.answers);
     const candCorrectChoices = candidate.choices.filter((c) => candCorrectSet.has(c.id));
 
-    const reusedCorrect = candCorrectChoices.some(
-      (cc) =>
-        origChoiceNorms.has(normalizeRephraseText(cc.text)) ||
-        origCorrectChoices.some((oc) => isNearDuplicateText(oc.text, cc.text, 0.72)),
+    const overlapsOrigCorrect = candCorrectChoices.some((cc) =>
+      origCorrectChoices.some((oc) => isNearDuplicateText(oc.text, cc.text, 0.72)),
     );
+    const isCanonicalTermSetShift =
+      !overlapsOrigCorrect &&
+      original.choices.every((c) => isShortCanonicalChoice(c.text)) &&
+      candidate.choices.every((c) => isShortCanonicalChoice(c.text));
+
+    const reusedCorrect =
+      overlapsOrigCorrect ||
+      (!isCanonicalTermSetShift &&
+        candCorrectChoices.some((cc) => origChoiceNorms.has(normalizeRephraseText(cc.text))));
     if (reusedCorrect) {
       reasons.push(
         "One or more correct answer choices repeat the original correct wording; rewrite all correct choices from a fresh angle.",
       );
     }
 
-    const verbatimMatches = candidate.choices.filter((c) => origChoiceNorms.has(normalizeRephraseText(c.text))).length;
-    const nearDupMatches = candidate.choices.filter((c) =>
-      original.choices.some((oc) => isNearDuplicateText(oc.text, c.text, 0.78)),
-    ).length;
-    if (verbatimMatches > 0) {
-      reasons.push("One or more answer choices were copied verbatim from the original item; rewrite every choice.");
-    } else if (nearDupMatches >= Math.ceil(candidate.choices.length / 2)) {
-      reasons.push("Most answer choices remain too close to the original wording; rewrite all answer choices.");
+    if (!isCanonicalTermSetShift) {
+      const verbatimMatches = candidate.choices.filter((c) => origChoiceNorms.has(normalizeRephraseText(c.text))).length;
+      const nearDupMatches = candidate.choices.filter((c) =>
+        original.choices.some((oc) => isNearDuplicateText(oc.text, c.text, 0.78)),
+      ).length;
+      if (verbatimMatches > 0) {
+        reasons.push("One or more answer choices were copied verbatim from the original item; rewrite every choice.");
+      } else if (nearDupMatches >= Math.ceil(candidate.choices.length / 2)) {
+        reasons.push("Most answer choices remain too close to the original wording; rewrite all answer choices.");
+      }
     }
   } else if (original.type === "matching" && candidate.type === "matching") {
     const origTexts = [...original.left.map((x) => x.text), ...original.right.map((x) => x.text)];
@@ -494,6 +671,145 @@ export function checkRephraseOriginality(original: Item, candidate: Item): strin
     const sameFields = candidate.fields.filter((f) => origPairs.has(fieldSig(f))).length;
     if (candidate.fields.length > 0 && sameFields === candidate.fields.length) {
       reasons.push("Configuration fields and correct answers match the original verbatim; build a fresh scenario.");
+    }
+  }
+
+  return reasons;
+}
+
+/**
+ * Guards against AI rephrases that inflate reading load, expand concise answers into paragraphs,
+ * change choice/step counts, or create correct-answer length tells that skew Glicko-2 and FSRS.
+ */
+export function checkRephraseParity(anchor: Item, candidate: Item): string[] {
+  const reasons: string[] = [];
+  if (anchor.type !== candidate.type) return reasons;
+
+  const anchorPrompt = primaryQuestionText(anchor);
+  const candPrompt = primaryQuestionText(candidate);
+  if (anchorPrompt && candPrompt) {
+    const anchorUnits = measureTextUnits(anchorPrompt);
+    const candUnits = measureTextUnits(candPrompt);
+    const floor = anchor.type === "tf" ? 30 : anchor.type === "pbq.config" ? 60 : 40;
+    const maxPromptUnits = Math.max(floor, Math.round(anchorUnits * 1.65));
+    if (candUnits > maxPromptUnits) {
+      reasons.push(
+        `Question stem/prompt is much longer than the original (${candUnits} vs ${anchorUnits} words); trim it under ${maxPromptUnits} words to match the original scope and reading load.`,
+      );
+    }
+  }
+
+  const anchorExpUnits = measureTextUnits(anchor.explanation);
+  const candExpUnits = measureTextUnits(candidate.explanation);
+  const maxExpUnits = Math.max(70, Math.round(anchorExpUnits * 2.2));
+  if (candExpUnits > maxExpUnits) {
+    reasons.push(
+      `Explanation is overly verbose (${candExpUnits} vs ${anchorExpUnits} words); keep it to 1–2 concise sentences.`,
+    );
+  }
+
+  if (
+    (anchor.type === "mcq.single" && candidate.type === "mcq.single") ||
+    (anchor.type === "mcq.multi" && candidate.type === "mcq.multi")
+  ) {
+    if (candidate.choices.length !== anchor.choices.length) {
+      reasons.push(
+        `Choice count changed from ${anchor.choices.length} to ${candidate.choices.length}; keep exactly ${anchor.choices.length} choices.`,
+      );
+    }
+    if (
+      anchor.type === "mcq.multi" &&
+      candidate.type === "mcq.multi" &&
+      candidate.answers.length !== anchor.answers.length
+    ) {
+      reasons.push(
+        `Correct answer count changed from ${anchor.answers.length} to ${candidate.answers.length}; keep exactly ${anchor.answers.length} correct answers.`,
+      );
+    }
+
+    const anchorLengths = anchor.choices.map((c) => measureTextUnits(c.text));
+    const candLengths = candidate.choices.map((c) => measureTextUnits(c.text));
+    const anchorAvg = mean(anchorLengths);
+    const anchorMax = Math.max(...anchorLengths, 1);
+    const candAvg = mean(candLengths);
+    const candMax = Math.max(...candLengths, 0);
+
+    const maxAllowedAvg = Math.max(14, Math.round(anchorAvg * 1.85));
+    const maxAllowedSingle = Math.max(20, Math.round(anchorMax * 2.1));
+    if (candAvg > maxAllowedAvg || candMax > maxAllowedSingle) {
+      reasons.push(
+        `Answer choices are much longer than the original (avg ${Math.round(candAvg)} vs ${Math.round(anchorAvg)} words, max ${candMax}); keep every choice concise and close to the original length.`,
+      );
+    }
+
+    const correctIds = new Set(candidate.type === "mcq.single" ? [candidate.answer] : candidate.answers);
+    const correctUnits = candidate.choices.filter((c) => correctIds.has(c.id)).map((c) => measureTextUnits(c.text));
+    const distractorUnits = candidate.choices
+      .filter((c) => !correctIds.has(c.id))
+      .map((c) => measureTextUnits(c.text));
+    const correctAvg = mean(correctUnits);
+    const distractorAvg = mean(distractorUnits);
+    if (
+      distractorUnits.length > 0 &&
+      correctAvg >= 8 &&
+      distractorAvg > 0 &&
+      correctAvg >= distractorAvg * 1.7 &&
+      correctAvg - distractorAvg >= 5
+    ) {
+      reasons.push(
+        `The correct answer is noticeably longer and more detailed than the distractors (${Math.round(correctAvg)} vs ${Math.round(distractorAvg)} words); balance option lengths so the correct choice does not give itself away.`,
+      );
+    }
+
+    const anchorMaxWhy = Math.max(...anchor.choices.map((c) => measureTextUnits(c.why)), 1);
+    const candMaxWhy = Math.max(...candidate.choices.map((c) => measureTextUnits(c.why)), 0);
+    const maxAllowedWhy = Math.max(45, Math.round(anchorMaxWhy * 2.2));
+    if (candMaxWhy > maxAllowedWhy) {
+      reasons.push(
+        `One or more choice \`why\` rationales are overly long (${candMaxWhy} words); keep each \`why\` to 1 concise sentence.`,
+      );
+    }
+  } else if (anchor.type === "matching" && candidate.type === "matching") {
+    if (candidate.left.length !== anchor.left.length) {
+      reasons.push(
+        `Matching pair count changed from ${anchor.left.length} to ${candidate.left.length}; keep ${anchor.left.length} pairs.`,
+      );
+    }
+    const anchorAvg = mean([...anchor.left, ...anchor.right].map((x) => measureTextUnits(x.text)));
+    const candAvg = mean([...candidate.left, ...candidate.right].map((x) => measureTextUnits(x.text)));
+    const maxAvg = Math.max(14, Math.round(anchorAvg * 1.85));
+    if (candAvg > maxAvg) {
+      reasons.push(
+        `Matching entries are much longer than the original (avg ${Math.round(candAvg)} vs ${Math.round(anchorAvg)} words); keep labels concise.`,
+      );
+    }
+  } else if (anchor.type === "ordering" && candidate.type === "ordering") {
+    if (candidate.steps.length !== anchor.steps.length) {
+      reasons.push(
+        `Ordering step count changed from ${anchor.steps.length} to ${candidate.steps.length}; keep ${anchor.steps.length} steps.`,
+      );
+    }
+    const anchorAvg = mean(anchor.steps.map((s) => measureTextUnits(s.text)));
+    const candAvg = mean(candidate.steps.map((s) => measureTextUnits(s.text)));
+    const maxAvg = Math.max(16, Math.round(anchorAvg * 1.85));
+    if (candAvg > maxAvg) {
+      reasons.push(
+        `Ordering steps are much longer than the original (avg ${Math.round(candAvg)} vs ${Math.round(anchorAvg)} words); keep steps concise.`,
+      );
+    }
+  } else if (anchor.type === "pbq.config" && candidate.type === "pbq.config") {
+    if (candidate.fields.length !== anchor.fields.length) {
+      reasons.push(
+        `Configuration field count changed from ${anchor.fields.length} to ${candidate.fields.length}; keep ${anchor.fields.length} fields.`,
+      );
+    }
+    const anchorAvg = mean(anchor.fields.flatMap((f) => f.options).map(measureTextUnits));
+    const candAvg = mean(candidate.fields.flatMap((f) => f.options).map(measureTextUnits));
+    const maxAvg = Math.max(12, Math.round(anchorAvg * 1.85));
+    if (candAvg > maxAvg) {
+      reasons.push(
+        `Configuration options are much longer than the original (avg ${Math.round(candAvg)} vs ${Math.round(anchorAvg)} words); keep option labels concise.`,
+      );
     }
   }
 
@@ -533,14 +849,15 @@ function ensureDifferentAnswerSlots<T extends Item>(original: Item, variant: T, 
 
 /**
  * Rewrite a missed study item into a genuinely fresh scenario and answer set testing the same
- * concept/objective so the learner must reason through the concept rather than picking the
- * same answer from short-term memory.
+ * concept/objective at matched difficulty and reading load so the learner must reason through
+ * the concept rather than picking the same answer from short-term memory.
  */
 export async function rephraseItemForRetry(
   provider: AIProvider,
   item: Item,
   seed = Date.now(),
   attribution?: RephraseAttribution,
+  options?: RephraseOptions,
 ): Promise<Item> {
   if (!canRephraseItem(item)) {
     throw new Error(`AI rephrase is not supported for ${item.type} items yet.`);
@@ -552,17 +869,23 @@ export async function rephraseItemForRetry(
     );
   }
 
+  const priorItems = (options?.previousItems ?? []).filter(
+    (prev) => prev.type === item.type && prev.id !== item.id,
+  );
+  const recentPriorForPrompt = priorItems.slice(-3);
+
   const schema = RUNTIME_SCHEMA[targetType];
   const system = [
-    "You rewrite a certification study question that a student just missed and just saw the answer key for.",
-    "Your top priority is anti-memorization: the student must NOT be able to recognize the previous question or select the same answer text or slot from short-term memory.",
-    "Keep the exact same `type`, exam objective, and underlying technical concept, but build a completely new scenario and test it from a fresh angle.",
+    "You rewrite a certification study question that a student just missed and saw the answer key for.",
+    "Balance two equal priorities: (1) anti-memorization (the student cannot pick the previous answer text or slot from short-term memory) and (2) strict difficulty, depth, and length parity with the original item.",
+    "Keep the exact same `type`, exam objective, concept scope, and difficulty tier.",
     "Mandatory rules:",
-    "1. Write a brand-new scenario/question stem (new context, roles, symptoms, or constraints) — never copy or lightly synonym-swap the original wording.",
-    "2. Rewrite EVERY answer choice — BOTH the correct answer(s) AND every distractor. NEVER reuse any original choice string verbatim or near-verbatim.",
-    "3. Do NOT leave the correct answer as the same short keyword/phrase the student just saw; reframe the question (e.g. test a consequence, troubleshooting action, configuration step, root cause, or contrasting facet of the concept) so the correct choice is substantively rewritten and requires genuine understanding.",
-    "4. For true/false (`tf`), write a fresh statement testing a different facet or common misconception of the same concept.",
-    "5. Every choice must remain technically accurate, unambiguous, and include a clear `why`.",
+    "1. Write a fresh, concise stem/scenario (new context or angle) at the SAME reading length and cognitive depth as the original — never turn a crisp recall or single-concept question into a dense multi-part case study.",
+    "2. Do NOT repeat the original correct answer wording. Either shift the question to test a different concise term/facet/counter-case within the same concept set, OR rewrite every choice (correct answer and distractors) as crisp, parallel short phrases.",
+    "3. Match the original choice style and length. Keep all answer choices similar in length and specificity — NEVER make the correct answer noticeably longer or more detailed than the distractors.",
+    "4. Keep the exact same number of choices/steps/fields as the original. Do not add extra caveats, multi-step constraints, or out-of-scope technologies.",
+    "5. For true/false (`tf`), write a crisp single-sentence statement testing a different facet or common misconception of the same concept.",
+    "6. Every choice must remain technically accurate, unambiguous, and include a concise 1-sentence `why`. Keep `explanation` to 1–2 concise sentences.",
     "Output valid JSON matching the schema.",
   ].join("\n");
 
@@ -570,9 +893,17 @@ export async function rephraseItemForRetry(
     `Target type: ${targetType}`,
     `Objectives: ${item.objectives.join(", ")}`,
     item.concepts.length > 0 ? `Concepts: ${item.concepts.join(", ")}` : "",
+    ...buildParityGuidance(item),
     "",
-    "Original item that the student JUST saw (do NOT copy its wording or answer text):",
-    JSON.stringify(item, null, 2),
+    "Anchor item (match its difficulty, length, and structure, but do NOT reuse its wording or correct answer):",
+    JSON.stringify(summarizeItemForRephrase(item), null, 2),
+    recentPriorForPrompt.length > 0
+      ? [
+          "",
+          "Earlier rewrites already shown to the student (do NOT repeat these scenarios or answers either):",
+          JSON.stringify(recentPriorForPrompt.map(summarizeItemForRephrase), null, 2),
+        ].join("\n")
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -582,7 +913,7 @@ export async function rephraseItemForRetry(
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const prompt = correctiveFeedback
-      ? `${basePrompt}\n\nYour previous rewrite was rejected for being too similar or invalid:\n${correctiveFeedback}\n\nGenerate a genuinely different scenario AND completely rewritten answer choices (including a fresh correct answer angle) now.`
+      ? `${basePrompt}\n\nYour previous rewrite was rejected for these reasons:\n${correctiveFeedback}\n\nFix every listed issue while staying concise and matching the anchor item's length, choice count, and difficulty.`
       : basePrompt;
 
     const raw = await provider.generate({ system, prompt, schema });
@@ -612,16 +943,25 @@ export async function rephraseItemForRetry(
 
     const parsed = Item.parse(stamped);
     const semanticIssues = checkItem(parsed);
-    const originalityIssues = checkRephraseOriginality(item, parsed);
+    const originalitySet = new Set<string>(checkRephraseOriginality(item, parsed));
+    for (const prev of priorItems) {
+      for (const reason of checkRephraseOriginality(prev, parsed)) {
+        originalitySet.add(reason);
+      }
+    }
+    const originalityIssues = [...originalitySet];
+    const parityIssues = checkRephraseParity(item, parsed);
 
-    if (semanticIssues.length === 0 && originalityIssues.length === 0) {
+    if (semanticIssues.length === 0 && originalityIssues.length === 0 && parityIssues.length === 0) {
       const shuffled = createItemVariant(parsed, seed);
-      return ensureDifferentAnswerSlots(item, shuffled, seed);
+      const slotAnchor = options?.slotAnchor ?? priorItems[priorItems.length - 1] ?? item;
+      return ensureDifferentAnswerSlots(slotAnchor, shuffled, seed);
     }
 
     const combined = [
       ...semanticIssues.map((i) => `Semantic: ${i.message}`),
       ...originalityIssues.map((m) => `Originality: ${m}`),
+      ...parityIssues.map((m) => `Parity: ${m}`),
     ];
 
     if (attempt + 1 < maxAttempts) {
@@ -632,7 +972,10 @@ export async function rephraseItemForRetry(
     if (semanticIssues.length > 0) {
       throw new Error(`Rephrased item failed semantic check: ${semanticIssues.map((i) => i.message).join("; ")}`);
     }
-    throw new Error(`AI rephrase was too similar to the original question: ${originalityIssues.join(" ")}`);
+    if (originalityIssues.length > 0) {
+      throw new Error(`AI rephrase was too similar to the original question: ${originalityIssues.join(" ")}`);
+    }
+    throw new Error(`AI rephrase drifted too far from the original length/structure: ${parityIssues.join(" ")}`);
   }
 
   throw new Error("Could not produce a sufficiently distinct AI rephrase.");
