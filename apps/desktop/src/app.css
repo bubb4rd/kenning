@@ -1680,9 +1680,69 @@ body {
   opacity: 0.55;
 }
 
+.queue-mark.is-skipped {
+  color: var(--sem-amber);
+}
+
 .rail-sub {
   font-size: var(--type-micro);
   color: var(--ink-tertiary);
+}
+
+.practice-nav-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sheet);
+}
+
+.practice-nav-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--type-small);
+  color: var(--ink-secondary);
+}
+
+.practice-nav-jump,
+.practice-nav-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--sem-amber-border);
+  border-radius: var(--radius-sm);
+  background: var(--sem-amber-soft);
+  color: var(--sem-amber);
+  font-size: var(--type-micro);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.practice-nav-jump {
+  box-shadow: none;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-studio),
+    border-color var(--dur-fast) var(--ease-studio);
+}
+
+.practice-nav-jump:hover:not(:disabled) {
+  border-color: var(--sem-amber);
+  background: var(--sem-amber-soft);
+}
+
+.practice-nav-btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .practice-complete-card {

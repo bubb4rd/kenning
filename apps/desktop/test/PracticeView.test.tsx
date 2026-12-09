@@ -995,4 +995,258 @@ describe("PracticeView", () => {
     expect(screen.getByRole("button", { name: /Check answer/i })).toBeTruthy();
     expect((screen.getByRole("radio", { name: /DHCP/i }) as HTMLInputElement).checked).toBe(false);
   });
+
+  it("lets learners skip forward, move backward without answering, track skipped items, and return to answer them", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+    const onGraded = vi.fn(async () => {});
+
+    const { container } = render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={onGraded}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    // Focus domain 1 (4 items: n-1, n-2, n-3, n-4), In order, curveballs/retest/shuffle OFF.
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByRole("radio", { name: "In order" }));
+    await user.click(screen.getByRole("switch", { name: /Memory curveballs/i }));
+    await user.click(screen.getByRole("switch", { name: /Auto-retest misses/i }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    const nav = screen.getByRole("navigation", { name: "Question navigation" });
+    const queue = screen.getByRole("complementary", { name: "Session queue" });
+
+    // On Q1: Previous is disabled, forward button says Skip.
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1a:");
+    expect((within(nav).getByRole("button", { name: /^Previous$/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(nav).getByRole("button", { name: /^Skip$/i }) as HTMLButtonElement).disabled).toBe(false);
+
+    // Skip Q1 without answering -> moves to Q2 and marks Q1 as Skipped in the Session queue.
+    await user.click(within(nav).getByRole("button", { name: /^Skip$/i }));
+    expect(onGraded).not.toHaveBeenCalled();
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1b:");
+    expect((within(nav).getByRole("button", { name: /^Previous$/i }) as HTMLButtonElement).disabled).toBe(false);
+    expect(within(queue).getByText("Skipped")).toBeTruthy();
+    expect(within(queue).getByText(/1 skipped/i)).toBeTruthy();
+    expect(within(nav).getByRole("button", { name: "1 skipped" })).toBeTruthy();
+
+    // Skip Q2 as well -> moves to Q3 with 2 skipped.
+    await user.click(within(nav).getByRole("button", { name: /^Skip$/i }));
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.2a:");
+    expect(within(nav).getByRole("button", { name: "2 skipped" })).toBeTruthy();
+
+    // Move backward to Q2 using Previous without answering Q3.
+    await user.click(within(nav).getByRole("button", { name: /^Previous$/i }));
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1b:");
+    expect(screen.getByRole("button", { name: /Check answer/i })).toBeTruthy();
+
+    // Jump to next skipped item via the nav jump button -> lands on Q1.
+    await user.click(within(nav).getByRole("button", { name: "2 skipped" }));
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1a:");
+
+    // Answer Q1 -> clears its skipped status and changes forward nav button from Skip to Next.
+    await user.click(screen.getByRole("radio", { name: /DHCP/i }));
+    await user.click(screen.getByRole("button", { name: /Check answer/i }));
+    expect(onGraded).toHaveBeenCalledTimes(1);
+    expect(within(nav).getByRole("button", { name: /^Next$/i })).toBeTruthy();
+    expect(within(nav).getByRole("button", { name: "1 skipped" })).toBeTruthy();
+
+    // Move forward to Q2 (the only remaining skipped question) -> shows "Skipped earlier" tag.
+    await user.click(within(nav).getByRole("button", { name: /^Next$/i }));
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1b:");
+    expect(within(nav).getByText("Skipped earlier")).toBeTruthy();
+
+    // Skip to Q3 then Q4 (last) -> forward button becomes disabled Next on the last question.
+    await user.click(within(nav).getByRole("button", { name: /^Skip$/i }));
+    await user.click(within(nav).getByRole("button", { name: /^Skip$/i }));
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.2b:");
+    expect((within(nav).getByRole("button", { name: /^Next$/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect(onGraded).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves unsubmitted draft selections when skipping away and returning (including across remounts)", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+    const onGraded = vi.fn(async () => {});
+    let latestSession: PracticeActiveSession | null = null;
+
+    const { container, unmount } = render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={onGraded}
+        onOpenSettings={vi.fn()}
+        onSessionChange={(s) => {
+          latestSession = s;
+        }}
+      />,
+    );
+
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByLabelText(/1\.2\s*Routing Basics/i));
+    await user.click(screen.getByRole("radio", { name: "In order" }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    const nav = screen.getByRole("navigation", { name: "Question navigation" });
+
+    // Select an option on Q1 without checking, skip to Q2, then go back to Q1.
+    await user.click(screen.getByRole("radio", { name: /DHCP/i }));
+    await user.click(within(nav).getByRole("button", { name: /Skip/i }));
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1b:");
+    expect(onGraded).not.toHaveBeenCalled();
+
+    await user.click(within(nav).getByRole("button", { name: /Previous/i }));
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1a:");
+    expect((screen.getByRole("radio", { name: /DHCP/i }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("button", { name: /Check answer/i })).toBeTruthy();
+
+    // Unmount and remount with initialSession (e.g. after switching tabs) — draft stays intact.
+    unmount();
+    expect(latestSession).not.toBeNull();
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        initialSession={latestSession}
+        onGraded={onGraded}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+    expect((screen.getByRole("radio", { name: /DHCP/i }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("button", { name: /Check answer/i })).toBeTruthy();
+
+    // Clicking New variant starts fresh without carrying over the old draft.
+    await user.click(screen.getByRole("button", { name: /New variant/i }));
+    expect((screen.getByRole("radio", { name: /DHCP/i }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("supports N and P single-key shortcuts for forward/backward navigation and ignores them in text inputs or when disabled", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    const { container, rerender } = render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        singleKeyShortcuts={true}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByLabelText(/1\.2\s*Routing Basics/i));
+    await user.click(screen.getByRole("radio", { name: "In order" }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1a:");
+
+    // N skips forward to Q2, P moves back to Q1.
+    await user.keyboard("n");
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1b:");
+    await user.keyboard("p");
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1a:");
+
+    // Opening the Report issue text input does not trigger navigation when typing 'n' or 'p'.
+    await user.click(screen.getByRole("button", { name: /Report an issue with this item/i }));
+    const detailsInput = screen.getByLabelText("Issue details");
+    await user.type(detailsInput, "nope");
+    expect((detailsInput as HTMLInputElement).value).toBe("nope");
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1a:");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Disabling singleKeyShortcuts turns off N/P navigation.
+    rerender(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        singleKeyShortcuts={false}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+    await user.keyboard("n");
+    expect(container.querySelector(".k-stem")?.textContent).toContain("Q1.1a:");
+  });
+
+  it("re-queues an unanswered re-test card when moving back to the main queue via Previous", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByLabelText(/1\.2\s*Routing Basics/i));
+    await user.click(screen.getByRole("radio", { name: "In order" }));
+    await user.click(screen.getByRole("switch", { name: /Shuffle choices & variants/i }));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    // Miss Q1, answer Q2, then enter the queued re-test override card for Q1.
+    await user.click(screen.getByRole("radio", { name: /DNS/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+    await user.click(screen.getByRole("button", { name: /Next question/i }));
+    await user.click(screen.getByRole("radio", { name: /ARP/i }));
+    await user.click(screen.getByRole("button", { name: /Check/i }));
+    await user.click(screen.getByRole("button", { name: /Next question/i }));
+    expect(screen.getByText("Re-test, shuffled")).toBeTruthy();
+
+    // Moving back via Previous returns to Q2 in the main queue and keeps Q1 queued for re-test.
+    const nav = screen.getByRole("navigation", { name: "Question navigation" });
+    await user.click(within(nav).getByRole("button", { name: /Previous/i }));
+    expect(screen.queryByText("Re-test, shuffled")).toBeNull();
+    expect(screen.getByText("1 queued")).toBeTruthy();
+  });
 });
+
