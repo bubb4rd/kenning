@@ -26,6 +26,7 @@ export interface RunPackEvalDeps {
   expertJudge?: TextModelProvider;
   fastJudge?: TextModelProvider;
   judgeForItem?: (item: Item) => TextModelProvider;
+  onProgress?: (completed: number, total: number, itemId: string, cached: boolean) => void;
 }
 
 /**
@@ -68,7 +69,7 @@ export async function runPackEval(
 
   if (options.solve) {
     if (!deps.expertJudge && !deps.judgeForItem) {
-      throw new Error("--solve requires an expert judge provider (--judge anthropic|openai|google|ollama|claude-cli)");
+      throw new Error("--solve requires an expert judge provider (--judge anthropic|openai|google|ollama|claude-cli|codex-cli)");
     }
     const behRes = await runBehavioralEval(targetItems, {
       expertJudge: deps.expertJudge!,
@@ -76,6 +77,8 @@ export async function runPackEval(
       judgeForItem: deps.judgeForItem,
       urlRecords,
       cache,
+      concurrency: options.concurrency,
+      onProgress: deps.onProgress,
     });
     extraFindings.push(...behRes.findings);
     choiceOnlyStats = behRes.choiceOnlyStats;

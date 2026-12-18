@@ -429,4 +429,131 @@ export class MemoryRepository implements Repository {
     };
     this.persist();
   }
+
+  async exportSnapshot(): Promise<Record<string, unknown>> {
+    return {
+      format: "kenning.backup.v1",
+      exportedAt: new Date().toISOString(),
+      ...structuredClone(this.state),
+    };
+  }
+
+  async importSnapshot(snapshot: Record<string, unknown>): Promise<{
+    packs: number;
+    responses: number;
+    mastery: number;
+    conceptMastery: number;
+    reviews: number;
+    examSessions: number;
+    reports: number;
+  }> {
+    const partial = snapshot as Partial<MemorySnapshot>;
+    let packs = 0;
+    let responses = 0;
+    let mastery = 0;
+    let conceptMastery = 0;
+    let reviews = 0;
+    let examSessions = 0;
+    let reports = 0;
+
+    if (partial.packs && typeof partial.packs === "object") {
+      for (const [id, entry] of Object.entries(partial.packs)) {
+        if (!entry?.pack) continue;
+        this.state.packs[id] = structuredClone(entry);
+        packs++;
+      }
+    }
+    if (Array.isArray(partial.responses)) {
+      const existingIds = new Set(this.state.responses.map((r) => r.id));
+      for (const r of partial.responses) {
+        if (!r?.id || existingIds.has(r.id)) continue;
+        this.state.responses.push(structuredClone(r));
+        existingIds.add(r.id);
+        responses++;
+      }
+    }
+    if (partial.mastery && typeof partial.mastery === "object") {
+      for (const [k, m] of Object.entries(partial.mastery)) {
+        if (!m?.packId) continue;
+        this.state.mastery[k] = structuredClone(m);
+        mastery++;
+      }
+    }
+    if (partial.conceptMastery && typeof partial.conceptMastery === "object") {
+      for (const [k, m] of Object.entries(partial.conceptMastery)) {
+        if (!m?.packId) continue;
+        this.state.conceptMastery[k] = structuredClone(m);
+        conceptMastery++;
+      }
+    }
+    if (partial.reviews && typeof partial.reviews === "object") {
+      for (const [k, c] of Object.entries(partial.reviews)) {
+        if (!c?.packId) continue;
+        this.state.reviews[k] = structuredClone(c);
+        reviews++;
+      }
+    }
+    if (partial.examSessions && typeof partial.examSessions === "object") {
+      for (const [k, s] of Object.entries(partial.examSessions)) {
+        if (!s?.id) continue;
+        this.state.examSessions[k] = structuredClone(s);
+        examSessions++;
+      }
+    }
+    if (Array.isArray(partial.reports)) {
+      const existingIds = new Set(this.state.reports.map((r) => r.id));
+      for (const r of partial.reports) {
+        if (!r?.id || existingIds.has(r.id)) continue;
+        this.state.reports.push(structuredClone(r));
+        existingIds.add(r.id);
+        reports++;
+      }
+    }
+    if (partial.bundledSync && typeof partial.bundledSync === "object") {
+      this.state.bundledSync = { ...(this.state.bundledSync ?? {}), ...structuredClone(partial.bundledSync) };
+    }
+    this.persist();
+    return { packs, responses, mastery, conceptMastery, reviews, examSessions, reports };
+  }
+
+  async resetStudyProgress(opts?: { packId?: string; examCode?: string }): Promise<void> {
+    if (opts?.packId && opts.examCode) {
+      this.state.responses = this.state.responses.filter(
+        (r) => !(r.packId === opts.packId && r.examCode === opts.examCode),
+      );
+      for (const k of Object.keys(this.state.mastery)) {
+        const m = this.state.mastery[k];
+        if (m?.packId === opts.packId && m.examCode === opts.examCode) delete this.state.mastery[k];
+      }
+      for (const k of Object.keys(this.state.conceptMastery)) {
+        const m = this.state.conceptMastery[k];
+        if (m?.packId === opts.packId && m.examCode === opts.examCode) delete this.state.conceptMastery[k];
+      }
+      for (const k of Object.keys(this.state.examSessions)) {
+        const s = this.state.examSessions[k];
+        if (s?.packId === opts.packId && s.examCode === opts.examCode) delete this.state.examSessions[k];
+      }
+    } else if (opts?.packId) {
+      this.state.responses = this.state.responses.filter((r) => r.packId !== opts.packId);
+      for (const k of Object.keys(this.state.mastery)) {
+        if (this.state.mastery[k]?.packId === opts.packId) delete this.state.mastery[k];
+      }
+      for (const k of Object.keys(this.state.conceptMastery)) {
+        if (this.state.conceptMastery[k]?.packId === opts.packId) delete this.state.conceptMastery[k];
+      }
+      for (const k of Object.keys(this.state.reviews)) {
+        if (this.state.reviews[k]?.packId === opts.packId) delete this.state.reviews[k];
+      }
+      for (const k of Object.keys(this.state.examSessions)) {
+        if (this.state.examSessions[k]?.packId === opts.packId) delete this.state.examSessions[k];
+      }
+    } else {
+      this.state.responses = [];
+      this.state.mastery = {};
+      this.state.conceptMastery = {};
+      this.state.reviews = {};
+      this.state.examSessions = {};
+    }
+    this.persist();
+  }
 }

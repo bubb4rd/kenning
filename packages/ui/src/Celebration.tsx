@@ -112,7 +112,8 @@ export function CelebrationBurst({
 }
 
 /**
- * Tactile streak indicator that springs on each increment and shifts tone at milestones.
+ * Tactile streak indicator that springs on every increment, shifts tone at
+ * milestones, and brings in a subtle flame pulse once a learner is on fire (5+).
  */
 export function StreakPill({
   streak,
@@ -122,15 +123,19 @@ export function StreakPill({
   label?: string;
 }) {
   const visible = streak >= 2;
-  const tier = streak >= 5 ? "is-hot" : streak >= 3 ? "is-warm" : "is-active";
+  const isHot = streak >= 5;
+  const tier = streak >= 10 ? "is-blazing" : isHot ? "is-hot" : streak >= 3 ? "is-warm" : "is-active";
+  const statusTag = streak >= 10 ? "Unstoppable" : isHot ? "On fire" : null;
+  const titleText = statusTag ? `${streak} correct ${label} (${statusTag.toLowerCase()})` : `${streak} correct ${label}`;
   return (
     <span className="k-streak-host" aria-live="polite" aria-atomic="true">
       {visible && (
-        <span className={`k-streak-pill ${tier}`} title={`${streak} correct ${label}`}>
+        <span key={streak} className={`k-streak-pill ${tier}`} title={titleText}>
           <FlameIcon size={13} className="k-streak-flame" />
-          <span className="tabular">
+          <span className="k-streak-count tabular">
             <strong>{streak}</strong> {label}
           </span>
+          {statusTag && <span className="k-streak-tag">{statusTag}</span>}
         </span>
       )}
     </span>

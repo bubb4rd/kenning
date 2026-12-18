@@ -151,11 +151,45 @@ export function getAcpClientRunner(): AcpClientRunner | undefined {
   };
 }
 
+function isLocalProviderId(providerId: ProviderId): boolean {
+  return providerId === "ollama" || providerId === "lmstudio";
+}
+
+/**
+ * Routes local-model HTTP requests (localhost, LAN, Tailscale) through Rust in
+ * Tauri builds so Tailscale IPs / MagicDNS hosts work without relaxing CSP or
+ * hitting Ollama's cross-origin CORS restriction.
+ */
+const tauriLocalFetch: typeof fetch = async (input, init) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+  const method = (init?.method ?? "GET").toUpperCase();
+  const body = typeof init?.body === "string" ? init.body : undefined;
+  const { invoke } = await import("@tauri-apps/api/core");
+  let res: { status: number; body: string };
+  try {
+    res = await invoke<{ status: number; body: string }>("local_ai_fetch", {
+      url,
+      method,
+      body: body ?? null,
+      timeoutMs: method === "GET" ? 8_000 : 90_000,
+    });
+  } catch (err) {
+    throw err instanceof Error ? err : new Error(typeof err === "string" ? err : String(err));
+  }
+  const safeStatus = res.status >= 200 && res.status <= 599 ? res.status : 502;
+  const nullBodyStatus = safeStatus === 204 || safeStatus === 205 || safeStatus === 304;
+  return new Response(nullBodyStatus ? null : res.body, {
+    status: safeStatus,
+    headers: { "content-type": "application/json" },
+  });
+};
+
 export function buildProvider(providerId: ProviderId, config: AIConfig): AIProvider {
   return createProviderAdapter(providerId, config, {
     secrets: desktopSecrets,
     cliBridge: getCliBridgeRunner(),
     acp: getAcpClientRunner(),
+    fetchImpl: isLocalProviderId(providerId) && isTauriRuntime() ? tauriLocalFetch : undefined,
   });
 }
 
@@ -168,6 +202,7 @@ export async function verifyProviderConnection(
     secrets: desktopSecrets,
     cliBridge: getCliBridgeRunner(),
     acp: getAcpClientRunner(),
+    fetchImpl: isLocalProviderId(providerId) && isTauriRuntime() ? tauriLocalFetch : undefined,
     overrideKey,
   });
 }

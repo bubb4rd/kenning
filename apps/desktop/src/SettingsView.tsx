@@ -13,12 +13,14 @@ import {
   type ProviderKind,
   type ProviderStatus,
 } from "@kenning/ai";
+import type { Repository } from "@kenning/storage";
 import {
   AlertCircleIcon,
   Button,
   CheckCircleIcon,
   ChevronDownIcon,
   ChevronUpDownIcon,
+  DownloadIcon,
   Kbd,
   Markdown,
   MonitorIcon,
@@ -32,6 +34,8 @@ import {
   SunIcon,
   Switch,
   TerminalIcon,
+  UploadIcon,
+  useToast,
   WifiOffIcon,
   StatusBadge,
   type SelectGroup,
@@ -56,6 +60,12 @@ import {
 } from "./ProviderBrandLogos.tsx";
 import type { ResolvedTheme, ThemePreference } from "./theme.ts";
 import {
+  DEFAULT_UI_SCALE,
+  formatUiScale,
+  UI_SCALES,
+  type UiScale,
+} from "./scale.ts";
+import {
   checkForAppUpdate,
   getAppVersion,
   relaunchApp,
@@ -77,6 +87,11 @@ interface InlineFeedback {
   tone: "ok" | "error" | "warn" | "muted";
   text: string;
 }
+
+const IS_MAC =
+  typeof navigator !== "undefined" &&
+  /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
+const MOD_GLYPH = IS_MAC ? "⌘" : "Ctrl+";
 
 const BRIDGE_IDS = new Set<ProviderId>(["claude-cli", "codex-cli", "antigravity-cli", "acp-agent"]);
 
@@ -254,6 +269,10 @@ export function SettingsView({
   theme = "system",
   resolvedTheme = "light",
   onThemeChange,
+  uiScale = DEFAULT_UI_SCALE,
+  onUiScaleChange,
+  repo = null,
+  onStudyDataChanged,
   onDetectedModels,
 }: {
   config: AIConfig;
@@ -263,6 +282,10 @@ export function SettingsView({
   theme?: ThemePreference;
   resolvedTheme?: ResolvedTheme;
   onThemeChange?: (next: ThemePreference) => void;
+  uiScale?: UiScale;
+  onUiScaleChange?: (next: UiScale) => void;
+  repo?: Repository | null;
+  onStudyDataChanged?: () => Promise<void>;
   onDetectedModels?: (updates: Partial<Record<ProviderId, DetectedModelEntry[]>>) => void;
 }) {
   const noAiId = useId();
@@ -285,6 +308,8 @@ export function SettingsView({
   const [draftKeys, setDraftKeys] = useState<Partial<Record<ProviderId, string>>>({});
   const [showKey, setShowKey] = useState<Partial<Record<ProviderId, boolean>>>({});
   const [testingId, setTestingId] = useState<ProviderId | null>(null);
+  const [removingId, setRemovingId] = useState<ProviderId | null>(null);
+  const { pushError } = useToast();
   const [feedbackByProvider, setFeedbackByProvider] = useState<Partial<Record<ProviderId, InlineFeedback>>>({});
   const [confirmRemoveId, setConfirmRemoveId] = useState<ProviderId | null>(null);
   const [openDrawerId, setOpenDrawerId] = useState<ProviderId | null>(null);
@@ -304,6 +329,10 @@ export function SettingsView({
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [installProgress, setInstallProgress] = useState<number | null>(null);
   const [installedVersion, setInstalledVersion] = useState<string | null>(null);
+  const [dataBusy, setDataBusy] = useState(false);
+  const [dataFeedback, setDataFeedback] = useState<InlineFeedback | null>(null);
+  const [confirmResetProgress, setConfirmResetProgress] = useState(false);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
 
   const configRef = useRef(config);
   configRef.current = config;
@@ -324,13 +353,27 @@ export function SettingsView({
   const runDetectAll = useCallback(async (overrideConfig?: AIConfig) => {
     const runId = ++detectRunIdRef.current;
     const cfg = overrideConfig ?? configRef.current;
+    if (cfg.noAiMode) {
+      setDetecting(false);
+      return [] as Array<readonly [ProviderId, ProviderStatus]>;
+    }
     setDetecting(true);
     try {
       const entries = await Promise.all(
         PROVIDER_CATALOG.map(async (p) => {
-          const adapter = buildProvider(p.id, cfg);
-          const status = await adapter.detect();
-          return [p.id, status] as const;
+          try {
+            const adapter = buildProvider(p.id, cfg);
+            const status = await adapter.detect();
+            return [p.id, status] as const;
+          } catch (err) {
+            return [
+              p.id,
+              {
+                available: false,
+                detail: err instanceof Error ? err.message : "Could not inspect provider.",
+              } satisfies ProviderStatus,
+            ] as const;
+          }
         }),
       );
       if (runId === detectRunIdRef.current) {
@@ -358,6 +401,10 @@ export function SettingsView({
   }, []);
 
   const checkNow = async () => {
+    if (config.noAiMode) {
+      setMessage("No-AI mode is active. Turn it off to check providers.");
+      return;
+    }
     const entries = await runDetectAll();
     const found = entries
       .filter(([, st]) => st.available)
@@ -367,9 +414,13 @@ export function SettingsView({
     );
   };
 
-  const endpointSignature = `${config.baseUrls.ollama ?? ""}|${config.baseUrls.lmstudio ?? ""}|${config.acpCommand ?? ""}`;
+  const endpointSignature = `${config.noAiMode ? "off" : "on"}|${config.baseUrls.ollama ?? ""}|${config.baseUrls.lmstudio ?? ""}|${config.acpCommand ?? ""}`;
   const didMountRef = useRef(false);
   useEffect(() => {
+    if (config.noAiMode) {
+      didMountRef.current = true;
+      return;
+    }
     if (!didMountRef.current) {
       didMountRef.current = true;
       void runDetectAll();
@@ -379,7 +430,7 @@ export function SettingsView({
       void runDetectAll();
     }, 600);
     return () => window.clearTimeout(timer);
-  }, [endpointSignature, runDetectAll]);
+  }, [endpointSignature, config.noAiMode, runDetectAll]);
 
   const isConfigured = useCallback(
     (entry: ProviderCatalogEntry): boolean => {
@@ -530,10 +581,15 @@ export function SettingsView({
     setTestingId(entry.id);
     setFeedbackByProvider((prev) => ({
       ...prev,
-      [entry.id]: { tone: "muted", text: `Verifying key with ${entry.shortName}…` },
+      [entry.id]: {
+        tone: "muted",
+        text: config.noAiMode ? `Saving key in ${storageLong}…` : `Verifying key with ${entry.shortName}…`,
+      },
     }));
     try {
-      const check = await verifyProviderConnection(entry.id, config, raw);
+      const check = config.noAiMode
+        ? { ok: false, status: "unavailable" as const, latencyMs: 0, detail: "No-AI mode is active" }
+        : await verifyProviderConnection(entry.id, config, raw);
       if (check.status === "auth_error") {
         // Keep the typed draft intact so the user can fix it without re-pasting.
         setFeedbackByProvider((prev) => ({
@@ -584,12 +640,27 @@ export function SettingsView({
         setMessage(`Saved ${entry.shortName} key in ${storageLong}.`);
       }
       await runDetectAll(nextConfig);
+    } catch (err) {
+      setFeedbackByProvider((prev) => ({
+        ...prev,
+        [entry.id]: {
+          tone: "error",
+          text: err instanceof Error ? err.message : `Could not save key in ${storageLong}.`,
+        },
+      }));
     } finally {
       setTestingId(null);
     }
   };
 
   const handleTestExisting = async (entry: ProviderCatalogEntry) => {
+    if (config.noAiMode) {
+      setFeedbackByProvider((prev) => ({
+        ...prev,
+        [entry.id]: { tone: "warn", text: "No-AI mode is active. Turn it off to test connections." },
+      }));
+      return;
+    }
     setTestingId(entry.id);
     setFeedbackByProvider((prev) => ({
       ...prev,
@@ -619,6 +690,14 @@ export function SettingsView({
         }));
       }
       await runDetectAll();
+    } catch (err) {
+      setFeedbackByProvider((prev) => ({
+        ...prev,
+        [entry.id]: {
+          tone: "error",
+          text: err instanceof Error ? err.message : `Could not test ${entry.shortName}.`,
+        },
+      }));
     } finally {
       setTestingId(null);
     }
@@ -643,45 +722,62 @@ export function SettingsView({
   };
 
   const handleRemoveProvider = async (entry: ProviderCatalogEntry) => {
-    if (entry.kind === "api_key") {
-      await deleteApiKey(entry.id);
-    }
-    const nextConfigured = { ...(config.configuredProviders ?? {}) };
-    delete nextConfigured[entry.id];
-    const nextDisabled = { ...(config.disabledProviders ?? {}) };
-    delete nextDisabled[entry.id];
-    const nextBridge = { ...config.bridgeOptIn };
-    if (isBridgeId(entry.id)) {
-      nextBridge[entry.id] = false;
-    }
+    if (removingId) return;
+    setRemovingId(entry.id);
+    try {
+      try {
+        if (entry.kind === "api_key") {
+          await deleteApiKey(entry.id);
+        }
+      } catch (err) {
+        setFeedbackByProvider((prev) => ({
+          ...prev,
+          [entry.id]: {
+            tone: "error",
+            text: err instanceof Error ? err.message : `Could not remove key from ${storageLong}.`,
+          },
+        }));
+        return;
+      }
+      const nextConfigured = { ...(config.configuredProviders ?? {}) };
+      delete nextConfigured[entry.id];
+      const nextDisabled = { ...(config.disabledProviders ?? {}) };
+      delete nextDisabled[entry.id];
+      const nextBridge = { ...config.bridgeOptIn };
+      if (isBridgeId(entry.id)) {
+        nextBridge[entry.id] = false;
+      }
 
-    let nextActive = config.activeProviderId;
-    if (nextActive === entry.id) {
-      const fallback = configuredProviders.find(
-        (p) => p.id !== entry.id && !nextDisabled[p.id] && (p.kind !== "api_key" || statuses[p.id]?.available),
+      let nextActive = config.activeProviderId;
+      if (nextActive === entry.id) {
+        const fallback = configuredProviders.find(
+          (p) => p.id !== entry.id && !nextDisabled[p.id] && (p.kind !== "api_key" || statuses[p.id]?.available),
+        );
+        nextActive = fallback?.id ?? null;
+      }
+
+      const nextConfig: AIConfig = {
+        ...config,
+        configuredProviders: nextConfigured,
+        disabledProviders: nextDisabled,
+        bridgeOptIn: nextBridge,
+        activeProviderId: nextActive,
+      };
+      onChange(nextConfig);
+      setConfirmRemoveId(null);
+      setFeedbackByProvider((prev) => ({ ...prev, [entry.id]: undefined }));
+      if (openDrawerId === entry.id) {
+        setOpenDrawerId(null);
+      }
+      setMessage(
+        entry.kind === "api_key"
+          ? `Removed ${entry.shortName} key from ${storageLong}.`
+          : `Disconnected ${entry.shortName}.`,
       );
-      nextActive = fallback?.id ?? null;
+      await runDetectAll(nextConfig);
+    } finally {
+      setRemovingId(null);
     }
-
-    const nextConfig: AIConfig = {
-      ...config,
-      configuredProviders: nextConfigured,
-      disabledProviders: nextDisabled,
-      bridgeOptIn: nextBridge,
-      activeProviderId: nextActive,
-    };
-    onChange(nextConfig);
-    setConfirmRemoveId(null);
-    setFeedbackByProvider((prev) => ({ ...prev, [entry.id]: undefined }));
-    if (openDrawerId === entry.id) {
-      setOpenDrawerId(null);
-    }
-    setMessage(
-      entry.kind === "api_key"
-        ? `Removed ${entry.shortName} key from ${storageLong}.`
-        : `Disconnected ${entry.shortName}.`,
-    );
-    await runDetectAll(nextConfig);
   };
 
   const selectModel = (entry: ProviderCatalogEntry, modelId: string) => {
@@ -775,6 +871,102 @@ export function SettingsView({
     }
   };
 
+  const handleExportBackup = async () => {
+    if (!repo?.exportSnapshot) return;
+    setDataBusy(true);
+    setDataFeedback(null);
+    try {
+      const snapshot = await repo.exportSnapshot();
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.download = `kenning-backup-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5_000);
+      setDataFeedback({ tone: "ok", text: `Exported study backup (kenning-backup-${stamp}.json).` });
+    } catch (err) {
+      setDataFeedback({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Could not export study backup.",
+      });
+    } finally {
+      setDataBusy(false);
+    }
+  };
+
+  const handleRestoreBackup = async (file: File) => {
+    if (!repo?.importSnapshot) return;
+    setDataBusy(true);
+    setDataFeedback(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("Backup file is not a valid Kenning JSON snapshot.");
+      }
+      if (parsed.format && parsed.format !== "kenning.backup.v1") {
+        throw new Error(`Unsupported backup format: ${String(parsed.format)}`);
+      }
+      const counts = await repo.importSnapshot(parsed);
+      await onStudyDataChanged?.();
+      setDataFeedback({
+        tone: "ok",
+        text: `Restored ${counts.responses} answers, ${counts.mastery} objective scores, ${counts.reviews} review cards, and ${counts.examSessions} exam sessions.`,
+      });
+    } catch (err) {
+      setDataFeedback({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Could not restore backup file.",
+      });
+    } finally {
+      setDataBusy(false);
+      if (backupInputRef.current) backupInputRef.current.value = "";
+    }
+  };
+
+  const handleResetProgress = async () => {
+    if (!repo?.resetStudyProgress) return;
+    setDataBusy(true);
+    setDataFeedback(null);
+    try {
+      await repo.resetStudyProgress();
+      setConfirmResetProgress(false);
+      await onStudyDataChanged?.();
+      setDataFeedback({
+        tone: "ok",
+        text: "Cleared all study history, mastery scores, review schedules, and exam simulations. Installed packs were kept.",
+      });
+    } catch (err) {
+      setDataFeedback({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Could not reset study progress.",
+      });
+    } finally {
+      setDataBusy(false);
+    }
+  };
+
+  const activeLocalHostScope = (() => {
+    if (!activeEntry || activeEntry.kind !== "local") return null;
+    const raw = (config.baseUrls[activeEntry.id] || activeEntry.defaultBaseUrl || "").trim();
+    try {
+      const host = new URL(raw).hostname.toLowerCase();
+      if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]" || host.endsWith(".localhost")) {
+        return "localhost" as const;
+      }
+      if (host.endsWith(".ts.net") || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) || host.startsWith("fd7a:115c:a1e0:") || host.startsWith("[fd7a:115c:a1e0:")) {
+        return "tailscale" as const;
+      }
+      return "lan" as const;
+    } catch {
+      return "localhost" as const;
+    }
+  })();
+
   // Hero state derived values
   const heroTitle = config.noAiMode
     ? "No-AI mode is active"
@@ -787,7 +979,11 @@ export function SettingsView({
     : !activeEntry
       ? "No AI provider connected. Pick one below when you want the tutor or AI grading."
       : activeEntry.kind === "local"
-        ? "Runs locally on this computer. Prompts and answers stay on your machine."
+        ? activeLocalHostScope === "tailscale"
+          ? "Runs on your Tailscale host. Prompts stay inside your tailnet and never go to a cloud AI vendor."
+          : activeLocalHostScope === "lan"
+            ? "Runs on your local network host. Prompts stay off third-party cloud APIs."
+            : "Runs locally on this computer. Prompts and answers stay on your machine."
         : activeEntry.kind === "api_key"
           ? `Tutor questions and explanations go to ${activeEntry.vendor} via your own key.`
           : "Tutor questions run via your signed-in tool in an empty folder under your own plan.";
@@ -800,7 +996,11 @@ export function SettingsView({
       : !activeEntry
         ? "Offline"
         : activeEntry.kind === "local"
-          ? "localhost"
+          ? activeLocalHostScope === "tailscale"
+            ? "Tailscale"
+            : activeLocalHostScope === "lan"
+              ? "Local network"
+              : "localhost"
           : activeEntry.kind === "api_key"
             ? storageShort
             : "Sandboxed";
@@ -1152,7 +1352,7 @@ export function SettingsView({
                   <span className="st-field-hint">
                     {st?.available
                       ? `Running (${st.models?.length ?? 0} models detected)`
-                      : st?.detail ?? "Localhost server"}
+                      : st?.detail ?? "Localhost, LAN, or Tailscale (100.x.y.z / *.ts.net)"}
                   </span>
                 </label>
                 <div className="st-key-row">
@@ -1178,7 +1378,10 @@ export function SettingsView({
                   </Button>
                 </div>
                 {inlineFeedback && (
-                  <div className={`st-status-strip is-${inlineFeedback.tone}`} role="status">
+                  <div
+                    className={`st-status-strip is-${inlineFeedback.tone}`}
+                    role={inlineFeedback.tone === "error" ? "alert" : "status"}
+                  >
                     <span className="st-status-strip-left">
                       {inlineFeedback.tone === "ok" ? (
                         <CheckCircleIcon size={15} />
@@ -1216,7 +1419,10 @@ export function SettingsView({
                   </Button>
                 </div>
                 {inlineFeedback && (
-                  <div className={`st-status-strip is-${inlineFeedback.tone}`} role="status">
+                  <div
+                    className={`st-status-strip is-${inlineFeedback.tone}`}
+                    role={inlineFeedback.tone === "error" ? "alert" : "status"}
+                  >
                     <span className="st-status-strip-left">
                       {inlineFeedback.tone === "ok" ? (
                         <CheckCircleIcon size={15} />
@@ -1277,6 +1483,7 @@ export function SettingsView({
                   </div>
                 )}
 
+                {visibleModels.length > 0 ? (
                 <div className="st-model-grid">
                   {visibleModels.map((m) => {
                     const modelEnabled = !disabledModelsSet.has(m.id);
@@ -1315,6 +1522,11 @@ export function SettingsView({
                     );
                   })}
                 </div>
+                ) : (
+                  <p className="k-muted-text st-empty-filter">
+                    No models match &ldquo;{(modelFilterByProvider[entry.id] ?? "").trim()}&rdquo;.
+                  </p>
+                )}
 
                 {customModelOpen[entry.id] ? (
                   <div className="st-custom-model-bar">
@@ -1368,11 +1580,27 @@ export function SettingsView({
               </div>
             )}
 
-            {entry.notice && (
-              <div className="st-notice-strip">
-                <AlertCircleIcon size={15} />
-                <span>{entry.notice}</span>
+            {entry.kind === "local" ? (
+              <div className="st-drawer-toggle-row">
+                <div className="st-drawer-toggle-copy">
+                  <div className="st-drawer-toggle-title">Allow PBQ generation</div>
+                  <p className="st-drawer-toggle-desc">
+                    Let local models generate and rephrase matching, ordering, and PBQ items (off by default for smaller models).
+                  </p>
+                </div>
+                <Switch
+                  checked={config.allowLocalPbq}
+                  label={`Allow PBQ generation for ${entry.shortName}`}
+                  onChange={(v) => onChange({ ...config, allowLocalPbq: v })}
+                />
               </div>
+            ) : (
+              entry.notice && (
+                <div className="st-notice-strip">
+                  <AlertCircleIcon size={15} />
+                  <span>{entry.notice}</span>
+                </div>
+              )
             )}
 
             <div className="st-drawer-foot">
@@ -1385,9 +1613,10 @@ export function SettingsView({
                       <Button
                         variant="danger"
                         size="sm"
+                        disabled={removingId === entry.id}
                         onClick={() => void handleRemoveProvider(entry)}
                       >
-                        Confirm remove
+                        {removingId === entry.id ? "Removing…" : "Confirm remove"}
                       </Button>
                       <Button variant="quiet" size="sm" onClick={() => setConfirmRemoveId(null)}>
                         Cancel
@@ -1408,9 +1637,10 @@ export function SettingsView({
                   <Button
                     variant="quiet"
                     size="sm"
+                    disabled={removingId === entry.id}
                     onClick={() => void handleRemoveProvider(entry)}
                   >
-                    Disconnect
+                    {removingId === entry.id ? "Disconnecting…" : "Disconnect"}
                   </Button>
                 )}
 
@@ -1694,7 +1924,9 @@ export function SettingsView({
                     </div>
                   ) : (
                     <p className="k-muted-text st-empty-filter">
-                      No providers match &ldquo;{catalogSearch}&rdquo;.
+                      {catalogSearch.trim()
+                        ? `No providers match "${catalogSearch.trim()}".`
+                        : "All providers in this category are already configured."}
                     </p>
                   )}
                 </div>
@@ -1879,7 +2111,30 @@ export function SettingsView({
                   <p className="st-kv-desc">Jump to any pack, objective, screen, or toggle No-AI mode.</p>
                 </div>
                 <span className="st-kbd-group">
-                  <Kbd>⌘K</Kbd>
+                  <Kbd>{`${MOD_GLYPH}K`}</Kbd>
+                </span>
+              </div>
+
+              <div className="st-kv-row">
+                <div>
+                  <div className="st-kv-title">Interface zoom</div>
+                  <p className="st-kv-desc">Scale interface text and layout up, down, or back to 100%.</p>
+                </div>
+                <span className="st-kbd-group">
+                  <Kbd>{`${MOD_GLYPH}+`}</Kbd>
+                  <Kbd>{`${MOD_GLYPH}-`}</Kbd>
+                  <Kbd>{`${MOD_GLYPH}0`}</Kbd>
+                </span>
+              </div>
+
+              <div className="st-kv-row">
+                <div>
+                  <div className="st-kv-title">AI Tutor &amp; sidebar</div>
+                  <p className="st-kv-desc">Toggle the AI Tutor panel or collapse the navigation rail.</p>
+                </div>
+                <span className="st-kbd-group">
+                  <Kbd>{`${MOD_GLYPH}J`}</Kbd>
+                  <Kbd>{`${MOD_GLYPH}\\`}</Kbd>
                 </span>
               </div>
             </div>
@@ -1931,6 +2186,24 @@ export function SettingsView({
                   />
                 </div>
               </div>
+
+              <div className="st-kv-row st-theme-row">
+                <div>
+                  <div className="st-kv-title">Interface size</div>
+                  <p className="st-kv-desc">
+                    Adjust text and layout size across all screens. Use {`${MOD_GLYPH}+`}, {`${MOD_GLYPH}-`}, or {`${MOD_GLYPH}0`} anytime.
+                  </p>
+                </div>
+                <div className="st-theme-control">
+                  <Segmented<string>
+                    label="Interface size"
+                    size="sm"
+                    value={String(uiScale)}
+                    onChange={(next) => onUiScaleChange?.(Number(next) as UiScale)}
+                    options={UI_SCALES.map((s) => ({ value: String(s), label: formatUiScale(s) }))}
+                  />
+                </div>
+              </div>
             </div>
           </section>
 
@@ -1956,7 +2229,15 @@ export function SettingsView({
             {installedVersion ? (
               <div className="st-update-bar">
                 <StatusBadge status="correct" label={`v${installedVersion} installed`} />
-                <Button variant="primary" size="sm" onClick={() => void relaunchApp()}>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    void relaunchApp().catch((err) => {
+                      pushError(err, { id: "updater-relaunch-error", action: "Restarting Kenning" });
+                    });
+                  }}
+                >
                   Restart Kenning to finish update
                 </Button>
               </div>
@@ -2006,6 +2287,118 @@ export function SettingsView({
               </div>
             ) : null}
           </section>
+
+          {repo && (
+            <section className="sheet">
+              <div className="st-sheet-head">
+                <div>
+                  <h2 className="sheet-title">Study data</h2>
+                  <p className="st-sheet-sub">
+                    Back up or restore your local study history, mastery, FSRS reviews, and exam simulations, or reset progress cleanly.
+                  </p>
+                </div>
+              </div>
+
+              <div className="st-kv-list">
+                <div className="st-kv-row">
+                  <div>
+                    <div className="st-kv-title">Backup &amp; restore</div>
+                    <p className="st-kv-desc">
+                      Export everything as a local JSON snapshot or merge a previous backup into this database.
+                    </p>
+                  </div>
+                  <div className="form-actions">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<DownloadIcon size={14} />}
+                      disabled={dataBusy || !repo.exportSnapshot}
+                      onClick={() => void handleExportBackup()}
+                    >
+                      Export backup
+                    </Button>
+                    <input
+                      ref={backupInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      style={{ display: "none" }}
+                      aria-label="Restore backup file"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleRestoreBackup(f);
+                      }}
+                    />
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<UploadIcon size={14} />}
+                      disabled={dataBusy || !repo.importSnapshot}
+                      onClick={() => backupInputRef.current?.click()}
+                    >
+                      Restore backup
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="st-kv-row">
+                  <div>
+                    <div className="st-kv-title">Reset study progress</div>
+                    <p className="st-kv-desc">
+                      Clears mastery, review schedules, answers, and exam history while keeping all installed packs intact.
+                    </p>
+                  </div>
+                  <div className="form-actions">
+                    {confirmResetProgress ? (
+                      <>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={dataBusy}
+                          onClick={() => setConfirmResetProgress(false)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={dataBusy}
+                          onClick={() => void handleResetProgress()}
+                        >
+                          Confirm reset
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={dataBusy || !repo.resetStudyProgress}
+                        onClick={() => setConfirmResetProgress(true)}
+                      >
+                        Reset progress
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {dataFeedback && (
+                <div
+                  className={`st-status-strip is-${dataFeedback.tone}`}
+                  role={dataFeedback.tone === "error" ? "alert" : "status"}
+                  style={{ marginTop: 12 }}
+                >
+                  <span className="st-status-strip-left">
+                    {dataFeedback.tone === "ok" ? (
+                      <CheckCircleIcon size={15} />
+                    ) : (
+                      <AlertCircleIcon size={15} />
+                    )}
+                    <span>{dataFeedback.text}</span>
+                  </span>
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
     </div>

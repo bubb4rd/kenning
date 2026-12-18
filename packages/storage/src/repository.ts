@@ -78,6 +78,21 @@ export interface ItemReport {
   createdAt: string;
 }
 
+export interface ResetStudyProgressOptions {
+  packId?: string;
+  examCode?: string;
+}
+
+export interface SnapshotImportSummary {
+  packs: number;
+  responses: number;
+  mastery: number;
+  conceptMastery: number;
+  reviews: number;
+  examSessions: number;
+  reports: number;
+}
+
 /**
  * Storage boundary between the UI and the database (plan §10).
  * Desktop uses SQLite (via Tauri SQL plugin); browser dev / web can swap adapters without touching UI.
@@ -118,4 +133,8 @@ export interface Repository {
 
   getBundledPackHash?(packId: string): Promise<string | null>;
   setBundledPackHash?(packId: string, version: string, contentHash: string): Promise<void>;
+
+  exportSnapshot?(): Promise<Record<string, unknown>>;
+  importSnapshot?(snapshot: Record<string, unknown>): Promise<SnapshotImportSummary>;
+  resetStudyProgress?(opts?: ResetStudyProgressOptions): Promise<void>;
 }

@@ -16,10 +16,12 @@ import {
   Kbd,
   KenningMark,
   LightbulbIcon,
+  parseUserError,
   RefreshIcon,
   ShieldCheckIcon,
   SparkleIcon,
   Tooltip,
+  useToast,
 } from "@kenning/ui";
 import { BrandGlyph } from "../ProviderBrandLogos.tsx";
 import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, useTutor, type TutorMessage } from "./TutorContext.tsx";
@@ -172,6 +174,8 @@ export function TutorPanel() {
   const [pickerIndex, setPickerIndex] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showScrollBtn, setShowScrollBtn] = useState(false);
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+  const { pushToast } = useToast();
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -190,6 +194,7 @@ export function TutorPanel() {
   useEffect(() => {
     setContextExpanded(false);
     setPickerMode(null);
+    setLastFailedPrompt(null);
   }, [activeContext?.contextKey]);
 
   // Dismiss any open composer popover on outside click.
@@ -332,13 +337,21 @@ export function TutorPanel() {
     if (msg.examTrap) parts.push(`Exam trap: ${msg.examTrap}`);
     if (msg.takeaway) parts.push(`Key takeaway: ${msg.takeaway}`);
     try {
-      await navigator.clipboard?.writeText(parts.join("\n\n"));
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard API unavailable");
+      }
+      await navigator.clipboard.writeText(parts.join("\n\n"));
       setCopiedId(msg.id);
       window.setTimeout(() => {
         setCopiedId((cur) => (cur === msg.id ? null : cur));
       }, 1500);
     } catch {
-      // ignore clipboard errors in headless environments
+      pushToast({
+        id: "tutor-copy-error",
+        tone: "warning",
+        title: "Could not copy message",
+        hint: "Clipboard access is unavailable in this environment.",
+      });
     }
   };
 
@@ -378,9 +391,16 @@ export function TutorPanel() {
     if (busy || !canChat || !activeContext || !draft.trim()) return;
     const text = draft.trim();
     const matchedSlash = slashCommands.find((c) => c.command === text.toLowerCase());
+    const promptToSend = matchedSlash ? matchedSlash.prompt : text;
     setDraft("");
     setPickerMode(null);
-    void sendMessage(matchedSlash ? matchedSlash.prompt : text);
+    setLastFailedPrompt(null);
+    void sendMessage(promptToSend).then((ok) => {
+      if (!ok) {
+        setLastFailedPrompt(promptToSend);
+        setDraft((cur) => (cur.trim() ? cur : text));
+      }
+    });
   };
 
   const handleScroll = () => {
@@ -440,10 +460,18 @@ export function TutorPanel() {
         : "Context updated";
 
   return (
-    <aside
-      className={`tutor-panel ${resizing ? "is-resizing" : ""}`.trim()}
-      style={{ width: panelWidth }}
-      aria-label="AI Study Tutor"
+    <>
+      <button
+        type="button"
+        className="tutor-scrim"
+        aria-label="Close AI Tutor"
+        tabIndex={-1}
+        onClick={() => setOpen(false)}
+      />
+      <aside
+        className={`tutor-panel ${resizing ? "is-resizing" : ""}`.trim()}
+        style={{ width: panelWidth }}
+        aria-label="AI Study Tutor"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) {
           e.preventDefault();
@@ -897,11 +925,51 @@ export function TutorPanel() {
             </div>
           )}
 
-          {error && (
-            <p className="tp-error" role="alert">
-              {error}
-            </p>
-          )}
+          {error && (() => {
+            const parsed = parseUserError(error, {
+              action: "AI Tutor",
+              providerName: providerLabel ?? undefined,
+            });
+            return (
+              <div className="tp-error" role="alert">
+                <div className="tp-error-head">
+                  <AlertCircleIcon size={14} />
+                  <strong className="tp-error-title">{parsed.title}</strong>
+                </div>
+                {parsed.hint && <p className="tp-error-hint">{parsed.hint}</p>}
+                <div className="tp-error-actions">
+                  {lastFailedPrompt && (
+                    <button
+                      type="button"
+                      className="tp-error-btn"
+                      onClick={() => {
+                        const retryText = lastFailedPrompt;
+                        setLastFailedPrompt(null);
+                        setDraft("");
+                        void sendMessage(retryText).then((ok) => {
+                          if (!ok) {
+                            setLastFailedPrompt(retryText);
+                            setDraft((cur) => (cur.trim() ? cur : retryText));
+                          }
+                        });
+                      }}
+                    >
+                      Retry
+                    </button>
+                  )}
+                  <button type="button" className="tp-error-btn" onClick={onOpenSettings}>
+                    AI settings
+                  </button>
+                </div>
+                {parsed.rawDetails && (
+                  <details className="tp-error-details">
+                    <summary>Details</summary>
+                    <pre>{parsed.rawDetails}</pre>
+                  </details>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Floating Jump-to-Latest Button */}
@@ -1160,6 +1228,7 @@ export function TutorPanel() {
           </div>
         </form>
       )}
-    </aside>
+      </aside>
+    </>
   );
 }

@@ -3,5 +3,16 @@
   "identifier": "default",
   "description": "Main window with local SQLite persistence.",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-set-theme", "sql:default", "sql:allow-execute", "updater:default", "process:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-theme",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "sql:default",
+    "sql:allow-execute",
+    "updater:default",
+    "process:default"
+  ]
 }

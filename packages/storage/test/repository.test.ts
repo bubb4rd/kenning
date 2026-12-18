@@ -291,6 +291,7 @@ function runRepositoryContract(name: string, factory: () => Promise<Repository>)
           {
             ...pack.exams[0]!,
             code: "ADA-101",
+            acronyms: undefined,
             objectives: [
               { id: "1.1", domainId: pack.exams[0]!.blueprint.domains[0]!.id, title: "Obj A", summary: "A" },
               { id: "1.2", domainId: pack.exams[0]!.blueprint.domains[0]!.id, title: "Obj B", summary: "B" },
@@ -402,6 +403,7 @@ function runRepositoryContract(name: string, factory: () => Promise<Repository>)
           {
             ...pack.exams[0]!,
             code: "SLP-101",
+            acronyms: undefined,
             objectives: [
               { id: "1.1", domainId: pack.exams[0]!.blueprint.domains[0]!.id, title: "Obj A", summary: "A" },
             ],
@@ -1165,5 +1167,56 @@ describe("SqliteRepository migrations", () => {
     // Verify full v3 schema works end-to-end
     await repo.upsertPack(pack);
     expect(await repo.getConceptMastery(pack.id, "SY0-701")).toEqual([]);
+  });
+
+  it("exports/restores study snapshots, resets progress cleanly, and prevents bundled sync downgrades or user-edit clobbering", async () => {
+    const repo = await createSqliteRepo();
+    await syncBundledPack(repo, pack);
+
+    const mcq = pack.items.find((i) => i.type === "mcq.single")!;
+    await repo.recordResponse({
+      pack,
+      examCode: "SY0-701",
+      item: mcq,
+      mode: "practice",
+      response: { choice: mcq.answer },
+      grade: grade(mcq, { choice: mcq.answer }),
+      elapsedMs: 9_000,
+    });
+
+    const snap = await repo.exportSnapshot();
+    expect(snap.format).toBe("kenning.backup.v1");
+
+    await repo.resetStudyProgress();
+    expect(await repo.listResponses(pack.id)).toHaveLength(0);
+    expect(await repo.getMastery(pack.id, "SY0-701")).toHaveLength(0);
+    expect(await repo.getPack(pack.id)).not.toBeNull();
+
+    const imported = await repo.importSnapshot(snap);
+    expect(imported.responses).toBe(1);
+    expect(await repo.listResponses(pack.id)).toHaveLength(1);
+
+    // User imports a newer .kpack (v9.9.9) over bundled -> syncBundledPack must NOT downgrade it.
+    await repo.upsertPack({ ...pack, version: "9.9.9" });
+    const keptNewer = await syncBundledPack(repo, pack);
+    expect(keptNewer.version).toBe("9.9.9");
+
+    // User edits an existing bundled item -> upgrading bundled version preserves the personal_upload override.
+    await repo.upsertPack({
+      ...pack,
+      version: "0.1.0",
+      items: pack.items.map((item) =>
+        item.id === mcq.id && item.type === "mcq.single"
+          ? {
+              ...item,
+              stem: "Custom edited stem by user",
+              provenance: { origin: "personal_upload" as const, method: "human" as const },
+            }
+          : item,
+      ),
+    });
+    const afterUpgrade = await syncBundledPack(repo, { ...pack, version: "0.5.2" });
+    const edited = afterUpgrade.items.find((i) => i.id === mcq.id);
+    expect(edited?.type === "mcq.single" && edited.stem).toBe("Custom edited stem by user");
   });
 });

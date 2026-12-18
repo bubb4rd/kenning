@@ -93,7 +93,7 @@ export function TutorActionBar({
   }
 
   const chips = buildContextPromptChips(itemCtx);
-  const threadCount = tutor.messageCountForKey(resolvedKey);
+  const threadCount = tutor.messageCountForKey(resolvedKey, !lastGrade);
   const isPanelShowingThis =
     tutor.open && tutor.activeContext?.contextKey === resolvedKey;
 

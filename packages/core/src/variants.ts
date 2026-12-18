@@ -122,7 +122,7 @@ function collectItemStrings(item: Item): string[] {
         out.push(cmd.match, cmd.output);
         if (cmd.hint) out.push(cmd.hint);
       }
-      out.push(...item.requiredCommands);
+      out.push(...(item.requiredCommands ?? []));
       for (const q of item.questions) {
         out.push(q.prompt, q.why, ...q.accepted);
         if (q.options) out.push(...q.options);
@@ -245,7 +245,7 @@ function mapItemStrings<T extends Item>(item: T, fn: (s: string) => string): T {
           output: fn(cmd.output),
           hint: cmd.hint !== undefined ? fn(cmd.hint) : undefined,
         })),
-        requiredCommands: item.requiredCommands.map(fn),
+        requiredCommands: (item.requiredCommands ?? []).map(fn),
         questions: item.questions.map((q) => ({
           ...q,
           prompt: fn(q.prompt),
@@ -283,7 +283,9 @@ export function applyVariantParameterSet<T extends Item>(
     .sort((a, b) => b.length - a.length);
   if (keys.length === 0) return structuredClone(item);
   const pattern = new RegExp(keys.map(escapeRegExp).join("|"), "g");
-  const rewritten = mapItemStrings(item, (s) => s.replace(pattern, (m) => params[m] ?? m));
+  const rewritten = mapItemStrings(item, (s) =>
+    s.replace(pattern, (m) => (Object.prototype.hasOwnProperty.call(params, m) ? params[m]! : m)),
+  );
   // Strip variantParams on the materialized instance so repeated createItemVariant calls
   // on an already-substituted item cannot partially re-apply base keys.
   return { ...rewritten, variantParams: undefined };
@@ -335,18 +337,47 @@ function isRerollableTestNetHost(o4: number): boolean {
   return o4 >= 1 && o4 <= 254;
 }
 
+function blockedPrefixesInStrings(strings: readonly string[]): {
+  blockedRfc: Set<string>;
+  blockedTestNet: Set<string>;
+} {
+  const blockedRfc = new Set<string>();
+  const blockedTestNet = new Set<string>();
+  const testNetCidrRe = /\b(192\.0\.2|198\.51\.100|203\.0\.113)\.\d{1,3}\/(\d{1,2})\b/g;
+
+  for (const s of strings) {
+    for (const m of s.matchAll(makeRfc1918Re())) {
+      if (CANONICAL_RFC1918_BOUNDARIES.has(m[0])) continue;
+      const mask = m[11];
+      if (!mask) continue;
+      const bits = Number(mask.slice(1));
+      if (m[1] && bits < 16) blockedRfc.add("10");
+      else if (m[5] && bits < 24) blockedRfc.add("192.168");
+      else if (m[8] && bits < 24) blockedRfc.add(m[8]);
+    }
+    for (const m of s.matchAll(testNetCidrRe)) {
+      const bits = Number(m[2]);
+      if (bits < 32) blockedTestNet.add(m[1]!);
+    }
+  }
+  return { blockedRfc, blockedTestNet };
+}
+
 function hasRerollableNetworkValues(item: Item): boolean {
   const strings = collectItemStrings(item);
   if (strings.some((s) => /in-addr\.arpa/i.test(s))) return false;
+  const { blockedRfc, blockedTestNet } = blockedPrefixesInStrings(strings);
   for (const s of strings) {
     for (const m of s.matchAll(makeRfc1918Re())) {
-      if (isRerollableRfc1918Match(m[0], m[1], m[11])) return true;
+      if (!isRerollableRfc1918Match(m[0], m[1], m[11])) continue;
+      const prefix = m[1] ? "10" : m[5] ? "192.168" : m[8] ?? "";
+      if (prefix && !blockedRfc.has(prefix)) return true;
     }
     for (const m of s.matchAll(makeApipaHostRe())) {
       if (isRerollableApipaHost(m[0], Number(m[1]), Number(m[2]))) return true;
     }
     for (const m of s.matchAll(makeRfc5737HostRe())) {
-      if (isRerollableTestNetHost(Number(m[2]))) return true;
+      if (!blockedTestNet.has(m[1]!) && isRerollableTestNetHost(Number(m[2]))) return true;
     }
   }
   return false;
@@ -367,6 +398,7 @@ function hasValueVariant(item: Item): boolean {
 function rerollNetworkAddresses<T extends Item>(item: T, rng: () => number): T {
   const strings = collectItemStrings(item);
   if (strings.some((s) => /in-addr\.arpa/i.test(s))) return structuredClone(item);
+  const { blockedRfc, blockedTestNet } = blockedPrefixesInStrings(strings);
 
   const rfcKeys = new Set<string>();
   const apipaHosts = new Set<string>();
@@ -375,9 +407,9 @@ function rerollNetworkAddresses<T extends Item>(item: T, rng: () => number): T {
   for (const s of strings) {
     for (const m of s.matchAll(makeRfc1918Re())) {
       if (!isRerollableRfc1918Match(m[0], m[1], m[11])) continue;
-      if (m[1]) rfcKeys.add(`10:${Number(m[2])}`);
-      else if (m[5]) rfcKeys.add(`192.168:${Number(m[6])}`);
-      else if (m[8]) rfcKeys.add(`${m[8]}:${Number(m[9])}`);
+      if (m[1] && !blockedRfc.has("10")) rfcKeys.add(`10:${Number(m[2])}`);
+      else if (m[5] && !blockedRfc.has("192.168")) rfcKeys.add(`192.168:${Number(m[6])}`);
+      else if (m[8] && !blockedRfc.has(m[8])) rfcKeys.add(`${m[8]}:${Number(m[9])}`);
     }
     for (const m of s.matchAll(makeApipaHostRe())) {
       const o3 = Number(m[1]);
@@ -386,7 +418,7 @@ function rerollNetworkAddresses<T extends Item>(item: T, rng: () => number): T {
     }
     for (const m of s.matchAll(makeRfc5737HostRe())) {
       const o4 = Number(m[2]);
-      if (isRerollableTestNetHost(o4)) testNetKeys.add(`${m[1]}:${o4}`);
+      if (!blockedTestNet.has(m[1]!) && isRerollableTestNetHost(o4)) testNetKeys.add(`${m[1]}:${o4}`);
     }
   }
 
@@ -409,9 +441,15 @@ function rerollNetworkAddresses<T extends Item>(item: T, rng: () => number): T {
       usedRfcByPrefix.set(prefix, used);
     }
     let candidate = 10 + Math.floor(rng() * 180);
-    while (candidate === oldOctet || used.has(candidate)) {
+    let found = false;
+    for (let attempt = 0; attempt < 240; attempt++) {
+      if (candidate !== oldOctet && !used.has(candidate)) {
+        found = true;
+        break;
+      }
       candidate = 10 + ((candidate + 7) % 200);
     }
+    if (!found) continue;
     rfcMap.set(key, candidate);
     used.add(candidate);
   }
@@ -450,9 +488,15 @@ function rerollNetworkAddresses<T extends Item>(item: T, rng: () => number): T {
       usedTestNetByPrefix.set(prefix, used);
     }
     let candidate = 10 + Math.floor(rng() * 230);
-    while (candidate === oldOctet || used.has(candidate)) {
+    let found = false;
+    for (let attempt = 0; attempt < 240; attempt++) {
+      if (candidate !== oldOctet && !used.has(candidate)) {
+        found = true;
+        break;
+      }
       candidate = 10 + ((candidate + 11) % 230);
     }
+    if (!found) continue;
     testNetMap.set(key, candidate);
     used.add(candidate);
   }
@@ -552,13 +596,19 @@ export function createItemVariant<T extends Item>(item: T, seed = Date.now()): T
 
   // 1. Optional author-defined parameter substitution set
   let current: T = item;
+  let paramSetRewritesIpv4 = false;
   if (item.variantParams && item.variantParams.length > 0) {
     const idx = Math.floor(rng() * item.variantParams.length);
-    current = applyVariantParameterSet(current, item.variantParams[idx]!);
+    const chosen = item.variantParams[idx]!;
+    const ipv4Token = /\b\d{1,3}(?:\.\d{1,3}){3}\b/;
+    paramSetRewritesIpv4 = Object.entries(chosen).some(([k, v]) => ipv4Token.test(k) || ipv4Token.test(v));
+    current = applyVariantParameterSet(current, chosen);
   }
 
-  // 2. Universal semantics-preserving IPv4 value re-rolling
-  current = rerollNetworkAddresses(current, rng);
+  // 2. Universal semantics-preserving IPv4 value re-rolling (skipped only when variantParams already rewrote IPs)
+  if (!paramSetRewritesIpv4) {
+    current = rerollNetworkAddresses(current, rng);
+  }
 
   // 3. Structural presentation shuffling
   switch (current.type) {

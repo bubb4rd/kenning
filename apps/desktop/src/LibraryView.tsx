@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import {
   generateItemFromNotes,
+  PROVIDER_CATALOG,
   type AIConfig,
   type RuntimeGeneratableType,
 } from "@kenning/ai";
@@ -29,6 +30,7 @@ import {
   Select,
   Switch,
   UploadIcon,
+  useToast,
 } from "@kenning/ui";
 import { buildProvider } from "./aiRuntime.ts";
 import { objectiveGroups } from "./pickerOptions.tsx";
@@ -111,7 +113,10 @@ export function LibraryView({
   onOpenSettings: () => void;
 }) {
   const activePack = packs.find((p) => p.id === activePackId) ?? packs[0]!;
+  const activePackRef = useRef(activePack);
+  activePackRef.current = activePack;
   const activeExam = activePack.exams.find((e) => e.code === activeExamCode) ?? activePack.exams[0]!;
+  const { pushError } = useToast();
 
   const [sourceTitle, setSourceTitle] = useState("My Study Notes.md");
   const [notesText, setNotesText] = useState("");
@@ -120,9 +125,11 @@ export function LibraryView({
   const [outlineOverrides, setOutlineOverrides] = useState<Record<string, string>>({});
   const [reports, setReports] = useState<ItemReport[]>([]);
   const [aiType, setAiType] = useState<RuntimeGeneratableType>("mcq.single");
-  const [aiObjective, setAiObjective] = useState(activeExam.objectives[0]!.id);
+  const [aiObjective, setAiObjective] = useState(activeExam.objectives[0]?.id ?? "");
   const [aiVerify, setAiVerify] = useState(true);
   const [aiBusy, setAiBusy] = useState(false);
+  const [noAiBusy, setNoAiBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [sharedBy, setSharedBy] = useState("");
@@ -139,91 +146,138 @@ export function LibraryView({
 
   useEffect(() => {
     let cancelled = false;
-    void repo.listItemReports(activePack.id).then((rows) => {
-      if (!cancelled) setReports(rows);
-    });
+    void repo
+      .listItemReports(activePack.id)
+      .then((rows) => {
+        if (!cancelled) setReports(rows);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          pushError(err, { id: "library-reports-error", action: "Loading flagged questions" });
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [repo, activePack.id]);
+  }, [repo, activePack.id, pushError]);
 
   const handleDeletePack = async (packToDelete: Pack) => {
+    if (actionBusy) return;
     setError(null);
     setConfirmDeletePackId(null);
-    await repo.deletePack(packToDelete.id);
-    if (onPackDeleted) await onPackDeleted(packToDelete.id);
-    setStatusPackId(null);
-    setStatus(`Deleted pack "${packToDelete.title}" and its study history.`);
+    setActionBusy(`delete:${packToDelete.id}`);
+    try {
+      await repo.deletePack(packToDelete.id);
+      if (onPackDeleted) await onPackDeleted(packToDelete.id);
+      setStatusPackId(null);
+      setStatus(`Deleted pack "${packToDelete.title}" and its study history.`);
+    } catch (err) {
+      pushError(err, { id: "library-delete-error", action: "Deleting pack" });
+    } finally {
+      setActionBusy(null);
+    }
   };
 
   const handleDismissReport = async (reportId: string) => {
+    if (actionBusy) return;
     setError(null);
-    await repo.deleteItemReport(reportId);
-    setReports((prev) => prev.filter((r) => r.id !== reportId));
-    setConfirmRetireReportId(null);
+    setActionBusy(`dismiss:${reportId}`);
+    try {
+      await repo.deleteItemReport(reportId);
+      setReports((prev) => prev.filter((r) => r.id !== reportId));
+      setConfirmRetireReportId(null);
+    } catch (err) {
+      pushError(err, { id: "library-report-error", action: "Dismissing report" });
+    } finally {
+      setActionBusy(null);
+    }
   };
 
   const handleRetireItem = async (itemId: string) => {
+    if (actionBusy) return;
     setError(null);
     setConfirmRetireReportId(null);
-    const remaining = activePack.items.filter((i) => i.id !== itemId);
-    if (remaining.length === activePack.items.length) return;
-    const updated: Pack = { ...activePack, items: remaining };
-    await repo.upsertPack(updated);
-    const matchingReports = reports.filter((r) => r.itemId === itemId);
-    for (const rep of matchingReports) {
-      await repo.deleteItemReport(rep.id);
+    const currentPack = activePackRef.current;
+    const remaining = currentPack.items.filter((i) => i.id !== itemId);
+    if (remaining.length === currentPack.items.length) return;
+    setActionBusy(`retire:${itemId}`);
+    try {
+      const updated: Pack = { ...currentPack, items: remaining };
+      await repo.upsertPack(updated);
+      const matchingReports = reports.filter((r) => r.itemId === itemId);
+      for (const rep of matchingReports) {
+        await repo.deleteItemReport(rep.id);
+      }
+      setReports((prev) => prev.filter((r) => r.itemId !== itemId));
+      onPackUpdated(updated);
+      setStatusPackId(null);
+      setStatus(`Retired reported item "${itemId}" from ${currentPack.title}.`);
+    } catch (err) {
+      pushError(err, { id: "library-retire-error", action: "Retiring item" });
+    } finally {
+      setActionBusy(null);
     }
-    setReports((prev) => prev.filter((r) => r.itemId !== itemId));
-    onPackUpdated(updated);
-    setStatusPackId(null);
-    setStatus(`Retired reported item "${itemId}" from ${activePack.title}.`);
   };
 
   const handleExportKpack = async (packToExport: Pack) => {
+    if (actionBusy) return;
     setError(null);
-    const payload = JSON.stringify(packToExport);
-    const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
-    const sha256 = [...new Uint8Array(digestBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const bundle = {
-      format: "kenning.kpack.v1",
-      manifest: {
-        id: packToExport.id,
-        version: packToExport.version,
-        title: packToExport.title,
-        license: packToExport.license,
-        itemCount: packToExport.items.length,
-        sha256,
-        builtAt: new Date().toISOString(),
-      },
-      pack: packToExport,
-    };
-    const blob = new Blob([`${JSON.stringify(bundle, null, 2)}\n`], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${packToExport.id}-${packToExport.version}.kpack`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setStatus(`Exported ${packToExport.id}-${packToExport.version}.kpack (sha256 ${sha256.slice(0, 12)}…).`);
+    setActionBusy(`export:${packToExport.id}`);
+    try {
+      const payload = JSON.stringify(packToExport);
+      const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+      const sha256 = [...new Uint8Array(digestBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const bundle = {
+        format: "kenning.kpack.v1",
+        manifest: {
+          id: packToExport.id,
+          version: packToExport.version,
+          title: packToExport.title,
+          license: packToExport.license,
+          itemCount: packToExport.items.length,
+          sha256,
+          builtAt: new Date().toISOString(),
+        },
+        pack: packToExport,
+      };
+      const blob = new Blob([`${JSON.stringify(bundle, null, 2)}\n`], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${packToExport.id}-${packToExport.version}.kpack`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5_000);
+      setStatus(`Exported ${packToExport.id}-${packToExport.version}.kpack (sha256 ${sha256.slice(0, 12)}…).`);
+    } catch (err) {
+      pushError(err, { id: "library-export-error", action: "Exporting pack" });
+    } finally {
+      setActionBusy(null);
+    }
   };
 
   const canUseAi =
     !aiConfig.noAiMode &&
     aiConfig.activeProviderId !== null &&
     !aiConfig.disabledProviders?.[aiConfig.activeProviderId];
+  const providerDisplayName =
+    (aiConfig.activeProviderId
+      ? PROVIDER_CATALOG.find((p) => p.id === aiConfig.activeProviderId)?.shortName
+      : null) ?? aiConfig.activeProviderId ?? "AI";
 
   const handleGenerateWithAi = async () => {
-    if (!canUseAi || !aiConfig.activeProviderId || !notesText.trim()) return;
+    if (!canUseAi || !aiConfig.activeProviderId || !notesText.trim() || !aiObjective || aiBusy) return;
     setError(null);
     setStatus(null);
     setStatusPackId(null);
     setAiBusy(true);
     try {
+      const targetPackAtStart = activePackRef.current;
       const provider = buildProvider(aiConfig.activeProviderId, aiConfig);
       const { item, verified } = await generateItemFromNotes({
         provider,
-        pack: activePack,
+        pack: targetPackAtStart,
         examCode: activeExam.code,
         objectiveId: aiObjective,
         type: aiType,
@@ -232,24 +286,35 @@ export function LibraryView({
         chunks: sourceChunks.length > 0 ? sourceChunks : undefined,
         verify: aiVerify,
       });
-      const updated: Pack = { ...activePack, items: [...activePack.items, item] };
+      const latestPack = activePackRef.current.id === targetPackAtStart.id ? activePackRef.current : targetPackAtStart;
+      const updated: Pack = { ...latestPack, items: [...latestPack.items, item] };
       await repo.upsertPack(updated);
       onPackUpdated(updated);
       const pageTag = item.provenance.sourceRef?.page ? ` · p. ${item.provenance.sourceRef.page}` : "";
       setStatus(
-        `Generated "${item.id}" via ${provider.name}${verified ? " (passed independent-solve check)" : ""} — badged Personal Upload${pageTag} · AI-generated.`,
+        `Generated "${item.id}" via ${provider.name}${verified ? " (passed independent-solve check)" : ""}. Badged Personal Upload${pageTag} · AI-generated.`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const toastId = pushError(err, {
+        id: "library-ai-error",
+        action: "Generating question",
+        providerName: providerDisplayName,
+        actions: [{ label: "AI settings", onClick: onOpenSettings }],
+      });
+      if (!toastId) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
       setAiBusy(false);
     }
   };
 
   const handleGenerateNoAi = async () => {
+    if (noAiBusy) return;
     setError(null);
     setStatus(null);
     setStatusPackId(null);
+    setNoAiBusy(true);
     try {
       const title = sourceTitle.trim() || "Personal Notes";
       const res =
@@ -260,10 +325,15 @@ export function LibraryView({
       await onPackInstalled(res.pack);
       setStatusPackId(res.pack.id);
       setStatus(
-        `Created "${res.pack.title}" (${res.pack.items.length} items: ${res.stats.flashcard} cards, ${res.stats.cloze} cloze, ${res.stats.matching} matching, ${res.stats.ordering} ordering, ${res.stats.mcq} MCQ, ${res.stats.tf} T/F) — badged No-AI Verified · Rule-generated.`,
+        `Created "${res.pack.title}" (${res.pack.items.length} items: ${res.stats.flashcard} cards, ${res.stats.cloze} cloze, ${res.stats.matching} matching, ${res.stats.ordering} ordering, ${res.stats.mcq} MCQ, ${res.stats.tf} T/F). Badged No-AI Verified · Rule-generated.`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const toastId = pushError(err, { id: "library-noai-error", action: "Generating pack" });
+      if (!toastId) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      setNoAiBusy(false);
     }
   };
 
@@ -304,15 +374,16 @@ export function LibraryView({
         const isKpack = raw.format === "kenning.kpack.v1" && raw.pack;
         if (isKpack) {
           const manifest = raw.manifest as { sha256?: string } | undefined;
-          if (manifest?.sha256) {
-            const payload = JSON.stringify(raw.pack);
-            const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
-            const actual = [...new Uint8Array(digestBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-            if (actual !== manifest.sha256) {
-              throw new Error(
-                `Bundle integrity check failed: expected SHA-256 ${manifest.sha256.slice(0, 12)}…, got ${actual.slice(0, 12)}….`,
-              );
-            }
+          if (!manifest?.sha256 || typeof manifest.sha256 !== "string") {
+            throw new Error("Bundle integrity check failed: missing manifest SHA-256 digest.");
+          }
+          const payload = JSON.stringify(raw.pack);
+          const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+          const actual = [...new Uint8Array(digestBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+          if (actual !== manifest.sha256) {
+            throw new Error(
+              `Bundle integrity check failed: expected SHA-256 ${manifest.sha256.slice(0, 12)}…, got ${actual.slice(0, 12)}….`,
+            );
           }
         }
         const candidate = isKpack ? raw.pack : raw;
@@ -354,7 +425,10 @@ export function LibraryView({
         setStatus(`Loaded "${file.name}" into the No-AI generator below.`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const toastId = pushError(err, { id: "library-upload-error", action: "Importing file" });
+      if (!toastId) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
       setUploadBusy(false);
     }
@@ -602,8 +676,8 @@ export function LibraryView({
           )}
 
           <div className="form-actions">
-            <Button variant="primary" disabled={!notesText.trim()} onClick={() => void handleGenerateNoAi()}>
-              Generate No-AI pack
+            <Button variant="primary" disabled={!notesText.trim() || noAiBusy} onClick={() => void handleGenerateNoAi()}>
+              {noAiBusy ? "Generating pack…" : "Generate No-AI pack"}
             </Button>
             {sourceChunks.length > 0 && (
               <span className="k-muted-text">
@@ -628,6 +702,7 @@ export function LibraryView({
         {reports.length === 0 ? (
           <p className="k-muted-text">None flagged.</p>
         ) : (
+          <div className="k-table-frame">
           <table className="k-table">
             <thead>
               <tr>
@@ -682,6 +757,7 @@ export function LibraryView({
               })}
             </tbody>
           </table>
+          </div>
         )}
       </section>
 
@@ -733,13 +809,13 @@ export function LibraryView({
             <Button
               variant="primary"
               icon={<CpuIcon size={14} />}
-              disabled={!canUseAi || !notesText.trim() || aiBusy}
+              disabled={!canUseAi || !notesText.trim() || !aiObjective || aiBusy}
               onClick={() => void handleGenerateWithAi()}
             >
               {aiBusy
                 ? "Generating & validating…"
                 : canUseAi
-                  ? `Generate AI item (${aiConfig.activeProviderId})`
+                  ? `Generate AI item (${providerDisplayName})`
                   : "Connect AI provider to enable"}
             </Button>
           </div>

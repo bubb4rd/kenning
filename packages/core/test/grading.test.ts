@@ -81,7 +81,7 @@ describe("standard items", () => {
     expect(g).toMatchObject({ score: 0.75, correct: false, perPair: { ldaps: false, ssh: true } });
   });
 
-  it("ordering uses pairwise order for the score", () => {
+  it("ordering uses pairwise order for the score and rejects extra or duplicate items", () => {
     const q = item("ord-incident-response", "ordering");
     expect(grade(q, { order: q.correctOrder }).score).toBe(1);
     const swapped = [...q.correctOrder];
@@ -89,6 +89,29 @@ describe("standard items", () => {
     const g = grade(q, { order: swapped });
     expect(g.correct).toBe(false);
     expect(g.score).toBeCloseTo(20 / 21);
+
+    const extra = grade(q, { order: [...q.correctOrder, "bogus-step"] });
+    expect(extra.correct).toBe(false);
+    expect(extra.score).toBeLessThan(1);
+  });
+
+  it("normalizes internal whitespace on pbq.log and rejects numeric ports on ICMP firewall rules", () => {
+    const logItem = pack.items.find((i): i is ItemOf<"pbq.log"> => i.type === "pbq.log")!;
+    const answers: Record<string, string> = {};
+    for (const q of logItem.questions) {
+      answers[q.id] = q.accepted[0]!.replace(/\s+/g, "   ");
+    }
+    expect(grade(logItem, { answers }).correct).toBe(true);
+
+    const fw = pack.items.find((i): i is ItemOf<"pbq.firewall"> => i.type === "pbq.firewall")!;
+    const fwGrade = grade(fw, {
+      rules: [{ action: "allow", src: "any", dst: "any", port: "0", proto: "icmp" }],
+    });
+    expect(fwGrade.type).toBe("pbq.firewall");
+    if (fwGrade.type !== "pbq.firewall") throw new Error("expected pbq.firewall grade");
+    expect(fwGrade.correct).toBe(false);
+    expect(fwGrade.ruleErrors.length).toBe(1);
+    expect(fwGrade.ruleErrors[0]!.field).toBe("port");
   });
 });
 

@@ -18,7 +18,7 @@ const TARGET = Math.round(MASTERY_TARGET * 100);
 /** Below this percent, mastery reads as low (rose) rather than building (amber). */
 const LOW_THRESHOLD = 55;
 /** Below this card width the columns turn into horizontal bars. */
-const NARROW_PX = 720;
+const NARROW_PX = 800;
 /** Discrete bars across the estimated score distribution. */
 const DIST_BARS = 44;
 /** Segments in the compact objectives mastery strip (matches table BarStrip). */
@@ -115,10 +115,20 @@ function buildScoreDistribution(readiness: ReturnType<typeof computeReadiness>):
       return { value, leftPct, edge };
     })
     .filter(({ leftPct }) => {
-      if (lowPct !== null && Math.abs(leftPct - lowPct) < 7.5) return false;
-      if (highPct !== null && Math.abs(leftPct - highPct) < 7.5) return false;
+      if (lowPct !== null && Math.abs(leftPct - lowPct) < 10) return false;
+      if (highPct !== null && Math.abs(leftPct - highPct) < 10) return false;
       return true;
-    });
+    })
+    .reduce<Array<{ value: number; leftPct: number; edge: "left" | "right" | "mid" }>>((acc, tick) => {
+      const prev = acc[acc.length - 1];
+      if (!prev || tick.leftPct - prev.leftPct >= 14 || tick.edge === "right") {
+        if (prev && tick.edge === "right" && tick.leftPct - prev.leftPct < 14 && prev.edge === "mid") {
+          acc.pop();
+        }
+        acc.push(tick);
+      }
+      return acc;
+    }, []);
 
   if (!hasRange) {
     return {
@@ -287,12 +297,17 @@ interface DomainColumn {
 const lineNote = (pct: number) =>
   pct >= TARGET ? `${pct - TARGET} points above the ${TARGET}% target` : `${TARGET - pct} points under the ${TARGET}% target`;
 
-function examReady(exam: Exam, list: ObjectiveMastery[]) {
+function examReady(exam: Exam, list: ObjectiveMastery[], sessions: ExamSession[], packId: string) {
   const attempted = list.filter((m) => m.attempts > 0);
   const avg = attempted.length > 0 ? attempted.reduce((s, m) => s + m.score, 0) / attempted.length : null;
+  const est = computeReadiness(exam, list, sessions, packId);
   return {
     avgPct: avg === null ? null : Math.round(avg * 100),
-    ready: attempted.length >= exam.objectives.length && (avg ?? 0) >= MASTERY_TARGET,
+    ready:
+      est.calibrated &&
+      est.estimatedScore !== null &&
+      est.estimatedScore >= est.passingScore &&
+      attempted.length >= exam.objectives.length,
   };
 }
 
@@ -385,8 +400,8 @@ export function MasteryView({
   );
 
   const certExams = useMemo(
-    () => pack.exams.map((ex) => ({ exam: ex, ...examReady(ex, masteriesByExam[ex.code] ?? []) })),
-    [pack.exams, masteriesByExam],
+    () => pack.exams.map((ex) => ({ exam: ex, ...examReady(ex, masteriesByExam[ex.code] ?? [], sessions, pack.id) })),
+    [pack.exams, pack.id, masteriesByExam, sessions],
   );
   const readyCount = certExams.filter((c) => c.ready).length;
 
@@ -872,6 +887,12 @@ export function MasteryView({
         </div>
       )}
 
+      {visibleDomains.length === 0 && (
+        <section className="sheet">
+          <p className="k-muted-text">No domains are defined for this exam yet.</p>
+        </section>
+      )}
+
       {visibleDomains.map((domain) => {
         const objs = exam.objectives.filter((o) => o.domainId === domain.id);
         const domainHeadingId = `${idPrefix}-domain-${domain.id}`;
@@ -883,6 +904,7 @@ export function MasteryView({
               </h2>
               <span className="k-muted-text tabular">{Math.round(domain.weight * 100)}% of exam</span>
             </div>
+            <div className="k-table-frame">
             <table className="k-table" aria-labelledby={domainHeadingId}>
               <thead>
                 <tr>
@@ -936,6 +958,7 @@ export function MasteryView({
                 })}
               </tbody>
             </table>
+            </div>
           </section>
         );
       })}

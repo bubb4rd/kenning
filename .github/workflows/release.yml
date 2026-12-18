@@ -90,7 +90,7 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
-          EXISTING_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" \
+          EXISTING_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
             --jq "[.[] | select(.tag_name == \"${TAG}\")][0].id // empty")"
           if [[ -n "${EXISTING_ID}" ]]; then
             echo "Reusing existing release ${EXISTING_ID} for ${TAG}"
@@ -183,8 +183,11 @@ jobs:
           $pfxPath = Join-Path $env:RUNNER_TEMP "kenning-win-cert.pfx"
           [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
           $securePwd = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
-          $cert = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $securePwd
+          $certs = @(Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $securePwd)
           Remove-Item $pfxPath -Force
+          $cert = $certs | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+          if (-not $cert) { $cert = $certs | Select-Object -First 1 }
+          if (-not $cert) { throw "Failed to locate imported Windows signing certificate." }
           "WIN_CERT_THUMBPRINT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "Imported Windows signing certificate with thumbprint $($cert.Thumbprint)"
 
@@ -193,6 +196,7 @@ jobs:
         if: ${{ !(matrix.os == 'windows-latest' && github.event_name == 'workflow_dispatch' && inputs.include_windows == false) }}
         shell: bash
         env:
+          IS_TAG_RELEASE: ${{ needs.verify-and-packs.outputs.is_tag_release }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY || secrets.TAURI_UPDATER_PUBKEY }}
@@ -251,7 +255,23 @@ jobs:
 
           node -e '
             const fs = require("node:fs");
+            const isTagRelease = process.env.IS_TAG_RELEASE === "true";
             const hasUpdaterKey = Boolean(process.env.TAURI_SIGNING_PRIVATE_KEY && process.env.TAURI_UPDATER_PUBKEY);
+            if (isTagRelease && !hasUpdaterKey) {
+              console.error("Tag release requires both TAURI_SIGNING_PRIVATE_KEY and TAURI_UPDATER_PUBKEY.");
+              process.exit(1);
+            }
+            if (isTagRelease && process.env.RUNNER_OS === "macOS") {
+              const hasAppleSign = Boolean(process.env.APPLE_SIGNING_IDENTITY && process.env.APPLE_CERTIFICATE && process.env.APPLE_CERTIFICATE_PASSWORD);
+              const hasNotary = Boolean(
+                (process.env.APPLE_API_KEY_PATH && process.env.APPLE_API_KEY && process.env.APPLE_API_ISSUER) ||
+                (process.env.APPLE_ID && process.env.APPLE_PASSWORD && process.env.APPLE_TEAM_ID)
+              );
+              if (!hasAppleSign || !hasNotary) {
+                console.error("macOS tag release requires Developer ID signing and Apple notarization secrets.");
+                process.exit(1);
+              }
+            }
             const overlay = {
               bundle: {
                 createUpdaterArtifacts: hasUpdaterKey
@@ -282,7 +302,8 @@ jobs:
         with:
           projectPath: apps/desktop
           releaseId: ${{ needs.verify-and-packs.outputs.release_id }}
-          includeUpdaterJson: ${{ steps.release-cfg.outputs.has_updater_key == 'true' }}
+          # Generated once atomically in finalize-release after both OS legs finish to avoid parallel latest.json overwrites.
+          includeUpdaterJson: false
           tagName: ${{ (needs.verify-and-packs.outputs.is_tag_release == 'true' || inputs.publish_draft_release == true) && needs.verify-and-packs.outputs.tag || '' }}
           releaseName: "Kenning v__VERSION__"
           releaseBody: |
@@ -308,6 +329,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.verify-and-packs.outputs.tag }}
+          RELEASE_ID: ${{ needs.verify-and-packs.outputs.release_id }}
           SHOULD_UPLOAD: ${{ needs.verify-and-packs.outputs.is_tag_release == 'true' || inputs.publish_draft_release == true }}
         run: |
           set -euo pipefail
@@ -400,8 +422,18 @@ jobs:
           xcrun stapler validate "$DMG_PATH"
           spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG_PATH"
 
-          if [[ "${SHOULD_UPLOAD}" == "true" ]]; then
-            gh release upload "$TAG" "$DMG_PATH" --clobber --repo "${GITHUB_REPOSITORY}"
+          if [[ "${SHOULD_UPLOAD}" == "true" && -n "${RELEASE_ID:-}" ]]; then
+            ASSET_NAME="$(basename "$DMG_PATH")"
+            EXISTING_ASSET_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets" \
+              --jq ".[] | select(.name == \"${ASSET_NAME}\") | .id" | head -n 1 || true)"
+            if [[ -n "$EXISTING_ASSET_ID" ]]; then
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${EXISTING_ASSET_ID}"
+            fi
+            curl -fsSL -X POST \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary "@${DMG_PATH}" \
+              "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=${ASSET_NAME}" >/dev/null
           fi
 
       - name: Upload preview bundles on dry-run workflow_dispatch
@@ -425,7 +457,7 @@ jobs:
           fi
 
   attach-packs:
-    name: Attach .kpack bundles to draft release
+    name: Attach .kpack bundles & publish unified latest.json
     needs: [verify-and-packs, build-desktop]
     if: ${{ needs.verify-and-packs.outputs.is_tag_release == 'true' || inputs.publish_draft_release == true }}
     runs-on: ubuntu-latest
@@ -435,9 +467,86 @@ jobs:
           name: kpack-bundles
           path: dist/packs
 
-      - name: Upload .kpack bundles and SHA256SUMS.txt to draft release
+      - name: Upload .kpack bundles, SHA256SUMS.txt, and merged latest.json to draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.verify-and-packs.outputs.tag }}
+          VERSION: ${{ needs.verify-and-packs.outputs.version }}
+          RELEASE_ID: ${{ needs.verify-and-packs.outputs.release_id }}
         run: |
-          gh release upload "$TAG" dist/packs/* --clobber --repo "${GITHUB_REPOSITORY}"
+          set -euo pipefail
+          upload_asset() {
+            local file="$1"
+            local name
+            name="$(basename "$file")"
+            local existing_id
+            existing_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets" \
+              --jq ".[] | select(.name == \"${name}\") | .id" | head -n 1 || true)"
+            if [[ -n "$existing_id" ]]; then
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${existing_id}"
+            fi
+            curl -fsSL -X POST \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary "@${file}" \
+              "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=${name}" >/dev/null
+          }
+
+          for f in dist/packs/*; do
+            upload_asset "$f"
+          done
+
+          # Build one atomic latest.json from all signed updater assets across macOS + Windows.
+          ASSETS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100")"
+          ASSETS_JSON="$ASSETS_JSON" node -e '
+            const fs = require("node:fs");
+            const { execFileSync } = require("node:child_process");
+            const assets = JSON.parse(process.env.ASSETS_JSON || "[]");
+            const byName = new Map(assets.map((a) => [a.name, a]));
+            const repo = process.env.GITHUB_REPOSITORY;
+            const tag = process.env.TAG;
+            const version = process.env.VERSION;
+            const readSig = (sigAsset) =>
+              execFileSync(
+                "gh",
+                ["api", "-H", "Accept: application/octet-stream", `repos/${repo}/releases/assets/${sigAsset.id}`],
+                { encoding: "utf8" }
+              ).trim();
+
+            const platforms = {};
+            const macTar = assets.find((a) => a.name.endsWith(".app.tar.gz"));
+            const macSig = macTar && byName.get(`${macTar.name}.sig`);
+            if (macTar && macSig) {
+              const entry = {
+                signature: readSig(macSig),
+                url: `https://github.com/${repo}/releases/download/${tag}/${macTar.name}`,
+              };
+              platforms["darwin-aarch64"] = entry;
+              platforms["darwin-x86_64"] = entry;
+            }
+
+            const winExe = assets.find((a) => a.name.endsWith("-setup.exe"));
+            const winSig = winExe && byName.get(`${winExe.name}.sig`);
+            if (winExe && winSig) {
+              platforms["windows-x86_64"] = {
+                signature: readSig(winSig),
+                url: `https://github.com/${repo}/releases/download/${tag}/${winExe.name}`,
+              };
+            }
+
+            if (Object.keys(platforms).length > 0) {
+              const manifest = {
+                version,
+                notes: `Kenning v${version}`,
+                pub_date: new Date().toISOString(),
+                platforms,
+              };
+              fs.writeFileSync("latest.json", JSON.stringify(manifest, null, 2) + "\n");
+              console.log("Generated latest.json for platforms:", Object.keys(platforms).join(", "));
+            } else {
+              console.log("No signed updater .sig assets found — skipping latest.json.");
+            }
+          '
+          if [[ -f latest.json ]]; then
+            upload_asset "latest.json"
+          fi

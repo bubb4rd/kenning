@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import {
@@ -25,9 +25,9 @@ import {
   type Pack,
 } from "@kenning/core";
 
-function spawnNoStdin(cmd: string, args: string[], cwd: string): Promise<string> {
+function spawnNoStdin(cmd: string, args: string[], cwd: string, env?: NodeJS.ProcessEnv): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(cmd, args, { cwd, env: env ?? process.env, stdio: ["ignore", "pipe", "pipe"] });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on("data", (d: Buffer) => out.push(d));
@@ -35,7 +35,11 @@ function spawnNoStdin(cmd: string, args: string[], cwd: string): Promise<string>
     child.on("error", reject);
     child.on("close", (code) => {
       if (code === 0) resolve(Buffer.concat(out).toString("utf8"));
-      else reject(new Error(`${cmd} exited ${code}: ${Buffer.concat(err).toString("utf8").trim()}`));
+      else {
+        const errText = Buffer.concat(err).toString("utf8").trim();
+        const outText = Buffer.concat(out).toString("utf8").trim().slice(0, 400);
+        reject(new Error(`${cmd} exited ${code}: ${errText || outText}`));
+      }
     });
   });
 }
@@ -43,6 +47,60 @@ function spawnNoStdin(cmd: string, args: string[], cwd: string): Promise<string>
 function stripJsonSchemaMeta(schema: Record<string, unknown>): Record<string, unknown> {
   const { $schema: _ignored, ...rest } = schema;
   return rest;
+}
+
+/**
+ * Normalize a JSON Schema for OpenAI/Codex strict structured output (`--output-schema`).
+ * Returns null if the schema contains dynamic records (`z.record`, `propertyNames`, or
+ * non-false `additionalProperties`), signaling callers to embed the schema in the prompt instead.
+ */
+function prepareCodexStrictSchema(raw: unknown): Record<string, unknown> | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const { $schema: _ignored, ...rest } = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...rest };
+
+  if (Array.isArray(out.anyOf)) {
+    const next: unknown[] = [];
+    for (const branch of out.anyOf) {
+      const t = prepareCodexStrictSchema(branch);
+      if (!t) return null;
+      next.push(t);
+    }
+    out.anyOf = next;
+    return out;
+  }
+
+  const isObj = out.type === "object" || (typeof out.properties === "object" && out.properties !== null);
+  if (isObj) {
+    if (
+      typeof out.properties !== "object" ||
+      out.properties === null ||
+      Array.isArray(out.properties) ||
+      out.propertyNames !== undefined ||
+      (out.additionalProperties !== undefined && out.additionalProperties !== false)
+    ) {
+      return null;
+    }
+    const nextProps: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(out.properties as Record<string, unknown>)) {
+      const t = prepareCodexStrictSchema(v);
+      if (!t) return null;
+      nextProps[k] = t;
+    }
+    out.type = "object";
+    out.properties = nextProps;
+    out.required = Object.keys(nextProps);
+    out.additionalProperties = false;
+    return out;
+  }
+
+  if (out.type === "array" && out.items !== undefined) {
+    const t = prepareCodexStrictSchema(out.items);
+    if (!t) return null;
+    out.items = t;
+  }
+
+  return out;
 }
 
 export interface StructuredRequest {
@@ -184,30 +242,95 @@ export function createProvider(name: string, model?: string): TextModelProvider 
 
     case "claude-cli": {
       // Runs user's own signed-in `claude -p` in an empty temp dir with tools disabled (plan §10a).
+      const targetModel = model;
       return {
-        id: "claude-cli",
+        id: targetModel ? `claude-cli:${targetModel}` : "claude-cli",
         async generateJson(req) {
-          const sandboxDir = await mkdtemp(join(tmpdir(), "kenning-packgen-"));
-          try {
-            const args = [
-              "-p",
-              `${req.system}\n\n${req.prompt}`,
-              "--output-format",
-              "json",
-              "--json-schema",
-              JSON.stringify(stripJsonSchemaMeta(req.jsonSchema)),
-              "--tools",
-              "",
-            ];
-            if (model) args.push("--model", model);
-            const stdout = await spawnNoStdin("claude", args, sandboxDir);
-            const envelope = JSON.parse(stdout) as { structured_output?: unknown; result?: string };
-            if (envelope.structured_output !== undefined) return envelope.structured_output;
-            if (envelope.result) return extractJsonBlock(envelope.result);
-            throw new Error("claude CLI returned neither structured_output nor result");
-          } finally {
-            await rm(sandboxDir, { recursive: true, force: true });
+          let lastErr: unknown;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const sandboxDir = await mkdtemp(join(tmpdir(), "kenning-packgen-"));
+            try {
+              const args = [
+                "-p",
+                `${req.system}\n\n${req.prompt}`,
+                "--output-format",
+                "json",
+                "--json-schema",
+                JSON.stringify(stripJsonSchemaMeta(req.jsonSchema)),
+                "--tools",
+                "",
+              ];
+              if (targetModel) args.push("--model", targetModel);
+              const stdout = await spawnNoStdin("claude", args, sandboxDir);
+              const envelope = JSON.parse(stdout) as { structured_output?: unknown; result?: string };
+              if (envelope.structured_output !== undefined) return envelope.structured_output;
+              if (envelope.result) return extractJsonBlock(envelope.result);
+              throw new Error("claude CLI returned neither structured_output nor result");
+            } catch (err) {
+              lastErr = err;
+            } finally {
+              await rm(sandboxDir, { recursive: true, force: true });
+            }
           }
+          throw lastErr;
+        },
+      };
+    }
+
+    case "codex-cli": {
+      // Runs user's own signed-in `codex exec` in an empty temp dir with read-only sandbox (plan §10a).
+      const targetModel = model;
+      return {
+        id: targetModel ? `codex-cli:${targetModel}` : "codex-cli",
+        async generateJson(req) {
+          let lastErr: unknown;
+          const cleanSchema = stripJsonSchemaMeta(req.jsonSchema);
+          const strictSchema = prepareCodexStrictSchema(cleanSchema);
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const sandboxDir = await mkdtemp(join(tmpdir(), "kenning-packgen-codex-"));
+            try {
+              const sourceCodexHome = process.env.CODEX_HOME ?? join(homedir(), ".codex");
+              let env: NodeJS.ProcessEnv | undefined;
+              try {
+                const isolatedHome = join(sandboxDir, "codex-home");
+                await mkdir(isolatedHome, { recursive: true });
+                await copyFile(join(sourceCodexHome, "auth.json"), join(isolatedHome, "auth.json"));
+                env = { ...process.env, CODEX_HOME: isolatedHome };
+              } catch {
+                // Fall back to default CODEX_HOME when auth.json is absent (e.g. API-key auth).
+              }
+              const args = [
+                "exec",
+                "--skip-git-repo-check",
+                "--sandbox",
+                "read-only",
+                "--ephemeral",
+                "-c",
+                "mcp_servers={}",
+                "-c",
+                'web_search="disabled"',
+                "-c",
+                'model_reasoning_effort="low"',
+              ];
+              if (targetModel) args.push("--model", targetModel);
+              let prompt = `${req.system}\n\n${req.prompt}`;
+              if (strictSchema) {
+                const schemaPath = join(sandboxDir, "schema.json");
+                await writeFile(schemaPath, JSON.stringify(strictSchema), "utf8");
+                args.push("--output-schema", schemaPath);
+              } else {
+                prompt = `${prompt}\n\nRespond ONLY with a single JSON object matching this JSON Schema:\n\`\`\`json\n${JSON.stringify(cleanSchema)}\n\`\`\``;
+              }
+              args.push(prompt);
+              const stdout = await spawnNoStdin("codex", args, sandboxDir, env);
+              return extractJsonBlock(stdout);
+            } catch (err) {
+              lastErr = err;
+            } finally {
+              await rm(sandboxDir, { recursive: true, force: true });
+            }
+          }
+          throw lastErr;
         },
       };
     }
@@ -248,7 +371,7 @@ export function createProvider(name: string, model?: string): TextModelProvider 
     }
 
     default:
-      throw new Error(`Unknown provider "${name}". Supported: anthropic, openai, google, ollama, claude-cli`);
+      throw new Error(`Unknown provider "${name}". Supported: anthropic, openai, google, ollama, claude-cli, codex-cli`);
   }
 }
 
@@ -273,7 +396,11 @@ export function stripAnswerKey(item: Item): Record<string, unknown> {
     case "flashcard":
       return { type: item.type, front: item.front };
     case "short_answer":
-      return { type: item.type, prompt: item.prompt };
+      return {
+        type: item.type,
+        prompt: item.prompt,
+        ...(item.placeholder ? { placeholder: item.placeholder } : {}),
+      };
     case "matching":
       return { type: item.type, prompt: item.prompt, left: item.left, right: item.right };
     case "ordering":
@@ -298,7 +425,12 @@ export function stripAnswerKey(item: Item): Record<string, unknown> {
         scenario: item.scenario,
         artifactTitle: item.artifactTitle,
         artifact: item.artifact,
-        questions: item.questions.map((q) => ({ id: q.id, prompt: q.prompt, options: q.options })),
+        questions: item.questions.map((q) => ({
+          id: q.id,
+          prompt: q.prompt,
+          options: q.options,
+          ...(q.placeholder ? { placeholder: q.placeholder } : {}),
+        })),
       };
     case "pbq.topology":
       return {
@@ -316,8 +448,13 @@ export function stripAnswerKey(item: Item): Record<string, unknown> {
       return {
         type: item.type,
         scenario: item.scenario,
-        commands: item.commands.map((c) => ({ match: c.match, output: c.output })),
-        questions: item.questions.map((q) => ({ id: q.id, prompt: q.prompt, options: q.options })),
+        commands: item.commands.map((c) => ({ match: c.match, hint: c.hint, output: c.output })),
+        questions: item.questions.map((q) => ({
+          id: q.id,
+          prompt: q.prompt,
+          options: q.options,
+          ...(q.placeholder ? { placeholder: q.placeholder } : {}),
+        })),
       };
     case "pbq.hotspot":
       return {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { gradeExplainItBack, type AIConfig, type ExplainItBackFeedback } from "@kenning/ai";
+import { gradeExplainItBack, PROVIDER_CATALOG, type AIConfig, type ExplainItBackFeedback } from "@kenning/ai";
 import {
   normalizeObjectiveId,
   updateMastery,
@@ -8,7 +8,7 @@ import {
   type Pack,
 } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
-import { Button, CheckCircleIcon, CpuIcon, GearIcon, InlineMarkdown, Markdown, Select, StatusBadge } from "@kenning/ui";
+import { Button, CheckCircleIcon, CpuIcon, GearIcon, InlineMarkdown, Markdown, Select, StatusBadge, useToast } from "@kenning/ui";
 import { buildProvider } from "./aiRuntime.ts";
 import { objectiveGroups } from "./pickerOptions.tsx";
 
@@ -45,11 +45,12 @@ export function ExplainView({
   onOpenSettings: () => void;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
+  const { pushError } = useToast();
   const [objectiveId, setObjectiveId] = useState(() => {
     if (initialObjectiveId && exam.objectives.some((o) => o.id === initialObjectiveId)) {
       return initialObjectiveId;
     }
-    return exam.objectives[0]!.id;
+    return exam.objectives[0]?.id ?? "";
   });
   const [draft, setDraft] = useState("");
 
@@ -60,6 +61,7 @@ export function ExplainView({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiFeedback, setAiFeedback] = useState<ExplainItBackFeedback | null>(null);
+  const aiReqIdRef = useRef(0);
 
   const onConsumeRef = useRef(onConsumeInitialObjective);
   onConsumeRef.current = onConsumeInitialObjective;
@@ -67,6 +69,8 @@ export function ExplainView({
   useEffect(() => {
     if (!initialObjectiveId) return;
     if (exam.objectives.some((o) => o.id === initialObjectiveId)) {
+      aiReqIdRef.current += 1;
+      setAiLoading(false);
       setObjectiveId(initialObjectiveId);
       setDraft("");
       setChecklistOpen(false);
@@ -78,9 +82,10 @@ export function ExplainView({
     onConsumeRef.current?.();
   }, [initialObjectiveId, exam.objectives]);
 
-  const objective = exam.objectives.find((o) => o.id === objectiveId) ?? exam.objectives[0]!;
+  const objective = exam.objectives.find((o) => o.id === objectiveId) ?? exam.objectives[0] ?? null;
 
   const referenceFacts = useMemo(() => {
+    if (!objective) return [];
     const matchingItems = pack.items.filter((item) =>
       item.objectives.some((ref) => normalizeObjectiveId(exam, ref) === objective.id),
     );
@@ -97,6 +102,7 @@ export function ExplainView({
   }, [pack, exam, objective]);
 
   const concepts = useMemo(() => {
+    if (!objective) return [];
     const matchingItems = pack.items.filter((item) =>
       item.objectives.some((ref) => normalizeObjectiveId(exam, ref) === objective.id),
     );
@@ -104,6 +110,8 @@ export function ExplainView({
   }, [pack, exam, objective]);
 
   const resetForObjective = (nextId: string) => {
+    aiReqIdRef.current += 1;
+    setAiLoading(false);
     setObjectiveId(nextId);
     setDraft("");
     setChecklistOpen(false);
@@ -113,34 +121,45 @@ export function ExplainView({
     setAiError(null);
   };
 
-  const recordExplainMastery = async (score01: number) => {
-    if (!repo) return;
-    const clamped = Math.max(0, Math.min(1, score01));
-    const existing = masteries?.find((m) => m.objectiveId === objective.id) ?? null;
-    const next = updateMastery(existing, 0.55, clamped, clamped >= 0.75);
-    await repo.upsertMastery({
-      packId: pack.id,
-      examCode: exam.code,
-      objectiveId: objective.id,
-      score: next.score,
-      attempts: next.attempts,
-      correctCount: next.correctCount,
-      rating: next.rating,
-      rd: next.rd,
-      volatility: next.volatility,
-      fluency: next.fluency,
-      updatedAt: new Date().toISOString(),
-    });
-    if (onMasteryChanged) await onMasteryChanged();
+  const recordExplainMastery = async (score01: number): Promise<boolean> => {
+    if (!repo || !objective) return true;
+    try {
+      const clamped = Math.max(0, Math.min(1, score01));
+      const existing = masteries?.find((m) => m.objectiveId === objective.id) ?? null;
+      const next = updateMastery(existing, 0.55, clamped, clamped >= 0.75);
+      await repo.upsertMastery({
+        packId: pack.id,
+        examCode: exam.code,
+        objectiveId: objective.id,
+        score: next.score,
+        attempts: next.attempts,
+        correctCount: next.correctCount,
+        rating: next.rating,
+        rd: next.rd,
+        volatility: next.volatility,
+        fluency: next.fluency,
+        updatedAt: new Date().toISOString(),
+      });
+      if (onMasteryChanged) await onMasteryChanged();
+      return true;
+    } catch (err) {
+      pushError(err, { id: "save-progress-error", action: "Saving mastery score" });
+      return false;
+    }
   };
 
   const canUseAi =
     !aiConfig.noAiMode &&
     aiConfig.activeProviderId !== null &&
     !aiConfig.disabledProviders?.[aiConfig.activeProviderId];
+  const providerDisplayName =
+    (aiConfig.activeProviderId
+      ? PROVIDER_CATALOG.find((p) => p.id === aiConfig.activeProviderId)?.shortName
+      : null) ?? aiConfig.activeProviderId ?? "AI";
 
   const handleGradeWithAi = async () => {
-    if (!canUseAi || !aiConfig.activeProviderId || !draft.trim()) return;
+    if (!canUseAi || !aiConfig.activeProviderId || !draft.trim() || !objective) return;
+    const reqId = ++aiReqIdRef.current;
     setAiLoading(true);
     setAiError(null);
     setAiFeedback(null);
@@ -171,12 +190,27 @@ export function ExplainView({
         referenceFacts: diagnosticFacts,
         userExplanation: draft.trim(),
       });
+      if (reqId !== aiReqIdRef.current) return;
       setAiFeedback(fb);
       await recordExplainMastery(fb.score);
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : String(err));
+      if (reqId !== aiReqIdRef.current) return;
+      const toastId = pushError(err, {
+        id: "explain-ai-error",
+        action: "AI review",
+        providerName: providerDisplayName,
+        actions: [
+          { label: "Retry", onClick: () => void handleGradeWithAi() },
+          { label: "AI settings", onClick: onOpenSettings },
+        ],
+      });
+      if (!toastId) {
+        setAiError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setAiLoading(false);
+      if (reqId === aiReqIdRef.current) {
+        setAiLoading(false);
+      }
     }
   };
 
@@ -184,8 +218,8 @@ export function ExplainView({
   const selfScorePct = Math.round((coveredCount / Math.max(1, referenceFacts.length)) * 100);
 
   const handleSaveSelfCheck = async () => {
-    await recordExplainMastery(coveredCount / Math.max(1, referenceFacts.length));
-    setSelfSaved(true);
+    const saved = await recordExplainMastery(coveredCount / Math.max(1, referenceFacts.length));
+    if (saved) setSelfSaved(true);
   };
 
   const wordCount = draft.trim() ? draft.trim().split(/\s+/).length : 0;
@@ -201,6 +235,22 @@ export function ExplainView({
     [concepts, draft],
   );
   const usedTerms = termUse.filter((t) => t.used).length;
+
+  if (!objective) {
+    return (
+      <div className="stack-page">
+        <header className="screen-head">
+          <div>
+            <h1 className="screen-title">Explain it back</h1>
+            <p className="screen-sub">Explain an objective from memory, then check it against the pack&apos;s facts.</p>
+          </div>
+        </header>
+        <section className="sheet">
+          <p className="k-muted-text">This exam has no objectives defined yet. Choose another pack or add objectives first.</p>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="stack-page">
@@ -253,7 +303,7 @@ export function ExplainView({
                 disabled={!draft.trim() || aiLoading}
                 onClick={() => void handleGradeWithAi()}
               >
-                {aiLoading ? "Grading…" : `Grade with ${aiConfig.activeProviderId}`}
+                {aiLoading ? "Grading…" : `Grade with ${providerDisplayName}`}
               </Button>
             ) : (
               <Button variant="quiet" icon={<GearIcon size={14} />} onClick={onOpenSettings}>
@@ -345,7 +395,7 @@ export function ExplainView({
             </h2>
             <StatusBadge
               status={aiFeedback.score >= 0.75 ? "correct" : "partial"}
-              label={`${Math.round(aiFeedback.score * 100)}%, ${aiConfig.activeProviderId}`}
+              label={`${Math.round(aiFeedback.score * 100)}%, ${providerDisplayName}`}
             />
           </div>
           <Markdown content={aiFeedback.summary} baseHeadingLevel={3} breaks className="explain-ai-summary" />

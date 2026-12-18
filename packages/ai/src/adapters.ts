@@ -331,6 +331,29 @@ export function stripStrictSchemaNulls(value: unknown, mask?: StrictNullMask): u
   return out;
 }
 
+function normalizeLocalBaseUrl(providerId: "ollama" | "lmstudio", raw?: string): string {
+  const fallback = providerId === "ollama" ? "http://localhost:11434" : "http://localhost:1234/v1";
+  let trimmed = (raw ?? "").trim();
+  if (!trimmed) return fallback;
+  if (!/^https?:\/\//i.test(trimmed)) {
+    trimmed = `http://${trimmed}`;
+  }
+  trimmed = trimmed.replace(/\/+$/, "");
+  if (providerId === "ollama") {
+    return trimmed.replace(/\/(?:api\/(?:tags|chat|generate)|api|v1)$/i, "");
+  }
+  const stripped = trimmed.replace(/\/(?:models|chat\/completions)$/i, "");
+  try {
+    const parsed = new URL(stripped);
+    if (!parsed.pathname || parsed.pathname === "/") {
+      return `${stripped}/v1`;
+    }
+  } catch {
+    // Let downstream validation report invalid URL clearly
+  }
+  return stripped;
+}
+
 export function createProviderAdapter(
   providerId: ProviderId,
   config: AIConfig,
@@ -351,6 +374,7 @@ export function createProviderAdapter(
   const baseUrl = config.baseUrls[providerId] || entry.defaultBaseUrl;
 
   if (entry.kind === "local") {
+    const localBase = normalizeLocalBaseUrl(providerId === "ollama" ? "ollama" : "lmstudio", baseUrl);
     return {
       id: providerId,
       name: entry.name,
@@ -364,7 +388,7 @@ export function createProviderAdapter(
       async detect() {
         try {
           if (providerId === "ollama") {
-            const url = `${(baseUrl ?? "http://localhost:11434").replace(/\/$/, "")}/api/tags`;
+            const url = `${localBase}/api/tags`;
             const res = await fetchWithTimeout(fetchFn, url, undefined, detectTimeoutMs);
             if (!res.ok) return { available: false, detail: `HTTP ${res.status}` };
             const data = (await res.json()) as { models?: Array<{ name: string }> };
@@ -375,22 +399,29 @@ export function createProviderAdapter(
               models,
             };
           } else {
-            const url = `${(baseUrl ?? "http://localhost:1234/v1").replace(/\/$/, "")}/models`;
+            const url = `${localBase}/models`;
             const res = await fetchWithTimeout(fetchFn, url, undefined, detectTimeoutMs);
             if (!res.ok) return { available: false, detail: `HTTP ${res.status}` };
             const data = (await res.json()) as { data?: Array<{ id: string }> };
             const models = (data.data ?? []).map((m) => m.id);
             return { available: true, detail: `Running (${models.length} model${models.length === 1 ? "" : "s"})`, models };
           }
-        } catch {
-          return { available: false, detail: "Not running on default localhost port" };
+        } catch (err) {
+          const configured = (config.baseUrls[providerId] ?? "").trim();
+          const detail =
+            err instanceof Error && err.message && !/failed to fetch|networkerror|load failed/i.test(err.message)
+              ? err.message
+              : configured
+                ? `Could not reach ${configured}`
+                : "Not running on default localhost port";
+          return { available: false, detail };
         }
       },
       async generate(req) {
         assertProviderAllowed(providerId, config);
         return generateWithRetry(req, async (prompt, jsonSchema) => {
           if (providerId === "ollama") {
-            const url = `${(baseUrl ?? "http://localhost:11434").replace(/\/$/, "")}/api/chat`;
+            const url = `${localBase}/api/chat`;
             const res = await fetchWithTimeout(
               fetchFn,
               url,
@@ -416,7 +447,7 @@ export function createProviderAdapter(
             const data = (await res.json()) as { message?: { content?: string } };
             return extractJsonObject(data.message?.content ?? "");
           } else {
-            const url = `${(baseUrl ?? "http://localhost:1234/v1").replace(/\/$/, "")}/chat/completions`;
+            const url = `${localBase}/chat/completions`;
             const res = await fetchWithTimeout(
               fetchFn,
               url,
@@ -565,10 +596,14 @@ export function createProviderAdapter(
     kind: "api_key",
     capabilities: { structuredOutput: true, vision: true, maxContext: 128_000, allowPbq: true },
     async detect() {
-      const key = await deps.secrets.getKey(providerId);
-      return key
-        ? { available: true, detail: `Key configured · model ${model}` }
-        : { available: false, detail: "No API key saved" };
+      try {
+        const key = await deps.secrets.getKey(providerId);
+        return key
+          ? { available: true, detail: `Key configured · model ${model}` }
+          : { available: false, detail: "No API key saved" };
+      } catch {
+        return { available: false, detail: "Could not access OS keychain" };
+      }
     },
     async generate(req) {
       assertProviderAllowed(providerId, config);
@@ -708,6 +743,22 @@ export async function testProviderConnection(
   const entry = PROVIDER_CATALOG.find((p) => p.id === providerId);
   if (!entry) {
     return { ok: false, status: "unavailable", latencyMs: 0, detail: `Unknown provider: ${providerId}` };
+  }
+  if (config.noAiMode) {
+    return {
+      ok: false,
+      status: "unavailable",
+      latencyMs: 0,
+      detail: "No-AI mode is active. Turn it off to test connections.",
+    };
+  }
+  if (config.killSwitches[providerId]) {
+    return {
+      ok: false,
+      status: "unavailable",
+      latencyMs: 0,
+      detail: `${entry.name} is temporarily disabled by policy.`,
+    };
   }
 
   const startedAt = Date.now();

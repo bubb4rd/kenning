@@ -127,4 +127,37 @@ describe("MasteryView", () => {
     expect(container.querySelector(".mx-hist-peak-tag")).toBeNull();
     expect(container.querySelectorAll(".mx-hist-bound").length).toBe(0);
   });
+
+  it("aligns the multi-exam Ready badge with computeReadiness rather than a loose threshold", () => {
+    // Only 2 objectives answered at 95% — average looks high, but exam is NOT calibrated/ready yet.
+    const sparseHigh = exam.objectives
+      .slice(0, 2)
+      .map((o) => makeMastery(pack.id, exam.code, o.id, 0.95, 5));
+
+    const { rerender } = render(
+      <MasteryView
+        pack={pack}
+        examCode={exam.code}
+        masteriesByExam={{ [exam.code]: sparseHigh }}
+        sessions={[]}
+        onSelectExam={vi.fn()}
+        onPracticeObjective={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/0 of 2 ready\./)).toBeTruthy();
+
+    // Every objective in Core 1 answered strongly -> computeReadiness is ready -> Ready count increments to 1 of 2.
+    const fullyReady = exam.objectives.map((o) => makeMastery(pack.id, exam.code, o.id, 0.92, 6));
+    rerender(
+      <MasteryView
+        pack={pack}
+        examCode={exam.code}
+        masteriesByExam={{ [exam.code]: fullyReady }}
+        sessions={[]}
+        onSelectExam={vi.fn()}
+        onPracticeObjective={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/1 of 2 ready\./)).toBeTruthy();
+  });
 });

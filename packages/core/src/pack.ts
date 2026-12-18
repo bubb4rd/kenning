@@ -35,6 +35,25 @@ export const Blueprint = z.object({
   domains: z.array(Domain).min(1),
 });
 
+/** Curated exam acronym entry for active-recall drilling and spoiler-safe in-context lookup. */
+export const AcronymEntry = z.object({
+  /** Bare acronym or initialism as it appears on the exam, e.g. "SIEM", "802.1X", "S/MIME". */
+  term: z.string().min(1),
+  /** Full canonical expansion, e.g. "Security Information and Event Management". */
+  expansion: z.string().min(1),
+  /** Optional accepted alternate expansions (for tolerant write-in grading). */
+  aliases: z.array(z.string().min(1)).optional(),
+  /** Concise 1-sentence explanation of what it does and why it matters on the exam. */
+  summary: z.string().min(1),
+  /** Scenario/cue without naming the acronym, used for reverse & confusable recall. */
+  examCue: z.string().min(1).optional(),
+  /** Exam objective IDs (bare within this exam, e.g. "4.1"). */
+  objectives: z.array(z.string().min(1)).default([]),
+  /** Look-alike or same-domain confusable acronyms (e.g. ["SOAR", "EDR", "XDR"]). */
+  confusables: z.array(z.string().min(1)).optional(),
+});
+export type AcronymEntry = z.infer<typeof AcronymEntry>;
+
 export const Exam = z
   .object({
     code: z.string().min(1),
@@ -44,6 +63,8 @@ export const Exam = z
     objectives: z.array(Objective).min(1),
     /** Optional objective mappings from an older exam version for mastery carryover (plan §7). */
     crosswalks: z.array(ObjectiveCrosswalk).optional(),
+    /** Optional curated acronym bank for this exam. */
+    acronyms: z.array(AcronymEntry).optional(),
   })
   .superRefine((e, ctx) => {
     const sum = e.blueprint.domains.reduce((s, d) => s + d.weight, 0);
@@ -62,6 +83,27 @@ export const Exam = z
           message: `crosswalk target objective ${cw.toObjectiveId} not found in ${e.code}`,
           path: ["crosswalks", i, "toObjectiveId"],
         });
+    });
+    const seenAcronyms = new Set<string>();
+    e.acronyms?.forEach((a, i) => {
+      const key = a.term.trim().toLowerCase();
+      if (seenAcronyms.has(key)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `duplicate acronym term ${a.term} in ${e.code}`,
+          path: ["acronyms", i, "term"],
+        });
+      }
+      seenAcronyms.add(key);
+      for (const objId of a.objectives) {
+        if (!objIds.has(objId)) {
+          ctx.addIssue({
+            code: "custom",
+            message: `acronym ${a.term}: unknown objective ${objId} in ${e.code}`,
+            path: ["acronyms", i, "objectives"],
+          });
+        }
+      }
     });
     const { min, max } = e.blueprint.scale;
     if (!(min < e.blueprint.passingScore && e.blueprint.passingScore <= max))

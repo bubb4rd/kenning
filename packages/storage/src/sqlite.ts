@@ -90,6 +90,12 @@ export class SqliteRepository implements Repository {
 
   async init(): Promise<void> {
     return this.serialize(async () => {
+      try {
+        await this.db.execute(`PRAGMA busy_timeout = 5000`);
+        await this.db.execute(`PRAGMA journal_mode = WAL`);
+      } catch {
+        // Ignore on drivers/in-memory DBs that don't support WAL pragma.
+      }
       await this.db.execute(
         `CREATE TABLE IF NOT EXISTS schema_migrations (
           version INTEGER PRIMARY KEY,
@@ -281,7 +287,12 @@ export class SqliteRepository implements Repository {
     );
     const row = rows[0];
     if (!row) return null;
-    return Pack.parse(JSON.parse(row.raw_json));
+    try {
+      return Pack.parse(JSON.parse(row.raw_json));
+    } catch (err) {
+      console.warn(`Skipping corrupted pack "${packId}" in local database:`, err);
+      return null;
+    }
   }
 
   async listPacks(): Promise<PackSummary[]> {
@@ -539,7 +550,7 @@ export class SqliteRepository implements Repository {
       const nextCard = scheduleReview(prevCard, input.pack.id, input.item.id, rating, createdAt, {
         isSlip,
       });
-      await this.upsertReviewCard(nextCard);
+      await this.upsertReviewCardUnserialized(nextCard);
 
       return {
         id,
@@ -578,7 +589,10 @@ export class SqliteRepository implements Repository {
       params.push(opts.mode);
       clauses.push(`mode = $${params.length}`);
     }
-    const limitSql = opts.limit ? ` LIMIT ${Math.max(1, Math.floor(opts.limit))}` : "";
+    const limitSql =
+      opts.limit !== undefined && Number.isFinite(opts.limit) && opts.limit > 0
+        ? ` LIMIT ${Math.max(1, Math.floor(opts.limit))}`
+        : "";
     const rows = await this.db.select<{
       id: string;
       pack_id: string;
@@ -598,22 +612,30 @@ export class SqliteRepository implements Repository {
       `SELECT * FROM response WHERE ${clauses.join(" AND ")} ORDER BY created_at DESC, rowid DESC${limitSql}`,
       params,
     );
-    return rows.map((r) => ({
-      id: r.id,
-      packId: r.pack_id,
-      examCode: r.exam_code,
-      examSessionId: r.exam_session_id,
-      itemId: r.item_id,
-      mode: r.mode,
-      response: JSON.parse(r.response_json) as AnyResponse,
-      grade: JSON.parse(r.grade_json) as Grade,
-      score: Number(r.score),
-      correct: Boolean(r.correct),
-      elapsedMs: Number(r.elapsed_ms),
-      hintUsed: Boolean(r.hint_used),
-      eliminatedCount: r.eliminated_count != null ? Number(r.eliminated_count) : 0,
-      createdAt: r.created_at,
-    }));
+    const out: StoredResponse[] = [];
+    for (const r of rows) {
+      try {
+        out.push({
+          id: r.id,
+          packId: r.pack_id,
+          examCode: r.exam_code,
+          examSessionId: r.exam_session_id,
+          itemId: r.item_id,
+          mode: r.mode,
+          response: JSON.parse(r.response_json) as AnyResponse,
+          grade: JSON.parse(r.grade_json) as Grade,
+          score: Number(r.score),
+          correct: Boolean(r.correct),
+          elapsedMs: Number(r.elapsed_ms),
+          hintUsed: Boolean(r.hint_used),
+          eliminatedCount: r.eliminated_count != null ? Number(r.eliminated_count) : 0,
+          createdAt: r.created_at,
+        });
+      } catch {
+        // Skip corrupted response row instead of breaking the whole history query.
+      }
+    }
+    return out;
   }
 
   async getLatestGradesByItem(packId: string, examCode?: string): Promise<Record<string, Grade>> {
@@ -628,7 +650,11 @@ export class SqliteRepository implements Repository {
         );
     const out: Record<string, Grade> = {};
     for (const r of rows) {
-      out[r.item_id] = JSON.parse(r.grade_json) as Grade;
+      try {
+        out[r.item_id] = JSON.parse(r.grade_json) as Grade;
+      } catch {
+        // Skip corrupted grade JSON.
+      }
     }
     return out;
   }
@@ -670,6 +696,10 @@ export class SqliteRepository implements Repository {
   }
 
   async upsertMastery(mastery: ObjectiveMastery): Promise<void> {
+    return this.serialize(() => this.upsertMasteryUnserialized(mastery));
+  }
+
+  private async upsertMasteryUnserialized(mastery: ObjectiveMastery): Promise<void> {
     const score = finiteOr(mastery.score, 0.5);
     const attempts = Math.max(0, Math.floor(finiteOr(mastery.attempts, 0)));
     const correctCount = Math.max(0, Math.floor(finiteOr(mastery.correctCount, 0)));
@@ -740,6 +770,10 @@ export class SqliteRepository implements Repository {
   }
 
   async upsertConceptMastery(mastery: ConceptMastery): Promise<void> {
+    return this.serialize(() => this.upsertConceptMasteryUnserialized(mastery));
+  }
+
+  private async upsertConceptMasteryUnserialized(mastery: ConceptMastery): Promise<void> {
     const concept = normalizeConceptKey(mastery.concept);
     const score = finiteOr(mastery.score, 0.5);
     const attempts = Math.max(0, Math.floor(finiteOr(mastery.attempts, 0)));
@@ -795,6 +829,10 @@ export class SqliteRepository implements Repository {
   }
 
   async upsertReviewCard(card: ReviewCard): Promise<void> {
+    return this.serialize(() => this.upsertReviewCardUnserialized(card));
+  }
+
+  private async upsertReviewCardUnserialized(card: ReviewCard): Promise<void> {
     await this.db.execute(
       `INSERT INTO review_schedule (pack_id, item_id, due_at, stability, difficulty, reps, lapses, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -810,6 +848,10 @@ export class SqliteRepository implements Repository {
   }
 
   async saveExamSession(session: ExamSession): Promise<void> {
+    return this.serialize(() => this.saveExamSessionUnserialized(session));
+  }
+
+  private async saveExamSessionUnserialized(session: ExamSession): Promise<void> {
     await this.db.execute(
       `INSERT INTO exam_session (
          id, pack_id, exam_code, status, strict, duration_seconds, remaining_seconds,
@@ -851,7 +893,9 @@ export class SqliteRepository implements Repository {
   }
 
   async deleteExamSession(sessionId: string): Promise<void> {
-    await this.db.execute(`DELETE FROM exam_session WHERE id = $1`, [sessionId]);
+    return this.serialize(async () => {
+      await this.db.execute(`DELETE FROM exam_session WHERE id = $1`, [sessionId]);
+    });
   }
 
   async getExamSession(sessionId: string): Promise<ExamSession | null> {
@@ -860,7 +904,12 @@ export class SqliteRepository implements Repository {
       [sessionId],
     );
     const row = rows[0];
-    return row ? rowToExamSession(row) : null;
+    if (!row) return null;
+    try {
+      return rowToExamSession(row);
+    } catch {
+      return null;
+    }
   }
 
   async listExamSessions(packId: string, examCode?: string): Promise<ExamSession[]> {
@@ -873,10 +922,22 @@ export class SqliteRepository implements Repository {
           `SELECT * FROM exam_session WHERE pack_id = $1 ORDER BY started_at DESC`,
           [packId],
         );
-    return rows.map(rowToExamSession);
+    const out: ExamSession[] = [];
+    for (const r of rows) {
+      try {
+        out.push(rowToExamSession(r));
+      } catch {
+        // Skip corrupted session row.
+      }
+    }
+    return out;
   }
 
   async reportItem(input: ItemReportInput): Promise<ItemReport> {
+    return this.serialize(() => this.reportItemUnserialized(input));
+  }
+
+  private async reportItemUnserialized(input: ItemReportInput): Promise<ItemReport> {
     const report: ItemReport = {
       id: input.id ?? makeId("rpt"),
       packId: input.packId,
@@ -893,7 +954,9 @@ export class SqliteRepository implements Repository {
   }
 
   async deleteItemReport(reportId: string): Promise<void> {
-    await this.db.execute(`DELETE FROM item_report WHERE id = $1`, [reportId]);
+    return this.serialize(async () => {
+      await this.db.execute(`DELETE FROM item_report WHERE id = $1`, [reportId]);
+    });
   }
 
   async listItemReports(packId: string): Promise<ItemReport[]> {
@@ -924,6 +987,10 @@ export class SqliteRepository implements Repository {
   }
 
   async setBundledPackHash(packId: string, version: string, contentHash: string): Promise<void> {
+    return this.serialize(() => this.setBundledPackHashUnserialized(packId, version, contentHash));
+  }
+
+  private async setBundledPackHashUnserialized(packId: string, version: string, contentHash: string): Promise<void> {
     await this.db.execute(
       `INSERT INTO bundled_pack_sync (pack_id, version, content_hash, synced_at)
        VALUES ($1, $2, $3, $4)
@@ -944,14 +1011,213 @@ export class SqliteRepository implements Repository {
   }
 
   async setMeta(key: string, value: string): Promise<void> {
-    await this.db.execute(
-      `INSERT INTO app_meta (key, value, updated_at)
-       VALUES ($1, $2, $3)
-       ON CONFLICT(key) DO UPDATE SET
-         value = excluded.value,
-         updated_at = excluded.updated_at`,
-      [key, value, new Date().toISOString()],
+    return this.serialize(async () => {
+      await this.db.execute(
+        `INSERT INTO app_meta (key, value, updated_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT(key) DO UPDATE SET
+           value = excluded.value,
+           updated_at = excluded.updated_at`,
+        [key, value, new Date().toISOString()],
+      );
+    });
+  }
+
+  async resetStudyProgress(opts?: { packId?: string; examCode?: string }): Promise<void> {
+    return this.serialize(async () => {
+      if (opts?.packId && opts.examCode) {
+        await this.db.execute(`DELETE FROM response WHERE pack_id = $1 AND exam_code = $2`, [opts.packId, opts.examCode]);
+        await this.db.execute(`DELETE FROM mastery WHERE pack_id = $1 AND exam_code = $2`, [opts.packId, opts.examCode]);
+        await this.db.execute(`DELETE FROM concept_mastery WHERE pack_id = $1 AND exam_code = $2`, [opts.packId, opts.examCode]);
+        await this.db.execute(`DELETE FROM exam_session WHERE pack_id = $1 AND exam_code = $2`, [opts.packId, opts.examCode]);
+      } else if (opts?.packId) {
+        await this.db.execute(`DELETE FROM response WHERE pack_id = $1`, [opts.packId]);
+        await this.db.execute(`DELETE FROM mastery WHERE pack_id = $1`, [opts.packId]);
+        await this.db.execute(`DELETE FROM concept_mastery WHERE pack_id = $1`, [opts.packId]);
+        await this.db.execute(`DELETE FROM review_schedule WHERE pack_id = $1`, [opts.packId]);
+        await this.db.execute(`DELETE FROM exam_session WHERE pack_id = $1`, [opts.packId]);
+      } else {
+        await this.db.execute(`DELETE FROM response`);
+        await this.db.execute(`DELETE FROM mastery`);
+        await this.db.execute(`DELETE FROM concept_mastery`);
+        await this.db.execute(`DELETE FROM review_schedule`);
+        await this.db.execute(`DELETE FROM exam_session`);
+      }
+    });
+  }
+
+  async exportSnapshot(): Promise<Record<string, unknown>> {
+    const packRows = await this.db.select<{ id: string; raw_json: string; installed_at: string }>(
+      `SELECT id, raw_json, installed_at FROM course_pack`,
     );
+    const packs: Record<string, { pack: Pack; installedAt: string }> = {};
+    for (const r of packRows) {
+      try {
+        packs[r.id] = { pack: Pack.parse(JSON.parse(r.raw_json)), installedAt: r.installed_at };
+      } catch {
+        // skip corrupt pack
+      }
+    }
+
+    const respRows = await this.db.select<{
+      id: string;
+      pack_id: string;
+      exam_code: string;
+      exam_session_id: string | null;
+      item_id: string;
+      mode: StoredResponse["mode"];
+      response_json: string;
+      grade_json: string;
+      score: number;
+      correct: number;
+      elapsed_ms: number;
+      hint_used?: number;
+      eliminated_count?: number;
+      created_at: string;
+    }>(`SELECT * FROM response ORDER BY created_at ASC, rowid ASC`);
+    const responses: StoredResponse[] = [];
+    for (const r of respRows) {
+      try {
+        responses.push({
+          id: r.id,
+          packId: r.pack_id,
+          examCode: r.exam_code,
+          examSessionId: r.exam_session_id,
+          itemId: r.item_id,
+          mode: r.mode,
+          response: JSON.parse(r.response_json) as AnyResponse,
+          grade: JSON.parse(r.grade_json) as Grade,
+          score: Number(r.score),
+          correct: Boolean(r.correct),
+          elapsedMs: Number(r.elapsed_ms),
+          hintUsed: Boolean(r.hint_used),
+          eliminatedCount: r.eliminated_count != null ? Number(r.eliminated_count) : 0,
+          createdAt: r.created_at,
+        });
+      } catch {
+        // skip corrupt response
+      }
+    }
+
+    const masteryRows = await this.db.select<{
+      pack_id: string;
+      exam_code: string;
+      objective_id: string;
+      score: number;
+      attempts: number;
+      correct_count: number;
+      rating?: number | null;
+      rd?: number | null;
+      volatility?: number | null;
+      fluency?: number | null;
+      updated_at: string;
+    }>(`SELECT * FROM mastery`);
+    const mastery: Record<string, ObjectiveMastery> = {};
+    for (const r of masteryRows) {
+      const score = Number(r.score);
+      const attempts = Number(r.attempts);
+      mastery[`${r.pack_id}::${r.exam_code}::${r.objective_id}`] = {
+        packId: r.pack_id,
+        examCode: r.exam_code,
+        objectiveId: r.objective_id,
+        score,
+        attempts,
+        correctCount: Number(r.correct_count),
+        rating: finiteOr(r.rating, defaultRatingFor(score, attempts)),
+        rd: finiteOr(r.rd, defaultRdFor(attempts)),
+        volatility: finiteOr(r.volatility, GLICKO_DEFAULT_VOLATILITY),
+        fluency: finiteOr(r.fluency, 0.5),
+        updatedAt: r.updated_at,
+      };
+    }
+
+    const conceptRows = await this.db.select<{
+      pack_id: string;
+      exam_code: string;
+      concept: string;
+      score: number;
+      attempts: number;
+      correct_count: number;
+      lapses?: number | null;
+      rating?: number | null;
+      rd?: number | null;
+      volatility?: number | null;
+      fluency?: number | null;
+      updated_at: string;
+    }>(`SELECT * FROM concept_mastery`);
+    const conceptMastery: Record<string, ConceptMastery> = {};
+    for (const r of conceptRows) {
+      const score = Number(r.score);
+      const attempts = Number(r.attempts);
+      conceptMastery[`${r.pack_id}::${r.exam_code}::${r.concept}`] = {
+        packId: r.pack_id,
+        examCode: r.exam_code,
+        concept: r.concept,
+        score,
+        attempts,
+        correctCount: Number(r.correct_count),
+        lapses: r.lapses != null ? Number(r.lapses) : 0,
+        rating: finiteOr(r.rating, defaultRatingFor(score, attempts)),
+        rd: finiteOr(r.rd, defaultRdFor(attempts)),
+        volatility: finiteOr(r.volatility, GLICKO_DEFAULT_VOLATILITY),
+        fluency: finiteOr(r.fluency, 0.5),
+        updatedAt: r.updated_at,
+      };
+    }
+
+    const reviewRows = await this.db.select<ReviewRow>(`SELECT * FROM review_schedule`);
+    const reviews: Record<string, ReviewCard> = {};
+    for (const r of reviewRows) {
+      reviews[`${r.pack_id}::${r.item_id}`] = rowToReviewCard(r);
+    }
+
+    const sessionRows = await this.db.select<ExamSessionRow>(`SELECT * FROM exam_session`);
+    const examSessions: Record<string, ExamSession> = {};
+    for (const r of sessionRows) {
+      try {
+        examSessions[r.id] = rowToExamSession(r);
+      } catch {
+        // skip corrupt session
+      }
+    }
+
+    const reportRows = await this.db.select<{
+      id: string;
+      pack_id: string;
+      item_id: string;
+      reason: ItemReport["reason"];
+      note: string;
+      created_at: string;
+    }>(`SELECT * FROM item_report`);
+    const reports: ItemReport[] = reportRows.map((r) => ({
+      id: r.id,
+      packId: r.pack_id,
+      itemId: r.item_id,
+      reason: r.reason,
+      note: r.note,
+      createdAt: r.created_at,
+    }));
+
+    const syncRows = await this.db.select<{ pack_id: string; version: string; content_hash: string; synced_at: string }>(
+      `SELECT pack_id, version, content_hash, synced_at FROM bundled_pack_sync`,
+    );
+    const bundledSync: Record<string, { version: string; contentHash: string; syncedAt: string }> = {};
+    for (const r of syncRows) {
+      bundledSync[r.pack_id] = { version: r.version, contentHash: r.content_hash, syncedAt: r.synced_at };
+    }
+
+    return {
+      format: "kenning.backup.v1",
+      exportedAt: new Date().toISOString(),
+      packs,
+      responses,
+      mastery,
+      conceptMastery,
+      reviews,
+      examSessions,
+      reports,
+      bundledSync,
+    };
   }
 
   async hasAnyData(): Promise<boolean> {
@@ -1051,7 +1317,7 @@ export class SqliteRepository implements Repository {
         const score = finiteOr(m.score, 0.5);
         const attempts = Math.max(0, Math.floor(finiteOr(m.attempts, 0)));
         const correctCount = Math.max(0, Math.floor(finiteOr(m.correctCount, 0)));
-        await this.upsertMastery({
+        await this.upsertMasteryUnserialized({
           packId: m.packId,
           examCode: m.examCode,
           objectiveId: m.objectiveId,
@@ -1081,7 +1347,7 @@ export class SqliteRepository implements Repository {
         const attempts = Math.max(0, Math.floor(finiteOr(cm.attempts, 0)));
         const correctCount = Math.max(0, Math.floor(finiteOr(cm.correctCount, 0)));
         const lapses = Math.max(0, Math.floor(finiteOr(cm.lapses, 0)));
-        await this.upsertConceptMastery({
+        await this.upsertConceptMasteryUnserialized({
           packId: cm.packId,
           examCode: cm.examCode,
           concept: cm.concept,
@@ -1108,7 +1374,7 @@ export class SqliteRepository implements Repository {
         ) {
           continue;
         }
-        await this.upsertReviewCard({
+        await this.upsertReviewCardUnserialized({
           packId: card.packId,
           itemId: card.itemId,
           dueAt: card.dueAt,
@@ -1134,7 +1400,7 @@ export class SqliteRepository implements Repository {
         ) {
           continue;
         }
-        await this.saveExamSession({
+        await this.saveExamSessionUnserialized({
           id: session.id,
           packId: session.packId,
           examCode: session.examCode,
@@ -1192,7 +1458,7 @@ export class SqliteRepository implements Repository {
           ) {
             continue;
           }
-          await this.setBundledPackHash(packId, entry.version, entry.contentHash);
+          await this.setBundledPackHashUnserialized(packId, entry.version, entry.contentHash);
         }
       }
 

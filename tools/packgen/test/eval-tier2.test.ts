@@ -76,6 +76,15 @@ describe("kenning-eval Tier 2: URL verification, caching, and behavioral graders
     expect(
       selectCrossFamilyProviderName("claude-code", { hasAnthropic: true, hasOpenAi: true }).provider,
     ).toBe("openai");
+    expect(
+      selectCrossFamilyProviderName("claude-code", { hasClaudeCli: true, hasCodexCli: true }),
+    ).toEqual({ provider: "codex-cli", crossFamily: true });
+    expect(
+      selectCrossFamilyProviderName("openai", { hasClaudeCli: true, hasCodexCli: true }),
+    ).toEqual({ provider: "claude-cli", crossFamily: true });
+    expect(
+      selectCrossFamilyProviderName("antigravity", { hasClaudeCli: true, hasCodexCli: true }),
+    ).toEqual({ provider: "claude-cli", crossFamily: true });
   });
 
   it("verifies URLs with HTTP 200 excerpt extraction, 404 detection, soft-404 detection, and caching", async () => {
