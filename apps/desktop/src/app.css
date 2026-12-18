@@ -44,6 +44,8 @@ body {
 /* ===== Sidebar ===== */
 
 .sidebar {
+  /* Midpoint of the Kenning mark's gradient, shared with pack emblems. */
+  --k-accent: #9d2ffa;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -67,27 +69,26 @@ body {
 .pack-switch-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   width: 100%;
   min-height: 44px;
-  padding: 5px 9px 5px 6px;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-raised);
+  padding: 5px 9px 5px 3px;
   color: var(--ink-primary);
   font-weight: 400;
   text-align: left;
 }
 
-.pack-switch-row:hover:not(:disabled) {
-  background: var(--bg-surface);
-  border-color: var(--border-strong);
+.pack-switch-row,
+.pack-switch-row:hover:not(:disabled),
+.pack-switch-row .k-emblem {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
-.pack-switch-row.is-open,
-.pack-switch-row.is-open:hover:not(:disabled) {
-  border-color: var(--accent-violet);
+.pack-switch-row:hover .pack-switch-chevron,
+.pack-switch-row.is-open .pack-switch-chevron {
+  color: var(--ink-primary);
 }
 
 .pack-switch-text {
@@ -169,26 +170,6 @@ body {
   background: var(--border-hairline);
 }
 
-/* One marker slides between items instead of each item switching its own background. */
-.nav-marker {
-  position: absolute;
-  top: 0;
-  left: 1px;
-  right: 2px;
-  border-radius: 7px;
-  background: var(--bg-surface);
-  box-shadow:
-    0 0 0 1px var(--border-hairline),
-    var(--shadow-raised);
-  pointer-events: none;
-}
-
-.nav-marker.is-ready {
-  transition:
-    transform 260ms var(--ease-snappy),
-    height 260ms var(--ease-snappy);
-}
-
 .nav-item {
   position: relative;
   display: flex;
@@ -222,22 +203,12 @@ body {
   color: var(--ink-primary);
 }
 
-.nav-item.is-active,
-.nav-item.is-active:hover:not(:disabled) {
-  background: transparent;
-  color: var(--ink-primary);
-}
-
 .nav-item:active:not(:disabled) {
   transform: none;
 }
 
 .nav-item svg {
   transition: color var(--dur-fast) var(--ease-studio);
-}
-
-.nav-item.is-active svg {
-  color: var(--accent-cobalt);
 }
 
 .nav-label {
@@ -302,16 +273,19 @@ body {
   color: var(--ink-primary);
 }
 
-.foot-row.is-active {
-  background: var(--bg-surface);
+:is(.nav-item, .foot-row).is-active,
+:is(.nav-item, .foot-row).is-active:hover:not(:disabled) {
+  background: transparent;
   color: var(--ink-primary);
-  box-shadow:
-    0 0 0 1px var(--border-hairline),
-    var(--shadow-raised);
+  font-weight: 600;
 }
 
-.foot-row.is-active > svg {
-  color: var(--accent-cobalt);
+:is(.nav-item, .foot-row).is-active > svg {
+  color: var(--k-accent);
+}
+
+:is(.nav-item, .foot-row).is-active > svg [stroke] {
+  stroke-width: 2;
 }
 
 .foot-settings {
@@ -452,6 +426,82 @@ body {
   padding: 0 18px 0 12px;
   border-bottom: 1px solid var(--border-hairline);
   background: var(--bg-canvas);
+}
+
+/* Native macOS controls stay fixed in points as the webview zoom changes. */
+.app[data-window="mac"] .sidebar {
+  padding-top: 36px;
+}
+
+.app[data-window="mac"].is-collapsed .toolbar {
+  padding-left: 32px;
+}
+
+@media (max-width: 820px) {
+  .app[data-window="mac"] .toolbar {
+    padding-left: 32px;
+  }
+
+  .app[data-window="mac"].is-collapsed .toolbar {
+    padding-left: 92px;
+  }
+}
+
+.app[data-window="windows"] .toolbar {
+  position: relative;
+  padding-right: 150px;
+}
+
+.window-controls {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+}
+
+.window-controls button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  stroke: currentColor;
+  fill: none;
+}
+
+.window-controls button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.window-controls button:last-child:hover:not(:disabled) {
+  background: #c42b1c;
+  color: white;
+}
+
+@media (max-width: 1080px) {
+  .app[data-window="windows"] .toolbar {
+    gap: 8px;
+  }
+
+  .app[data-window="windows"] .toolbar-context {
+    overflow: hidden;
+  }
+
+  .app[data-window="windows"] .search-trigger {
+    width: 34px;
+    min-width: 34px;
+    flex: none;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .app[data-window="windows"] .search-trigger > :not(svg) {
+    display: none;
+  }
 }
 
 .toolbar-history {

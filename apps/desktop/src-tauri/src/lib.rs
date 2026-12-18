@@ -1411,6 +1411,18 @@ fn run_acp_agent_sync(command: &str, prompt: &str) -> Result<String, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    if cfg!(target_os = "windows") {
+        if let Some(main) = context
+            .config_mut()
+            .app
+            .windows
+            .iter_mut()
+            .find(|w| w.label == "main")
+        {
+            main.decorations = false;
+        }
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_sql::Builder::default().build())
@@ -1424,7 +1436,7 @@ pub fn run() {
             detect_acp_agent,
             run_acp_agent
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running Kenning");
 }
 

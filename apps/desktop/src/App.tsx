@@ -55,6 +55,7 @@ import {
 } from "@kenning/ui";
 import {
   buildProvider,
+  isTauriRuntime,
   loadAIConfig,
   loadDetectedModelsCache,
   saveAIConfig,
@@ -91,9 +92,17 @@ const MasteryView = lazy(() => import("./MasteryView.tsx").then((m) => ({ defaul
 const ReviewView = lazy(() => import("./ReviewView.tsx").then((m) => ({ default: m.ReviewView })));
 const SettingsView = lazy(() => import("./SettingsView.tsx").then((m) => ({ default: m.SettingsView })));
 
+const WindowsControls = lazy(() => import("./WindowsControls.tsx"));
+
 const IS_MAC =
   typeof navigator !== "undefined" &&
   /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
+function getWindowPlatform() {
+  if (!isTauriRuntime()) return undefined;
+  if (IS_MAC) return "mac";
+  if (/win32|win64|windows/i.test(navigator.platform || navigator.userAgent)) return "windows";
+}
+const windowPlatform = getWindowPlatform();
 const MOD_GLYPH = IS_MAC ? "⌘" : "Ctrl+";
 
 export type AppTab =
@@ -661,33 +670,6 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     el.scrollTop = navKindRef.current === "pop" ? (scrollMemoRef.current[tab] ?? 0) : 0;
   }, [tab]);
 
-  // Sliding marker behind the active sidebar item.
-  const navRef = useRef<HTMLElement>(null);
-  const [navMarker, setNavMarker] = useState<{ top: number; height: number } | null>(null);
-  const [navMarkerReady, setNavMarkerReady] = useState(false);
-  const placeNavMarker = useCallback(() => {
-    const active = navRef.current?.querySelector<HTMLElement>(".nav-item.is-active");
-    setNavMarker((prev) => {
-      if (!active) return null;
-      const next = { top: active.offsetTop, height: active.offsetHeight };
-      return prev && prev.top === next.top && prev.height === next.height ? prev : next;
-    });
-  }, []);
-  useLayoutEffect(placeNavMarker, [placeNavMarker, tab, sidebarCollapsed]);
-  // Web fonts and window resizes can nudge the list after first paint; follow them.
-  useEffect(() => {
-    const nav = navRef.current;
-    if (!nav || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(placeNavMarker);
-    observer.observe(nav);
-    for (const group of nav.querySelectorAll(".nav-group")) observer.observe(group);
-    return () => observer.disconnect();
-  }, [placeNavMarker]);
-  useEffect(() => {
-    // Skip the transition for the very first placement so the marker doesn't fly in on launch.
-    const id = requestAnimationFrame(() => setNavMarkerReady(true));
-    return () => cancelAnimationFrame(id);
-  }, []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const paletteOpenRef = useRef(paletteOpen);
   paletteOpenRef.current = paletteOpen;
@@ -1162,7 +1144,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       onOpenSettings={() => requestTab("settings")}
       onUpdateAiConfig={updateAiConfig}
     >
-    <div className={`app ${sidebarCollapsed ? "is-collapsed" : ""}`}>
+    <div className={`app ${sidebarCollapsed ? "is-collapsed" : ""}`} data-window={windowPlatform}>
       <BrandSvgDefs />
       <a
         className="skip-link"
@@ -1175,7 +1157,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         Skip to content
       </a>
 
-      <aside id="app-sidebar" className="sidebar" aria-label="Sidebar">
+      <aside id="app-sidebar" className="sidebar" data-tauri-drag-region aria-label="Sidebar">
         <div className="pack-switcher">
           <Select
             aria-label="Course pack and exam"
@@ -1227,14 +1209,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
           />
         </div>
 
-        <nav className="nav" aria-label="Primary navigation" ref={navRef}>
-          {navMarker && (
-            <span
-              className={`nav-marker ${navMarkerReady ? "is-ready" : ""}`}
-              style={{ transform: `translateY(${navMarker.top}px)`, height: navMarker.height }}
-              aria-hidden="true"
-            />
-          )}
+        <nav className="nav" aria-label="Primary navigation">
           {NAV_GROUPS.map((group, groupIdx) => (
             <div
               key={group.label ?? "overview"}
@@ -1305,7 +1280,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       </aside>
 
       <div className="main">
-        <header className="toolbar">
+        <header className="toolbar" data-tauri-drag-region="deep">
           {/* tells-ok: fake-shortcut Cmd+\ toggles sidebar via global keydown listener */}
           <Tooltip content={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"} kbd={`${MOD_GLYPH}\\`}>
             <button
@@ -1384,6 +1359,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
           <button
             type="button"
             className="search-trigger"
+            aria-label="Search or jump"
             aria-haspopup="dialog"
             aria-keyshortcuts="Meta+K Control+K"
             onClick={() => setPaletteOpen(true)}
@@ -1397,6 +1373,11 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
           </button>
 
           <ToolbarTutorToggle modGlyph={MOD_GLYPH} hidden={examActive} />
+          {windowPlatform === "windows" && (
+            <Suspense fallback={null}>
+              <WindowsControls />
+            </Suspense>
+          )}
         </header>
 
         <div className="workspace-split">
