@@ -1,3 +1,4 @@
+import { ObjectiveResources } from "./resources.ts";
 import { z } from "zod";
 import { Item } from "./items.ts";
 
@@ -15,6 +16,7 @@ export const Objective = z.object({
   title: z.string().min(1),
   /** Optional Markdown lesson shown in Learn's walkthrough before the recall and applied questions. */
   lesson: z.string().min(1).optional(),
+  resources: ObjectiveResources.optional(),
 });
 
 /** Maps a prior exam version's objective onto a new blueprint so mastery carries over (plan §7). */

@@ -1,6 +1,6 @@
 {
   "id": "netplus-n10-009",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "title": "Network+ (N10-009)",
   "license": "CC-BY-SA-4.0",
   "certification": {
@@ -53,151 +53,489 @@
           "id": "1.1",
           "domainId": "1",
           "title": "OSI model layers and encapsulation",
-          "lesson": "The seven-layer OSI model isolates network behavior so faults and protocols map cleanly to a single responsibility.\n\n| Layer | Name | PDU | Key protocols & devices |\n| --- | --- | --- | --- |\n| 7 | Application | Data | HTTP/HTTPS, DNS, SMTP, SNMP, SSH |\n| 6 | Presentation | Data | TLS encryption, compression, encoding |\n| 5 | Session | Data | RPC, NetBIOS sessions, dialog control |\n| 4 | Transport | Segment / Datagram | TCP (reliable), UDP (connectionless), ports |\n| 3 | Network | Packet | IPv4, IPv6, ICMP, IPSec, routers |\n| 2 | Data Link | Frame | Ethernet MACs, 802.1Q VLANs, ARP, switches |\n| 1 | Physical | Bits | Copper, fiber, RF signals, hubs, repeaters |\n\n**Encapsulation** wraps headers down the stack (L7 → L1) on send and strips them up (L1 → L7) on receive. **Exam cue:** MAC addresses rewrite at every Layer 3 hop, while source and destination IP addresses remain end-to-end (unless NAT translates them)."
+          "lesson": "The seven-layer OSI model isolates network behavior so faults and protocols map cleanly to a single responsibility.\n\n| Layer | Name | PDU | Key protocols & devices |\n| --- | --- | --- | --- |\n| 7 | Application | Data | HTTP/HTTPS, DNS, SMTP, SNMP, SSH |\n| 6 | Presentation | Data | TLS encryption, compression, encoding |\n| 5 | Session | Data | RPC, NetBIOS sessions, dialog control |\n| 4 | Transport | Segment / Datagram | TCP (reliable), UDP (connectionless), ports |\n| 3 | Network | Packet | IPv4, IPv6, ICMP, IPSec, routers |\n| 2 | Data Link | Frame | Ethernet MACs, 802.1Q VLANs, ARP, switches |\n| 1 | Physical | Bits | Copper, fiber, RF signals, hubs, repeaters |\n\n**Encapsulation** wraps headers down the stack (L7 → L1) on send and strips them up (L1 → L7) on receive. **Exam cue:** MAC addresses rewrite at every Layer 3 hop, while source and destination IP addresses remain end-to-end (unless NAT translates them).",
+          "resources": [
+            {
+              "id": "messer-aygxr1dynku",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "AYgXr1dynKU",
+              "title": "Understanding the OSI Model",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "1.2",
           "domainId": "1",
           "title": "Networking appliances, applications, and functions",
-          "lesson": "Modern networks combine physical appliances and virtualized network functions (VNFs) to forward, inspect, and balance traffic.\n\n- **Layer 2 switch:** forwards frames by MAC table inside one broadcast domain; separates collision domains per port.\n- **Router / Layer 3 switch:** routes packets between subnets/VLANs and terminates broadcast domains.\n- **Next-generation firewall (NGFW):** combines stateful inspection with application awareness, IPS, and TLS decryption.\n- **Load balancer / ADC:** distributes client requests across backend pools using round-robin, least-connections, or health checks, and often terminates TLS.\n- **Proxy server:** mediates outbound client traffic (forward proxy) or shields backend servers (reverse proxy) with caching and URL filtering.\n- **Jump box / bastion host:** hardened entry host for administrative access into restricted management VLANs.\n\n**Exam cue:** choose an **IPS** (inline) to drop attacks automatically and an **IDS** (passive TAP/SPAN) when monitoring must never interrupt traffic."
+          "lesson": "Modern networks combine physical appliances and virtualized network functions (VNFs) to forward, inspect, and balance traffic.\n\n- **Layer 2 switch:** forwards frames by MAC table inside one broadcast domain; separates collision domains per port.\n- **Router / Layer 3 switch:** routes packets between subnets/VLANs and terminates broadcast domains.\n- **Next-generation firewall (NGFW):** combines stateful inspection with application awareness, IPS, and TLS decryption.\n- **Load balancer / ADC:** distributes client requests across backend pools using round-robin, least-connections, or health checks, and often terminates TLS.\n- **Proxy server:** mediates outbound client traffic (forward proxy) or shields backend servers (reverse proxy) with caching and URL filtering.\n- **Jump box / bastion host:** hardened entry host for administrative access into restricted management VLANs.\n\n**Exam cue:** choose an **IPS** (inline) to drop attacks automatically and an **IDS** (passive TAP/SPAN) when monitoring must never interrupt traffic.",
+          "resources": [
+            {
+              "id": "messer-iqjj4zspv08",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "iqjj4ZSPV08",
+              "title": "Networking Devices",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "1.3",
           "domainId": "1",
           "title": "Cloud and modern network architectures",
-          "lesson": "Cloud networking extends enterprise routing into virtual private clouds (VPCs/VNets) and software-defined overlays.\n\n- **Service models:** IaaS (VMs, VPCs, virtual firewalls), PaaS (managed runtime/DB), SaaS (complete applications).\n- **Connectivity:** site-to-site IPsec VPNs over the public internet vs. private dedicated links (Direct Connect / ExpressRoute) for predictable latency and throughput.\n- **Virtual networking:** security groups (stateful instance-level rules), network ACLs (stateless subnet rules), NAT gateways for outbound internet access from private subnets, and VPC peering or transit gateways for multi-VPC routing.\n- **SDN & NFV:** SDN decouples the **control plane** (central controller policy) from the **data plane** (switch/router forwarding); NFV replaces dedicated hardware boxes with virtual appliances.\n\n**Exam cue:** private cloud-to-on-prem links bypass internet jitter; stateless NACLs require explicit outbound ephemeral return rules whereas stateful security groups allow return traffic automatically."
+          "lesson": "Cloud networking extends enterprise routing into virtual private clouds (VPCs/VNets) and software-defined overlays.\n\n- **Service models:** IaaS (VMs, VPCs, virtual firewalls), PaaS (managed runtime/DB), SaaS (complete applications).\n- **Connectivity:** site-to-site IPsec VPNs over the public internet vs. private dedicated links (Direct Connect / ExpressRoute) for predictable latency and throughput.\n- **Virtual networking:** security groups (stateful instance-level rules), network ACLs (stateless subnet rules), NAT gateways for outbound internet access from private subnets, and VPC peering or transit gateways for multi-VPC routing.\n- **SDN & NFV:** SDN decouples the **control plane** (central controller policy) from the **data plane** (switch/router forwarding); NFV replaces dedicated hardware boxes with virtual appliances.\n\n**Exam cue:** private cloud-to-on-prem links bypass internet jitter; stateless NACLs require explicit outbound ephemeral return rules whereas stateful security groups allow return traffic automatically.",
+          "resources": [
+            {
+              "id": "messer-hzf7sg6nx0c",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "HzF7sg6Nx0c",
+              "title": "Designing the Cloud",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "1.4",
           "domainId": "1",
           "title": "Ports, protocols, and traffic types",
-          "lesson": "Know well-known TCP/UDP ports, secure replacements, and how unicast, multicast, broadcast, and anycast behave.\n\n| Service | Port / Transport | Purpose |\n| --- | --- | --- |\n| FTP / SSH / SFTP | 20-21 TCP / 22 TCP | Legacy file transfer vs. encrypted shell & file transfer |\n| Telnet / SMTP | 23 TCP / 25 TCP | Unencrypted remote shell / mail relay |\n| DNS / DHCP | 53 UDP+TCP / 67-68 UDP | Name resolution (TCP for zone transfers/large replies) & IP leases |\n| HTTP / HTTPS | 80 TCP / 443 TCP | Cleartext vs. TLS-encrypted web |\n| NTP / SNMP | 123 UDP / 161-162 UDP | Clock sync / polling (161) and traps (162) |\n| LDAP / LDAPS | 389 / 636 TCP | Directory queries (cleartext vs. TLS) |\n| SMB / Syslog | 445 TCP / 514 UDP (6514 TLS) | Windows file shares / centralized logs |\n| RDP | 3389 TCP/UDP | Remote desktop access |\n\n**Traffic types:** unicast (one-to-one), broadcast (one-to-all in L2 domain; replaced by multicast in IPv6), multicast (one-to-subscribed group), anycast (one-to-nearest topological node, used by root DNS and CDNs)."
+          "lesson": "Know well-known TCP/UDP ports, secure replacements, and how unicast, multicast, broadcast, and anycast behave.\n\n| Service | Port / Transport | Purpose |\n| --- | --- | --- |\n| FTP / SSH / SFTP | 20-21 TCP / 22 TCP | Legacy file transfer vs. encrypted shell & file transfer |\n| Telnet / SMTP | 23 TCP / 25 TCP | Unencrypted remote shell / mail relay |\n| DNS / DHCP | 53 UDP+TCP / 67-68 UDP | Name resolution (TCP for zone transfers/large replies) & IP leases |\n| HTTP / HTTPS | 80 TCP / 443 TCP | Cleartext vs. TLS-encrypted web |\n| NTP / SNMP | 123 UDP / 161-162 UDP | Clock sync / polling (161) and traps (162) |\n| LDAP / LDAPS | 389 / 636 TCP | Directory queries (cleartext vs. TLS) |\n| SMB / Syslog | 445 TCP / 514 UDP (6514 TLS) | Windows file shares / centralized logs |\n| RDP | 3389 TCP/UDP | Remote desktop access |\n\n**Traffic types:** unicast (one-to-one), broadcast (one-to-all in L2 domain; replaced by multicast in IPv6), multicast (one-to-subscribed group), anycast (one-to-nearest topological node, used by root DNS and CDNs).",
+          "resources": [
+            {
+              "id": "messer-jx1pobymzde",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "jX1pobYmZdE",
+              "title": "Common Ports",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "1.5",
           "domainId": "1",
           "title": "Transmission media and transceivers",
-          "lesson": "Selecting the right cable, connector, and optical transceiver balances distance, bandwidth, and EMI resistance.\n\n- **Twisted-pair copper (100 m max):** Cat5e (1 Gbps), Cat6 (10 Gbps up to 55 m), Cat6a (10 Gbps to 100 m), Cat8 (25/40 Gbps up to 30 m). Use **STP** near high EMI and **plenum-rated** jackets inside air-handling spaces.\n- **Fiber optics:** **Multimode (MMF, OM3/OM4)** uses LED/VCSEL over short building/data-center runs (300–550 m at 10G); **Single-mode (SMF, OS2)** uses lasers for multi-kilometer campus and WAN links.\n- **Connectors:** LC (small form-factor duplex for SFP/SFP+), SC (push-pull), ST (bayonet), MPO/MTP (high-density 40G/100G).\n- **Transceivers:** SFP (1G), SFP+ (10G), SFP28 (25G), QSFP+ (40G), QSFP28 (100G). Match wavelength (e.g., 850 nm SR vs. 1310 nm LR) and fiber mode on both ends, or use BiDi optics over a single strand.\n\n**Exam cue:** mismatched fiber mode (SMF transceiver on MMF cable) or crossed Tx/Rx polarity causes link-down or high optical loss."
+          "lesson": "Selecting the right cable, connector, and optical transceiver balances distance, bandwidth, and EMI resistance.\n\n- **Twisted-pair copper (100 m max):** Cat5e (1 Gbps), Cat6 (10 Gbps up to 55 m), Cat6a (10 Gbps to 100 m), Cat8 (25/40 Gbps up to 30 m). Use **STP** near high EMI and **plenum-rated** jackets inside air-handling spaces.\n- **Fiber optics:** **Multimode (MMF, OM3/OM4)** uses LED/VCSEL over short building/data-center runs (300–550 m at 10G); **Single-mode (SMF, OS2)** uses lasers for multi-kilometer campus and WAN links.\n- **Connectors:** LC (small form-factor duplex for SFP/SFP+), SC (push-pull), ST (bayonet), MPO/MTP (high-density 40G/100G).\n- **Transceivers:** SFP (1G), SFP+ (10G), SFP28 (25G), QSFP+ (40G), QSFP28 (100G). Match wavelength (e.g., 850 nm SR vs. 1310 nm LR) and fiber mode on both ends, or use BiDi optics over a single strand.\n\n**Exam cue:** mismatched fiber mode (SMF transceiver on MMF cable) or crossed Tx/Rx polarity causes link-down or high optical loss.",
+          "resources": [
+            {
+              "id": "messer-0ammwkiut0o",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "0aMmwkiuT0o",
+              "title": "Network Transceivers",
+              "instructor": "Professor Messer"
+            },
+            {
+              "id": "messer-qlsnzsaj35e",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "qLsNZSaj35E",
+              "title": "Optical Fiber",
+              "instructor": "Professor Messer"
+            },
+            {
+              "id": "messer-zoefzxhifpc",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "zoefzxHIfPc",
+              "title": "Copper Cabling",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "1.6",
           "domainId": "1",
           "title": "IPv4 and IPv6 addressing and subnetting",
-          "lesson": "Subnetting sizes broadcast domains accurately and prevents wasted address space.\n\n- **IPv4 host formula:** usable hosts = `2^(32 - prefix) - 2`. Memorize key boundaries: `/24` (254), `/25` (126), `/26` (62), `/27` (30), `/28` (14), `/29` (6), `/30` (2, point-to-point links).\n- **Special IPv4 ranges:** RFC 1918 private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), APIPA (`169.254.0.0/16` when DHCP fails), loopback (`127.0.0.0/8`).\n- **IPv6 structure:** 128-bit hex divided into `/64` network prefix + 64-bit interface ID. Suppress leading zeros per hextet and use `::` at most once per address.\n- **IPv6 prefixes:** `2000::/3` (Global Unicast), `fc00::/7` / `fd00::/8` (Unique Local), `fe80::/10` (Link-Local, auto-configured on every interface), `ff00::/8` (Multicast), `::1` (Loopback). SLAAC uses ICMPv6 Router Advertisements instead of DHCPv4 broadcasts.\n\n**Exam cue:** `169.254.x.x` always points to a DHCP discovery/relay failure; `fe80::/10` traffic is never routed off-link."
+          "lesson": "Subnetting sizes broadcast domains accurately and prevents wasted address space.\n\n- **IPv4 host formula:** usable hosts = `2^(32 - prefix) - 2`. Memorize key boundaries: `/24` (254), `/25` (126), `/26` (62), `/27` (30), `/28` (14), `/29` (6), `/30` (2, point-to-point links).\n- **Special IPv4 ranges:** RFC 1918 private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), APIPA (`169.254.0.0/16` when DHCP fails), loopback (`127.0.0.0/8`).\n- **IPv6 structure:** 128-bit hex divided into `/64` network prefix + 64-bit interface ID. Suppress leading zeros per hextet and use `::` at most once per address.\n- **IPv6 prefixes:** `2000::/3` (Global Unicast), `fc00::/7` / `fd00::/8` (Unique Local), `fe80::/10` (Link-Local, auto-configured on every interface), `ff00::/8` (Multicast), `::1` (Loopback). SLAAC uses ICMPv6 Router Advertisements instead of DHCPv4 broadcasts.\n\n**Exam cue:** `169.254.x.x` always points to a DHCP discovery/relay failure; `fe80::/10` traffic is never routed off-link.",
+          "resources": [
+            {
+              "id": "messer-jnncyz-ve2a",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "JNNcyZ_VE2A",
+              "title": "IPv4 Addressing",
+              "instructor": "Professor Messer"
+            },
+            {
+              "id": "messer-cyqomifdlki",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "cYQOMifDlKI",
+              "title": "Calculating IPv4 Subnets and Hosts",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "1.7",
           "domainId": "1",
           "title": "Network topologies, types, and architectures",
-          "lesson": "Topology choice determines fault tolerance, east-west throughput, and cabling cost.\n\n- **Star / Hub-and-Spoke:** simple and cheap, but the central hub or headquarters is a single point of failure and bottlenecks branch-to-branch traffic.\n- **Full vs. Partial Mesh:** full mesh connects every node (`n(n-1)/2` links) for maximum resilience; partial mesh balances cost with redundant core paths.\n- **Three-tier campus:** Core (high-speed backbone) → Distribution (routing, policy, VLAN boundaries) → Access (end-user ports, PoE).\n- **Spine-and-Leaf (data center):** every leaf switch connects to every spine switch (no leaf-to-leaf links), delivering predictable two-hop east-west latency and easy horizontal scaling.\n- **WAN & SD-WAN:** MPLS offers private SLA-backed paths; **SD-WAN** overlays multiple transports (broadband, LTE/5G, MPLS) with centralized application-aware path steering.\n\n**Exam cue:** pick **spine-and-leaf** for high east-west data-center traffic and **SD-WAN** to steer branch apps dynamically across dual ISPs."
+          "lesson": "Topology choice determines fault tolerance, east-west throughput, and cabling cost.\n\n- **Star / Hub-and-Spoke:** simple and cheap, but the central hub or headquarters is a single point of failure and bottlenecks branch-to-branch traffic.\n- **Full vs. Partial Mesh:** full mesh connects every node (`n(n-1)/2` links) for maximum resilience; partial mesh balances cost with redundant core paths.\n- **Three-tier campus:** Core (high-speed backbone) → Distribution (routing, policy, VLAN boundaries) → Access (end-user ports, PoE).\n- **Spine-and-Leaf (data center):** every leaf switch connects to every spine switch (no leaf-to-leaf links), delivering predictable two-hop east-west latency and easy horizontal scaling.\n- **WAN & SD-WAN:** MPLS offers private SLA-backed paths; **SD-WAN** overlays multiple transports (broadband, LTE/5G, MPLS) with centralized application-aware path steering.\n\n**Exam cue:** pick **spine-and-leaf** for high east-west data-center traffic and **SD-WAN** to steer branch apps dynamically across dual ISPs.",
+          "resources": [
+            {
+              "id": "messer-3artjvpzcoq",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "3ARTjvpZCoQ",
+              "title": "Network Topologies",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "1.8",
           "domainId": "1",
           "title": "Modern network environments and Zero Trust",
-          "lesson": "Modern enterprise networks replace static castle-and-moat perimeters with identity-driven, automated architectures.\n\n- **Zero Trust Architecture (NIST SP 800-207):** never trust implicitly by network location—verify user identity, device posture, and least-privilege policy on every session via a Policy Decision Point (PDP) and Policy Enforcement Point (PEP).\n- **SASE & SSE:** converges SD-WAN connectivity with cloud-delivered security (SWG, CASB, FWaaS, ZTNA) close to remote users.\n- **Infrastructure as Code (IaC) & automation:** declarative playbooks and templates (Ansible, Terraform, Python/RESTCONF/NETCONF) eliminate manual CLI drift and enable version-controlled rollbacks.\n- **IPv6 transition:** **Dual-stack** (preferred) runs IPv4 and IPv6 together; tunneling (6in4/GRE) encapsulates IPv6 over IPv4; NAT64/DNS64 translates IPv6-only clients to IPv4 destinations.\n\n**Exam cue:** Zero Trust enforces continuous per-session verification; IaC/automation fixes configuration drift across dozens of switches."
+          "lesson": "Modern enterprise networks replace static castle-and-moat perimeters with identity-driven, automated architectures.\n\n- **Zero Trust Architecture (NIST SP 800-207):** never trust implicitly by network location—verify user identity, device posture, and least-privilege policy on every session via a Policy Decision Point (PDP) and Policy Enforcement Point (PEP).\n- **SASE & SSE:** converges SD-WAN connectivity with cloud-delivered security (SWG, CASB, FWaaS, ZTNA) close to remote users.\n- **Infrastructure as Code (IaC) & automation:** declarative playbooks and templates (Ansible, Terraform, Python/RESTCONF/NETCONF) eliminate manual CLI drift and enable version-controlled rollbacks.\n- **IPv6 transition:** **Dual-stack** (preferred) runs IPv4 and IPv6 together; tunneling (6in4/GRE) encapsulates IPv6 over IPv4; NAT64/DNS64 translates IPv6-only clients to IPv4 destinations.\n\n**Exam cue:** Zero Trust enforces continuous per-session verification; IaC/automation fixes configuration drift across dozens of switches.",
+          "resources": [
+            {
+              "id": "messer-jlmwwl4yalm",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "jlMwWL4yalM",
+              "title": "Zero Trust",
+              "instructor": "Professor Messer"
+            },
+            {
+              "id": "messer-a6tpngefozc",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "A6tPNGEfOzc",
+              "title": "Software Defined Networking",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "2.1",
           "domainId": "2",
           "title": "Routing technologies and path selection",
-          "lesson": "Routers select the best path using three tie-breakers in strict order: **longest prefix match**, **lowest administrative distance (AD)**, then **lowest routing metric**.\n\n| Protocol | Type | Metric | Typical AD | Scope |\n| --- | --- | --- | --- | --- |\n| Connected / Static | Local / Manual | 0 | 0 / 1 | Directly attached / manual routes |\n| OSPF | Link-state (IGP) | Cost (bandwidth) | 110 | Enterprise campus & WAN |\n| EIGRP | Advanced distance-vector | Bandwidth + delay | 90 (internal) | Enterprise IGP |\n| BGP | Path-vector (EGP) | AS-Path, Local Pref, MED | 20 (eBGP) / 200 (iBGP) | Internet & multi-homed WAN |\n\n- **NAT / PAT:** static NAT maps 1:1 (DMZ servers), dynamic NAT uses a pool, PAT/NAT overload multiplexes many RFC 1918 hosts behind one public IP using unique source ports.\n- **Default route (`0.0.0.0/0` or `::/0`):** last-resort match when no more-specific prefix exists.\n\n**Exam cue:** a `/26` learned via OSPF (AD 110) STILL beats a `/24` static route (AD 1) because **longest prefix match always comes first**."
+          "lesson": "Routers select the best path using three tie-breakers in strict order: **longest prefix match**, **lowest administrative distance (AD)**, then **lowest routing metric**.\n\n| Protocol | Type | Metric | Typical AD | Scope |\n| --- | --- | --- | --- | --- |\n| Connected / Static | Local / Manual | 0 | 0 / 1 | Directly attached / manual routes |\n| OSPF | Link-state (IGP) | Cost (bandwidth) | 110 | Enterprise campus & WAN |\n| EIGRP | Advanced distance-vector | Bandwidth + delay | 90 (internal) | Enterprise IGP |\n| BGP | Path-vector (EGP) | AS-Path, Local Pref, MED | 20 (eBGP) / 200 (iBGP) | Internet & multi-homed WAN |\n\n- **NAT / PAT:** static NAT maps 1:1 (DMZ servers), dynamic NAT uses a pool, PAT/NAT overload multiplexes many RFC 1918 hosts behind one public IP using unique source ports.\n- **Default route (`0.0.0.0/0` or `::/0`):** last-resort match when no more-specific prefix exists.\n\n**Exam cue:** a `/26` learned via OSPF (AD 110) STILL beats a `/24` static route (AD 1) because **longest prefix match always comes first**.",
+          "resources": [
+            {
+              "id": "messer-23a6-qextvs",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "23a6_qexTvs",
+              "title": "Static Routing",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "2.2",
           "domainId": "2",
           "title": "Switching features, VLANs, and STP",
-          "lesson": "Managed switches segment broadcast domains with VLANs and prevent Layer 2 loops with Spanning Tree.\n\n- **VLANs & 802.1Q trunking:** access ports belong to one untagged VLAN; trunk ports carry multiple VLANs tagged with a 4-byte 802.1Q header. Keep the **native VLAN** consistent across both trunk ends and move it off VLAN 1.\n- **Inter-VLAN routing:** requires a Layer 3 switch (SVIs) or a router-on-a-stick (subinterfaces per VLAN).\n- **STP / RSTP (802.1w):** elects a Root Bridge (lowest Bridge ID = priority + MAC) and blocks redundant loops. Enable **PortFast/Edge** on access ports and **BPDU Guard** so rogue switches can't hijack the root.\n- **Link Aggregation (LACP / 802.3ad):** bundles parallel links into one logical port channel for higher aggregate throughput and link redundancy without STP blocking.\n\n**Exam cue:** native VLAN mismatch causes untagged traffic to hop VLANs; missing a VLAN on a trunk `allowed` list isolates that subnet across switches."
+          "lesson": "Managed switches segment broadcast domains with VLANs and prevent Layer 2 loops with Spanning Tree.\n\n- **VLANs & 802.1Q trunking:** access ports belong to one untagged VLAN; trunk ports carry multiple VLANs tagged with a 4-byte 802.1Q header. Keep the **native VLAN** consistent across both trunk ends and move it off VLAN 1.\n- **Inter-VLAN routing:** requires a Layer 3 switch (SVIs) or a router-on-a-stick (subinterfaces per VLAN).\n- **STP / RSTP (802.1w):** elects a Root Bridge (lowest Bridge ID = priority + MAC) and blocks redundant loops. Enable **PortFast/Edge** on access ports and **BPDU Guard** so rogue switches can't hijack the root.\n- **Link Aggregation (LACP / 802.3ad):** bundles parallel links into one logical port channel for higher aggregate throughput and link redundancy without STP blocking.\n\n**Exam cue:** native VLAN mismatch causes untagged traffic to hop VLANs; missing a VLAN on a trunk `allowed` list isolates that subnet across switches.",
+          "resources": [
+            {
+              "id": "messer-atbzbst-oiw",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "ATbzbST_OIw",
+              "title": "VLANs and Trunking",
+              "instructor": "Professor Messer"
+            },
+            {
+              "id": "messer-jm0boz1ur28",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "Jm0BOz1Ur28",
+              "title": "Spanning Tree Protocol",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "2.3",
           "domainId": "2",
           "title": "Wireless standards and deployment",
-          "lesson": "Wi-Fi performance depends on band selection, non-overlapping channel planning, and clean authentication.\n\n- **Bands & standards:** 2.4 GHz (longest range, only **channels 1, 6, 11** non-overlapping, heavy interference); 5 GHz (more non-overlapping channels, shorter range, supports Wi-Fi 5/6); 6 GHz (**Wi-Fi 6E / Wi-Fi 7**, wide clean channels, mandates WPA3).\n- **Channel width:** wider channels (40/80/160 MHz) raise peak throughput but reduce available non-overlapping channels—stick to 20 MHz in dense offices to avoid co-channel interference.\n- **Site surveys & antennas:** run passive/active surveys to map RSSI and noise floor; use omnidirectional antennas for open floors and directional (Yagi/patch) for hallways or point-to-point bridges.\n- **Security:** **WPA3-Personal (SAE)** stops offline dictionary attacks; **WPA3-Enterprise (802.1X + RADIUS + EAP-TLS)** authenticates users/devices individually.\n\n**Exam cue:** on 2.4 GHz, placing APs on channels 1, 3, and 6 causes **adjacent-channel interference**—always use 1, 6, and 11."
+          "lesson": "Wi-Fi performance depends on band selection, non-overlapping channel planning, and clean authentication.\n\n- **Bands & standards:** 2.4 GHz (longest range, only **channels 1, 6, 11** non-overlapping, heavy interference); 5 GHz (more non-overlapping channels, shorter range, supports Wi-Fi 5/6); 6 GHz (**Wi-Fi 6E / Wi-Fi 7**, wide clean channels, mandates WPA3).\n- **Channel width:** wider channels (40/80/160 MHz) raise peak throughput but reduce available non-overlapping channels—stick to 20 MHz in dense offices to avoid co-channel interference.\n- **Site surveys & antennas:** run passive/active surveys to map RSSI and noise floor; use omnidirectional antennas for open floors and directional (Yagi/patch) for hallways or point-to-point bridges.\n- **Security:** **WPA3-Personal (SAE)** stops offline dictionary attacks; **WPA3-Enterprise (802.1X + RADIUS + EAP-TLS)** authenticates users/devices individually.\n\n**Exam cue:** on 2.4 GHz, placing APs on channels 1, 3, and 6 causes **adjacent-channel interference**—always use 1, 6, and 11.",
+          "resources": [
+            {
+              "id": "messer--vwpclibkaq",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "_VwpcLiBkAQ",
+              "title": "Wireless Technologies",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "2.4",
           "domainId": "2",
           "title": "Physical installations and environmental controls",
-          "lesson": "Reliable networks start with clean rack layout, cabling discipline, and datacenter environmental protection.\n\n- **MDF vs. IDF:** the **MDF (Main Distribution Frame)** houses the demarc, WAN routers, and core switches; **IDFs (Intermediate Distribution Frames)** on each floor connect back to the MDF via fiber backbone uplinks.\n- **Cabling & patch panels:** terminate horizontal solid-core cable cleanly onto punch-down patch panels (110 blocks) using consistent **T568A or T568B** pinouts, then use stranded patch cords to switches.\n- **Airflow & cooling:** arrange racks in **hot-aisle / cold-aisle** rows with blanking panels in empty U slots so hot exhaust never recirculates into server intakes.\n- **Power & environment:** connect dual-PSU gear to independent **PDUs** fed by separate circuits/UPS units; monitor temperature and relative humidity (prevent static from overly dry air and condensation from excessive humidity).\n\n**Exam cue:** missing blanking panels break hot/cold aisle containment; an **UPS** bridges short outages while a generator sustains extended power loss."
+          "lesson": "Reliable networks start with clean rack layout, cabling discipline, and datacenter environmental protection.\n\n- **MDF vs. IDF:** the **MDF (Main Distribution Frame)** houses the demarc, WAN routers, and core switches; **IDFs (Intermediate Distribution Frames)** on each floor connect back to the MDF via fiber backbone uplinks.\n- **Cabling & patch panels:** terminate horizontal solid-core cable cleanly onto punch-down patch panels (110 blocks) using consistent **T568A or T568B** pinouts, then use stranded patch cords to switches.\n- **Airflow & cooling:** arrange racks in **hot-aisle / cold-aisle** rows with blanking panels in empty U slots so hot exhaust never recirculates into server intakes.\n- **Power & environment:** connect dual-PSU gear to independent **PDUs** fed by separate circuits/UPS units; monitor temperature and relative humidity (prevent static from overly dry air and condensation from excessive humidity).\n\n**Exam cue:** missing blanking panels break hot/cold aisle containment; an **UPS** bridges short outages while a generator sustains extended power loss.",
+          "resources": [
+            {
+              "id": "messer-7nlsubivvva",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "7NLsuBIvVVA",
+              "title": "Installing Networks",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "3.1",
           "domainId": "3",
           "title": "Monitoring, SNMP, syslog, and flow telemetry",
-          "lesson": "Proactive monitoring combines device metrics, event logs, and traffic-flow analytics against a known baseline.\n\n- **SNMP:** uses MIBs/OIDs for polling (UDP 161) and asynchronous traps (UDP 162). Always prefer **SNMPv3** (authPriv: SHA/AES encryption) over cleartext v1/v2c community strings.\n- **Syslog (UDP 514 / TLS 6514):** centralizes device logs by severity 0 (Emergency) through 7 (Debug). Lower number = higher severity.\n- **Flow telemetry (NetFlow / sFlow / IPFIX):** exports conversation metadata (src/dst IP, ports, bytes, protocol) to spot bandwidth hogs and lateral movement without storing full packet payloads.\n- **Baselines & interfaces:** track interface errors (CRC, runts, giants, discards), CPU/memory utilization, and environmental sensors to spot anomalies before outages hit.\n\n**Exam cue:** **SNMPv3** fixes plaintext credentials; **NetFlow/IPFIX** identifies top talkers without the storage overhead of full PCAPs."
+          "lesson": "Proactive monitoring combines device metrics, event logs, and traffic-flow analytics against a known baseline.\n\n- **SNMP:** uses MIBs/OIDs for polling (UDP 161) and asynchronous traps (UDP 162). Always prefer **SNMPv3** (authPriv: SHA/AES encryption) over cleartext v1/v2c community strings.\n- **Syslog (UDP 514 / TLS 6514):** centralizes device logs by severity 0 (Emergency) through 7 (Debug). Lower number = higher severity.\n- **Flow telemetry (NetFlow / sFlow / IPFIX):** exports conversation metadata (src/dst IP, ports, bytes, protocol) to spot bandwidth hogs and lateral movement without storing full packet payloads.\n- **Baselines & interfaces:** track interface errors (CRC, runts, giants, discards), CPU/memory utilization, and environmental sensors to spot anomalies before outages hit.\n\n**Exam cue:** **SNMPv3** fixes plaintext credentials; **NetFlow/IPFIX** identifies top talkers without the storage overhead of full PCAPs.",
+          "resources": [
+            {
+              "id": "messer-we5mkaejos0",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "We5MkaEJOs0",
+              "title": "SNMP",
+              "instructor": "Professor Messer"
+            },
+            {
+              "id": "messer-ieqsi5aicxc",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "ieqSi5Aicxc",
+              "title": "Logs and Monitoring",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "3.2",
           "domainId": "3",
           "title": "High availability, redundancy, and disaster recovery",
-          "lesson": "High availability eliminates single points of failure while disaster recovery plans restore operations after major outages.\n\n- **First-Hop Redundancy (FHRP):** **VRRP** (open standard) and **HSRP** (Cisco) share one virtual gateway IP/MAC across two routers so hosts keep routing seamlessly if the active router fails.\n- **Active-Active vs. Active-Passive:** active-active shares load across both nodes (watch capacity so a failover doesn't overload the survivor); active-passive keeps a warm standby ready.\n- **Recovery metrics:** **RTO** (Recovery Time Objective — max acceptable downtime), **RPO** (Recovery Point Objective — max acceptable data loss window), **MTBF** (mean time between failures), **MTTR** (mean time to repair).\n- **DR sites:** Cold (space/power only, longest RTO), Warm (hardware + periodic backups), Hot (real-time replication, shortest RTO/RPO).\n\n**Exam cue:** **RPO** governs backup/replication frequency; **RTO** governs how fast systems must come back online."
+          "lesson": "High availability eliminates single points of failure while disaster recovery plans restore operations after major outages.\n\n- **First-Hop Redundancy (FHRP):** **VRRP** (open standard) and **HSRP** (Cisco) share one virtual gateway IP/MAC across two routers so hosts keep routing seamlessly if the active router fails.\n- **Active-Active vs. Active-Passive:** active-active shares load across both nodes (watch capacity so a failover doesn't overload the survivor); active-passive keeps a warm standby ready.\n- **Recovery metrics:** **RTO** (Recovery Time Objective — max acceptable downtime), **RPO** (Recovery Point Objective — max acceptable data loss window), **MTBF** (mean time between failures), **MTTR** (mean time to repair).\n- **DR sites:** Cold (space/power only, longest RTO), Warm (hardware + periodic backups), Hot (real-time replication, shortest RTO/RPO).\n\n**Exam cue:** **RPO** governs backup/replication frequency; **RTO** governs how fast systems must come back online.",
+          "resources": [
+            {
+              "id": "messer-naxmohp4-vu",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "NaXMohP4-vU",
+              "title": "Disaster Recovery",
+              "instructor": "Professor Messer"
+            },
+            {
+              "id": "messer-dsvnpjk0ihm",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "dsvNPjK0ihM",
+              "title": "Network Redundancy",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "3.3",
           "domainId": "3",
           "title": "IP services (DHCP, DNS, NTP, IPAM)",
-          "lesson": "Core IP services automate addressing, name resolution, and synchronized timestamps across the enterprise.\n\n- **DHCP (DORA):** Discover → Offer → Request → Acknowledge. Because Discover is a Layer 2 broadcast, remote subnets need a router **DHCP relay / IP helper** pointing to the central DHCP server. Reserve static leases by MAC for printers and servers; exclude static gateway/server ranges from the pool.\n- **DNS records:** `A` (IPv4), `AAAA` (IPv6), `CNAME` (alias), `MX` (mail exchanger + priority), `PTR` (reverse IP→name), `TXT` (SPF/DKIM/DMARC verification), `SRV` (service location). Enable **DNSSEC** for cryptographic response validation and **DoH/DoT** to encrypt queries.\n- **NTP (UDP 123):** synchronizes clocks across stratum tiers (Stratum 0 atomic/GPS → Stratum 1 → internal servers). Accurate time is critical for Kerberos, TLS certificates, and log correlation.\n- **IPAM:** centralizes IPv4/IPv6 subnet planning, DHCP scopes, and DNS records to prevent duplicate IPs and stale spreadsheets.\n\n**Exam cue:** clients on a new VLAN getting `169.254.x.x` while other VLANs work almost always means a missing **DHCP relay (ip helper-address)** on the new VLAN's gateway."
+          "lesson": "Core IP services automate addressing, name resolution, and synchronized timestamps across the enterprise.\n\n- **DHCP (DORA):** Discover → Offer → Request → Acknowledge. Because Discover is a Layer 2 broadcast, remote subnets need a router **DHCP relay / IP helper** pointing to the central DHCP server. Reserve static leases by MAC for printers and servers; exclude static gateway/server ranges from the pool.\n- **DNS records:** `A` (IPv4), `AAAA` (IPv6), `CNAME` (alias), `MX` (mail exchanger + priority), `PTR` (reverse IP→name), `TXT` (SPF/DKIM/DMARC verification), `SRV` (service location). Enable **DNSSEC** for cryptographic response validation and **DoH/DoT** to encrypt queries.\n- **NTP (UDP 123):** synchronizes clocks across stratum tiers (Stratum 0 atomic/GPS → Stratum 1 → internal servers). Accurate time is critical for Kerberos, TLS certificates, and log correlation.\n- **IPAM:** centralizes IPv4/IPv6 subnet planning, DHCP scopes, and DNS records to prevent duplicate IPs and stale spreadsheets.\n\n**Exam cue:** clients on a new VLAN getting `169.254.x.x` while other VLANs work almost always means a missing **DHCP relay (ip helper-address)** on the new VLAN's gateway.",
+          "resources": [
+            {
+              "id": "messer-b7fixm3vo18",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "b7fiXM3vO18",
+              "title": "DHCP",
+              "instructor": "Professor Messer"
+            },
+            {
+              "id": "messer-s4s3vgm4h84",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "S4s3vgm4h84",
+              "title": "An Overview of DNS",
+              "instructor": "Professor Messer"
+            },
+            {
+              "id": "messer-9mwhexc3fkc",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "9MwHexC3Fkc",
+              "title": "Time Protocols",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "3.4",
           "domainId": "3",
           "title": "Organizational processes and documentation",
-          "lesson": "Consistent documentation and formal change control prevent self-inflicted outages and speed up incident response.\n\n- **Diagrams:** **Physical diagrams** show racks, patch panels, port numbers, and cable paths; **logical diagrams** show VLANs, subnets, IP schemes, and routing protocols.\n- **Change management:** submit request → impact & risk analysis → **CAB approval** → scheduled maintenance window → implement with a tested **rollback plan** → verify & update documentation.\n- **Agreements:** **SLA** (legally binding uptime/response targets with penalties), **MOU** (non-binding mutual understanding), **NDA** (confidentiality), **MSA/SOW** (contract terms and project deliverables).\n- **Lifecycle management:** track end-of-life (EoL) and end-of-support (EoS) hardware/firmware so unsupported gear without security patches is retired on schedule.\n\n**Exam cue:** always verify a **rollback plan** before applying production firewall/routing changes; check **EoS** devices for unpatched exposure."
+          "lesson": "Consistent documentation and formal change control prevent self-inflicted outages and speed up incident response.\n\n- **Diagrams:** **Physical diagrams** show racks, patch panels, port numbers, and cable paths; **logical diagrams** show VLANs, subnets, IP schemes, and routing protocols.\n- **Change management:** submit request → impact & risk analysis → **CAB approval** → scheduled maintenance window → implement with a tested **rollback plan** → verify & update documentation.\n- **Agreements:** **SLA** (legally binding uptime/response targets with penalties), **MOU** (non-binding mutual understanding), **NDA** (confidentiality), **MSA/SOW** (contract terms and project deliverables).\n- **Lifecycle management:** track end-of-life (EoL) and end-of-support (EoS) hardware/firmware so unsupported gear without security patches is retired on schedule.\n\n**Exam cue:** always verify a **rollback plan** before applying production firewall/routing changes; check **EoS** devices for unpatched exposure.",
+          "resources": [
+            {
+              "id": "messer-cezyq-fbn3w",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "CEZyq-fBn3w",
+              "title": "Network Documentation",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "3.5",
           "domainId": "3",
           "title": "Network access and remote management",
-          "lesson": "Securing remote administration and user access requires encrypted protocols and isolated management paths.\n\n- **In-band vs. Out-of-band (OOB):** in-band management (SSH/HTTPS) shares production data links; **out-of-band** uses a dedicated management network, serial console server, or cellular backup so admins can still recover a broken router when production routing is down.\n- **VPN types:** **Site-to-site IPsec** connects offices/clouds; **remote-access VPN** (TLS/SSL or IKEv2) connects individual users. **Full-tunnel** routes all traffic through corporate inspection; **split-tunnel** sends only corporate subnets over the VPN (saving HQ bandwidth but reducing visibility).\n- **Management protocols:** replace Telnet/HTTP/FTP with **SSH (TCP 22)**, **HTTPS (443)**, and **SFTP/SCP**; restrict admin access via **jump hosts**, management ACLs, and MFA/TACACS+.\n\n**Exam cue:** when a bad ACL or routing change locks admins out over the network, **out-of-band console access** restores control."
+          "lesson": "Securing remote administration and user access requires encrypted protocols and isolated management paths.\n\n- **In-band vs. Out-of-band (OOB):** in-band management (SSH/HTTPS) shares production data links; **out-of-band** uses a dedicated management network, serial console server, or cellular backup so admins can still recover a broken router when production routing is down.\n- **VPN types:** **Site-to-site IPsec** connects offices/clouds; **remote-access VPN** (TLS/SSL or IKEv2) connects individual users. **Full-tunnel** routes all traffic through corporate inspection; **split-tunnel** sends only corporate subnets over the VPN (saving HQ bandwidth but reducing visibility).\n- **Management protocols:** replace Telnet/HTTP/FTP with **SSH (TCP 22)**, **HTTPS (443)**, and **SFTP/SCP**; restrict admin access via **jump hosts**, management ACLs, and MFA/TACACS+.\n\n**Exam cue:** when a bad ACL or routing change locks admins out over the network, **out-of-band console access** restores control.",
+          "resources": [
+            {
+              "id": "messer-tm7i0zeitpq",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "tm7i0zEitPQ",
+              "title": "VPNs",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "4.1",
           "domainId": "4",
           "title": "Network security concepts and segmentation",
-          "lesson": "Defense in depth layers segmentation, least privilege, and strong AAA so a single compromise stays contained.\n\n- **CIA Triad:** Confidentiality (encryption, access control), Integrity (hashing, digital signatures), Availability (redundancy, DDoS protection).\n- **AAA:** Authentication (who you are — MFA, certificates), Authorization (what you may do — RBAC, least privilege), Accounting (audit logs). **RADIUS** (UDP 1812/1813, encrypts password only, used for Wi-Fi/802.1X) vs. **TACACS+** (TCP 49, encrypts full packet + per-command authorization for router/switch CLI).\n- **Segmentation:** isolate public-facing servers in a **screened subnet (DMZ)**, separate guest/IoT/VoIP/management into dedicated VLANs with inter-VLAN ACLs, and **air-gap** critical OT/ICS systems where required.\n\n**Exam cue:** pick **TACACS+** for granular network-device CLI command authorization and **RADIUS** for 802.1X Wi-Fi/switch port authentication."
+          "lesson": "Defense in depth layers segmentation, least privilege, and strong AAA so a single compromise stays contained.\n\n- **CIA Triad:** Confidentiality (encryption, access control), Integrity (hashing, digital signatures), Availability (redundancy, DDoS protection).\n- **AAA:** Authentication (who you are — MFA, certificates), Authorization (what you may do — RBAC, least privilege), Accounting (audit logs). **RADIUS** (UDP 1812/1813, encrypts password only, used for Wi-Fi/802.1X) vs. **TACACS+** (TCP 49, encrypts full packet + per-command authorization for router/switch CLI).\n- **Segmentation:** isolate public-facing servers in a **screened subnet (DMZ)**, separate guest/IoT/VoIP/management into dedicated VLANs with inter-VLAN ACLs, and **air-gap** critical OT/ICS systems where required.\n\n**Exam cue:** pick **TACACS+** for granular network-device CLI command authorization and **RADIUS** for 802.1X Wi-Fi/switch port authentication.",
+          "resources": [
+            {
+              "id": "messer-51w4fhds7dq",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "51W4Fhds7DQ",
+              "title": "Security Concepts",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "4.2",
           "domainId": "4",
           "title": "Layer 2/3 attacks and hardening controls",
-          "lesson": "LAN attacks exploit trust built into Ethernet, ARP, DHCP, and STP—lock them down directly on access switches.\n\n| Attack | Mechanism | Switch mitigation |\n| --- | --- | --- |\n| Rogue DHCP / starvation | Fake DHCP server hands out attacker's gateway/DNS | **DHCP Snooping** (trust only uplink ports) |\n| ARP spoofing / MitM | Forged gratuitous ARP poisons host ARP caches | **Dynamic ARP Inspection (DAI)** (uses snooping table) |\n| MAC flooding | Overflows CAM table so switch fails open like a hub | **Port Security** (max MAC limit + shutdown/restrict) |\n| VLAN hopping | Double-tagging or DTP switch-spoofing | Disable DTP, set access ports explicitly, change native VLAN |\n| Rogue STP root | Attacker sends superior BPDUs to redirect traffic | **BPDU Guard** (access ports) + **Root Guard** (distribution) |\n\n**Exam cue:** **DAI requires DHCP Snooping** to build its trusted IP-to-MAC binding table; **Port Security** stops MAC flooding and unauthorized wall-jack plugs."
+          "lesson": "LAN attacks exploit trust built into Ethernet, ARP, DHCP, and STP—lock them down directly on access switches.\n\n| Attack | Mechanism | Switch mitigation |\n| --- | --- | --- |\n| Rogue DHCP / starvation | Fake DHCP server hands out attacker's gateway/DNS | **DHCP Snooping** (trust only uplink ports) |\n| ARP spoofing / MitM | Forged gratuitous ARP poisons host ARP caches | **Dynamic ARP Inspection (DAI)** (uses snooping table) |\n| MAC flooding | Overflows CAM table so switch fails open like a hub | **Port Security** (max MAC limit + shutdown/restrict) |\n| VLAN hopping | Double-tagging or DTP switch-spoofing | Disable DTP, set access ports explicitly, change native VLAN |\n| Rogue STP root | Attacker sends superior BPDUs to redirect traffic | **BPDU Guard** (access ports) + **Root Guard** (distribution) |\n\n**Exam cue:** **DAI requires DHCP Snooping** to build its trusted IP-to-MAC binding table; **Port Security** stops MAC flooding and unauthorized wall-jack plugs.",
+          "resources": [
+            {
+              "id": "messer-hcagiwtevtm",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "hcaGiWteVTM",
+              "title": "VLAN Hopping",
+              "instructor": "Professor Messer"
+            },
+            {
+              "id": "messer-ttlnywt-aq0",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "ttLNYwt-aq0",
+              "title": "MAC Flooding",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "4.3",
           "domainId": "4",
           "title": "Network defense, NAC, and hardening",
-          "lesson": "Combine endpoint posture checks, perimeter filtering, and physical controls to defend against both external and insider threats.\n\n- **802.1X & NAC:** switch/AP blocks port access until the supplicant authenticates against a RADIUS server; **agent-based or agentless NAC** checks patch level/antivirus and places non-compliant devices into a remediation/quarantine VLAN.\n- **Firewalls & ACLs:** stateless ACLs filter top-down with an **implicit deny** at the bottom; stateful firewalls track active sessions; **WAFs** inspect HTTP/HTTPS payloads for SQLi/XSS.\n- **Wireless & physical defense:** WIPS detects rogue APs and evil twins; disable unused switch ports and assign them to a black-hole VLAN; secure MDF/IDF closets with badge readers, locks, and cameras.\n- **Deception:** honeypots and honeynets lure attackers to generate high-fidelity early alerts without risking production assets.\n\n**Exam cue:** an endpoint failing AV posture check being moved to a remediation VLAN is **NAC posture assessment**; unused wall jacks should be shut down and placed in an unused VLAN."
+          "lesson": "Combine endpoint posture checks, perimeter filtering, and physical controls to defend against both external and insider threats.\n\n- **802.1X & NAC:** switch/AP blocks port access until the supplicant authenticates against a RADIUS server; **agent-based or agentless NAC** checks patch level/antivirus and places non-compliant devices into a remediation/quarantine VLAN.\n- **Firewalls & ACLs:** stateless ACLs filter top-down with an **implicit deny** at the bottom; stateful firewalls track active sessions; **WAFs** inspect HTTP/HTTPS payloads for SQLi/XSS.\n- **Wireless & physical defense:** WIPS detects rogue APs and evil twins; disable unused switch ports and assign them to a black-hole VLAN; secure MDF/IDF closets with badge readers, locks, and cameras.\n- **Deception:** honeypots and honeynets lure attackers to generate high-fidelity early alerts without risking production assets.\n\n**Exam cue:** an endpoint failing AV posture check being moved to a remediation VLAN is **NAC posture assessment**; unused wall jacks should be shut down and placed in an unused VLAN.",
+          "resources": [
+            {
+              "id": "messer-tzuh1qf6ypi",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "TZUh1qF6ypI",
+              "title": "Device Security",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "5.1",
           "domainId": "5",
           "title": "Network troubleshooting methodology",
-          "lesson": "CompTIA's 7-step troubleshooting methodology prevents guesswork and ensures fixes stay documented.\n\n1. **Identify the problem:** gather info, question users, identify symptoms, determine if anything changed, and duplicate the problem.\n2. **Establish a theory of probable cause:** question the obvious; consider top-to-bottom or bottom-to-top OSI approaches.\n3. **Test the theory to determine cause:** if confirmed, plan next steps; if disproved, establish a new theory or escalate.\n4. **Establish a plan of action** to resolve the problem and identify potential effects.\n5. **Implement the solution** or escalate as necessary.\n6. **Verify full system functionality** and, if applicable, implement preventive measures.\n7. **Document findings, actions, outcomes, and lessons learned.**\n\n**Exam cue:** always **verify full functionality** immediately after applying a fix, and **document** as the final step—never jump straight to replacing hardware before testing a theory."
+          "lesson": "CompTIA's 7-step troubleshooting methodology prevents guesswork and ensures fixes stay documented.\n\n1. **Identify the problem:** gather info, question users, identify symptoms, determine if anything changed, and duplicate the problem.\n2. **Establish a theory of probable cause:** question the obvious; consider top-to-bottom or bottom-to-top OSI approaches.\n3. **Test the theory to determine cause:** if confirmed, plan next steps; if disproved, establish a new theory or escalate.\n4. **Establish a plan of action** to resolve the problem and identify potential effects.\n5. **Implement the solution** or escalate as necessary.\n6. **Verify full system functionality** and, if applicable, implement preventive measures.\n7. **Document findings, actions, outcomes, and lessons learned.**\n\n**Exam cue:** always **verify full functionality** immediately after applying a fix, and **document** as the final step—never jump straight to replacing hardware before testing a theory.",
+          "resources": [
+            {
+              "id": "messer-dovupm3dghc",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "dovuPm3dGhc",
+              "title": "Network Troubleshooting Methodology",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "5.2",
           "domainId": "5",
           "title": "Cable, wireless, and switching faults",
-          "lesson": "Layer 1 and Layer 2 symptoms show up in interface counters, cable tests, and wireless signal metrics.\n\n- **Copper cabling:** **opens/shorts** stop link-up; **split pairs** pass basic continuity but cause severe crosstalk (NEXT) and packet loss; exceeding **100 m** causes attenuation and CRC errors.\n- **Fiber & optics:** dirty end-faces, excessive bend radius, or swapped Tx/Rx strands cause high dB loss or link-down; mismatching single-mode and multimode optics causes signal drop.\n- **Switching & duplex:** **duplex mismatch** (one side full, one half) creates late collisions and sluggish throughput in one direction; **STP loops** trigger broadcast storms and high switch CPU.\n- **Wireless faults:** low RSSI (coverage hole), high channel utilization (co-channel interference), wrong passphrase/EAP cert, or APs on overlapping 2.4 GHz channels.\n\n**Exam cue:** **late collisions + CRC errors** on a copper port scream **duplex mismatch**; **split pairs** require a cable certifier/wiremap tester rather than a simple continuity check."
+          "lesson": "Layer 1 and Layer 2 symptoms show up in interface counters, cable tests, and wireless signal metrics.\n\n- **Copper cabling:** **opens/shorts** stop link-up; **split pairs** pass basic continuity but cause severe crosstalk (NEXT) and packet loss; exceeding **100 m** causes attenuation and CRC errors.\n- **Fiber & optics:** dirty end-faces, excessive bend radius, or swapped Tx/Rx strands cause high dB loss or link-down; mismatching single-mode and multimode optics causes signal drop.\n- **Switching & duplex:** **duplex mismatch** (one side full, one half) creates late collisions and sluggish throughput in one direction; **STP loops** trigger broadcast storms and high switch CPU.\n- **Wireless faults:** low RSSI (coverage hole), high channel utilization (co-channel interference), wrong passphrase/EAP cert, or APs on overlapping 2.4 GHz channels.\n\n**Exam cue:** **late collisions + CRC errors** on a copper port scream **duplex mismatch**; **split pairs** require a cable certifier/wiremap tester rather than a simple continuity check.",
+          "resources": [
+            {
+              "id": "messer-l6p6ovtepvu",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "L6P6ovTEPvU",
+              "title": "Cable Issues",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "5.3",
           "domainId": "5",
           "title": "Routing, DNS, DHCP, and ACL troubleshooting",
-          "lesson": "Layer 3 and service faults isolate cleanly by testing IP reachability before name resolution.\n\n- **IP / Subnet / Gateway:** wrong subnet mask breaks communication with hosts on neighboring ranges; missing/wrong default gateway allows local LAN pings but blocks off-subnet traffic.\n- **DHCP issues:** `169.254.x.x` (APIPA) means the client never received a DHCP Offer—check VLAN assignment, **DHCP scope exhaustion**, or missing **IP helper/relay** on the router.\n- **DNS issues:** if `ping 1.1.1.1` succeeds but `ping example.com` fails, the fault is DNS (wrong DNS server IP, blocked UDP/TCP 53, stale record, or broken forwarder).\n- **Routing & ACLs:** asymmetric routing breaks stateful firewalls (return packets hit a different firewall without session state); overly broad `deny` lines placed above specific `permit` lines shadow valid rules.\n\n**Exam cue:** ping-by-IP works + ping-by-hostname fails = **DNS**; local subnet works + remote subnet fails = **default gateway, route, or ACL**."
+          "lesson": "Layer 3 and service faults isolate cleanly by testing IP reachability before name resolution.\n\n- **IP / Subnet / Gateway:** wrong subnet mask breaks communication with hosts on neighboring ranges; missing/wrong default gateway allows local LAN pings but blocks off-subnet traffic.\n- **DHCP issues:** `169.254.x.x` (APIPA) means the client never received a DHCP Offer—check VLAN assignment, **DHCP scope exhaustion**, or missing **IP helper/relay** on the router.\n- **DNS issues:** if `ping 1.1.1.1` succeeds but `ping example.com` fails, the fault is DNS (wrong DNS server IP, blocked UDP/TCP 53, stale record, or broken forwarder).\n- **Routing & ACLs:** asymmetric routing breaks stateful firewalls (return packets hit a different firewall without session state); overly broad `deny` lines placed above specific `permit` lines shadow valid rules.\n\n**Exam cue:** ping-by-IP works + ping-by-hostname fails = **DNS**; local subnet works + remote subnet fails = **default gateway, route, or ACL**.",
+          "resources": [
+            {
+              "id": "messer-pboi48usevw",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "pbOi48USeVw",
+              "title": "Routing and IP Issues",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "5.4",
           "domainId": "5",
           "title": "Performance, MTU, and QoS troubleshooting",
-          "lesson": "When connectivity works but applications crawl or stutter, inspect latency, jitter, packet drops, and MTU.\n\n- **Latency vs. Jitter:** latency is one-way/round-trip delay; **jitter** is variation in packet arrival times—real-time **VoIP and video** degrade sharply under high jitter even when average bandwidth looks fine.\n- **QoS / DSCP:** classify and prioritize delay-sensitive traffic (EF / DSCP 46 for voice) using **traffic shaping** (buffers bursts smoothly) vs. **policing** (drops excess immediately).\n- **MTU & fragmentation:** standard Ethernet MTU is **1500 bytes** (jumbo frames = 9000 bytes for SAN/storage). VPN/GRE headers add overhead; if PMTUD is blocked (ICMP Fragmentation Needed dropped), small pings work while large TLS/HTTPS transfers stall (**MTU black hole**).\n- **Bottlenecks:** inspect interface discards/queue drops, oversubscribed uplinks, and half-duplex bottlenecks.\n\n**Exam cue:** small ICMP pings succeed while HTTPS pages hang = **MTU black hole / blocked PMTUD**; robotic choppy VoIP audio = **jitter / missing QoS**."
+          "lesson": "When connectivity works but applications crawl or stutter, inspect latency, jitter, packet drops, and MTU.\n\n- **Latency vs. Jitter:** latency is one-way/round-trip delay; **jitter** is variation in packet arrival times—real-time **VoIP and video** degrade sharply under high jitter even when average bandwidth looks fine.\n- **QoS / DSCP:** classify and prioritize delay-sensitive traffic (EF / DSCP 46 for voice) using **traffic shaping** (buffers bursts smoothly) vs. **policing** (drops excess immediately).\n- **MTU & fragmentation:** standard Ethernet MTU is **1500 bytes** (jumbo frames = 9000 bytes for SAN/storage). VPN/GRE headers add overhead; if PMTUD is blocked (ICMP Fragmentation Needed dropped), small pings work while large TLS/HTTPS transfers stall (**MTU black hole**).\n- **Bottlenecks:** inspect interface discards/queue drops, oversubscribed uplinks, and half-duplex bottlenecks.\n\n**Exam cue:** small ICMP pings succeed while HTTPS pages hang = **MTU black hole / blocked PMTUD**; robotic choppy VoIP audio = **jitter / missing QoS**.",
+          "resources": [
+            {
+              "id": "messer-fvxenijdajk",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "FVxENIjdAJk",
+              "title": "Performance Issues",
+              "instructor": "Professor Messer"
+            }
+          ]
         },
         {
           "id": "5.5",
           "domainId": "5",
           "title": "Networking tools and CLI diagnostics",
-          "lesson": "Pick the right physical tester or CLI utility to pinpoint a fault in seconds.\n\n- **Physical tools:** **cable tester/wiremap** (opens, shorts, crossed/split pairs), **toner & probe** (trace unlabeled copper runs in a closet), **TDR** (distance to copper break), **OTDR** (distance to fiber break/splice loss), **optical power meter** (dBm attenuation), **Wi-Fi analyzer** (channel overlap/RSSI), **tap/port mirror** (packet capture).\n- **CLI utilities:**\n  - `ipconfig` / `ip addr`: inspect interface IP, mask, gateway, DNS.\n  - `ping` / `traceroute` (`tracert`) / `mtr`: verify ICMP reachability and pinpoint the failing Layer 3 hop.\n  - `dig` / `nslookup`: query specific DNS record types (`A`, `MX`, `TXT`, `PTR`) against chosen resolvers.\n  - `arp -a` / `ip neigh`: check IP-to-MAC resolution on the local LAN.\n  - `ss` / `netstat`: inspect listening ports and active TCP/UDP sockets.\n  - `tcpdump` / **Wireshark**: inspect packet headers, TLS handshakes, and TCP retransmissions.\n  - `iperf3`: measure real TCP/UDP throughput and jitter between endpoints.\n\n**Exam cue:** **OTDR** locates a fiber break's exact distance; **toner and probe** traces an unlabeled copper drop to a patch panel; `dig` verifies DNS records directly."
+          "lesson": "Pick the right physical tester or CLI utility to pinpoint a fault in seconds.\n\n- **Physical tools:** **cable tester/wiremap** (opens, shorts, crossed/split pairs), **toner & probe** (trace unlabeled copper runs in a closet), **TDR** (distance to copper break), **OTDR** (distance to fiber break/splice loss), **optical power meter** (dBm attenuation), **Wi-Fi analyzer** (channel overlap/RSSI), **tap/port mirror** (packet capture).\n- **CLI utilities:**\n  - `ipconfig` / `ip addr`: inspect interface IP, mask, gateway, DNS.\n  - `ping` / `traceroute` (`tracert`) / `mtr`: verify ICMP reachability and pinpoint the failing Layer 3 hop.\n  - `dig` / `nslookup`: query specific DNS record types (`A`, `MX`, `TXT`, `PTR`) against chosen resolvers.\n  - `arp -a` / `ip neigh`: check IP-to-MAC resolution on the local LAN.\n  - `ss` / `netstat`: inspect listening ports and active TCP/UDP sockets.\n  - `tcpdump` / **Wireshark**: inspect packet headers, TLS handshakes, and TCP retransmissions.\n  - `iperf3`: measure real TCP/UDP throughput and jitter between endpoints.\n\n**Exam cue:** **OTDR** locates a fiber break's exact distance; **toner and probe** traces an unlabeled copper drop to a patch panel; `dig` verifies DNS records directly.",
+          "resources": [
+            {
+              "id": "messer-iyojik1173k",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "iYojIK1173k",
+              "title": "Command Line Tools",
+              "instructor": "Professor Messer"
+            },
+            {
+              "id": "messer-ytcaqnxki9i",
+              "type": "video",
+              "provider": "youtube",
+              "videoId": "ytcAqNxkI9I",
+              "title": "Hardware Tools",
+              "instructor": "Professor Messer"
+            }
+          ]
         }
       ],
       "acronyms": [

@@ -16,3 +16,5 @@ export * from "./practice.ts";
 export * from "./learnerProfile.ts";
 export * from "./adaptivePolicy.ts";
 export * from "./acronyms.ts";
+export * from "./resources.ts";
+export * from "./bundle.ts";

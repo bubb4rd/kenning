@@ -1,8 +1,10 @@
+import { LessonVideos } from "./LessonVideos.tsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AIConfig, DetectedModelEntry, ProviderId } from "@kenning/ai";
 import {
   acronymsForObjective,
+  clipKey,
   createItemVariant,
   findSiblingItem,
   formatTutorDiagnosticContext,
@@ -268,6 +270,7 @@ export function LearnView({
   onOpenSettings,
   onOpenAcronym,
   singleKeyShortcuts = true,
+  covered = false,
 }: {
   pack: Pack;
   examCode: string;
@@ -282,6 +285,7 @@ export function LearnView({
   onOpenSettings?: () => void;
   onOpenAcronym?: (term: string) => void;
   singleKeyShortcuts?: boolean;
+  covered?: boolean;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const { pushError } = useToast();
@@ -316,6 +320,20 @@ export function LearnView({
   const [mistakeCleared, setMistakeCleared] = useState(0);
   const [navFocusToken, setNavFocusToken] = useState(0);
   const [syllabusOpen, setSyllabusOpen] = useState(false);
+  const [savedObjectives, setSavedObjectives] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!syllabusOpen || !exam.objectives.some(o => o.resources?.length)) return;
+    let active = true;
+    repo.listVideoMarks(pack.id, exam.code).then(rows => {
+      if (!active) return;
+      const saved = rows.filter(m => m.saved);
+      setSavedObjectives(new Set(exam.objectives.filter(o => o.resources?.some(v =>
+        saved.some(m => m.objectiveId === o.id && m.resourceId === v.id && m.clip === clipKey(v))
+      )).map(o => o.id)));
+    }).catch(() => { if (active) setSavedObjectives(new Set()); });
+    return () => { active = false; };
+  }, [repo, exam, pack.id, syllabusOpen]);
+
   const [checkedTakeaways, setCheckedTakeaways] = useState<number[]>([]);
   const [readingsOpen, setReadingsOpen] = useState(false);
   const [showAllConcepts, setShowAllConcepts] = useState(false);
@@ -860,7 +878,10 @@ export function LearnView({
                                   onClick={() => selectObjective(o.id)}
                                 >
                                   <span className="learn-drawer-id tabular">{o.id}</span>
-                                  <span className="learn-drawer-item-title">{o.title}</span>
+                                  <span className="learn-drawer-item-title">
+                                    {o.title}
+                                    {savedObjectives.has(o.id) && <span className="learn-saved-label">Saved video</span>}
+                                  </span>
                                   <span className={`learn-drawer-pct tabular ${pct === null ? "is-new" : meterTone(pct)}`}>
                                     <span className="learn-drawer-meter" aria-hidden="true">
                                       <span style={{ width: `${pct ?? 0}%` }} />
@@ -1086,6 +1107,19 @@ export function LearnView({
                   )}
                 </div>
               </div>
+
+              {!!objective.resources?.length && (
+                <LessonVideos
+                  key={JSON.stringify([pack.id, pack.version, exam.code, objective.id])}
+                  repo={repo}
+                  packId={pack.id}
+                  examCode={exam.code}
+                  objectiveId={objective.id}
+                  videos={objective.resources}
+                  onSettings={onOpenSettings}
+                  covered={covered || syllabusOpen}
+                />
+              )}
 
               {objective.lesson && (
                 <div className="learn-section learn-lesson">

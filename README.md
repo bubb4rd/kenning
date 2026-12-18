@@ -91,7 +91,7 @@ Each screen has one job.
 | **Explain** | Explain an objective from memory, see which key terms you used, and check it against the facts. |
 | **Packs** | Switch certifications, import or export verified `.kpack` bundles, or turn your own study files into questions. |
 | **Author** | Write a question with a live learner preview that flags anything still missing. |
-| **AI & privacy** | See at a glance whether anything leaves your computer, toggle No-AI mode, connect an optional tutor, or check for updates. |
+| **AI & privacy** | Check AI routing, manage online videos, toggle No-AI mode, connect an optional tutor, or check for updates. |
 
 <kbd>⌘</kbd><kbd>K</kbd> (<kbd>Ctrl</kbd><kbd>K</kbd> on Windows) opens search and jump, <kbd>⌘</kbd><kbd>\</kbd> toggles the sidebar, <kbd>⌘</kbd><kbd>1</kbd>–<kbd>⌘</kbd><kbd>0</kbd> switches screens in sidebar order, <kbd>⌘</kbd><kbd>,</kbd> opens AI & privacy, and <kbd>⌘</kbd><kbd>[</kbd> / <kbd>⌘</kbd><kbd>]</kbd> go back and forward. Kenning reopens on the pack and exam you last studied.
 
@@ -153,6 +153,16 @@ A pack is purely declarative content: an exam blueprint (question count, time li
 
 Import **PDF** (`.pdf`), **Word** (`.docx`), **PowerPoint** (`.pptx`), **Anki** (`.apkg`), **Markdown** (`.md`), or **CSV / Quizlet** (`.csv`, `.tsv`) files directly in **Packs**. Headings, tables, lists, numbered steps, and `==cloze==` marks become practice items with page or slide citations right on your machine — completely offline, with no AI involved.
 
+## Videos in Learn
+
+In **Learn → Read**, expand **Videos** and select a title. Choose **Load from YouTube** to watch in Learn on supported systems or **Open on YouTube** for the browser. The macOS pilot uses an isolated player within the app. Windows currently opens the browser. Browser preview uses an inline frame. Small windows offer a browser fallback.
+
+**Save** flags a lesson in the syllabus. **Mark watched** is optional. Neither action changes mastery, reading progress or grades. Personal marks stay on the device and in personal study backups. Shared packs contain only the resource references. Under **Settings → Privacy & data**, turn off online videos independently of AI or clear saved and watched marks.
+
+The [catalog](docs/learn-video-sources.csv) links to third-party lessons from Professor Messer. Videos belong to their respective creators. Availability, advertising and captions depend on YouTube and the creator. Kenning does not download or distribute the videos.
+
+Packs with video resources use the v2 bundle format. Use **Export v1 without videos** or `pnpm packgen bundle packs/aplus/pack.json --legacy --out aplus-legacy.kpack` for older readers, including v0.7.0. Older JSON readers may discard video references. See the [pack authoring and review notes](docs/learn-resources.md).
+
 ## Privacy and AI
 
 ```mermaid
@@ -166,9 +176,10 @@ flowchart LR
   app -.->|opt-in API key in OS keychain| cloud["Cloud AI APIs"]
   app -.->|opt-in, tools disabled| cli["Claude / Codex CLI · ACP"]
   app -.->|manual update check| gh["GitHub Releases"]
+  app -.->|explicit video selection and load| yt["YouTube"]
 ```
 
-Everything except the optional tutor and AI grading runs offline: curated packs, practice, PBQs, timed simulations, FSRS review, mastery tracking, and document/notes import.
+Written lessons, practice, PBQs, timed simulations, review, mastery and document import work offline. Expanding a video list is local. Loading the player or opening an external link contacts a third party. YouTube can receive your IP address and video selection before you press Play, use cookies and collect playback activity. Kenning does not pass answers, notes, prompts or grades to the player. See [YouTube Terms](https://www.youtube.com/t/terms) and [Google Privacy Policy](https://policies.google.com/privacy). Clearing marks in Kenning does not remove activity from YouTube.
 
 - **No-AI mode**: a hard policy guard that blocks every AI network request and CLI invocation app-wide.
 - **Bring your own provider** (when you want a tutor or AI grading): local models (**Ollama**, **LM Studio**), API keys (**Anthropic**, **OpenAI**, **Google Gemini**, **OpenRouter**, **Meta**), opt-in **Claude Code** or **Codex** CLI bridges, or an **ACP** agent.

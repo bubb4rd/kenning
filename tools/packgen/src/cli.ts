@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { Pack, type ItemType } from "@kenning/core";
+import { legacyPack, Pack, type ItemType } from "@kenning/core";
 import { createKpackBundle, verifyKpackBundle } from "./bundle.ts";
 import { selectCrossFamilyProviderName } from "./eval/behavioral.ts";
 import { formatEvalMarkdown, formatEvalTerminal } from "./eval/report.ts";
@@ -24,7 +24,7 @@ Usage:
   packgen eval <pack.json> [--static-only] [--check-urls] [--solve] [--judge <name>] [--fast-judge <name>] [--model <id>] [--concurrency <n>] [--json] [--strict] [--out <report.md>] [--filter <itemId|domain>] [--no-cache]
   packgen review <pack.json> [--item <id>] [--approve <id[,id...]> | --approve-all]
   packgen generate <pack.json> --objective <id> --type <itemType> [--count <n>] [--provider <name>] [--model <id>] [--verify] [--write]
-  packgen bundle <pack.json> [--out <file.kpack>] [--strict]
+  packgen bundle <pack.json> [--out <file.kpack>] [--strict] [--legacy]
   packgen verify-bundle <file.kpack>
 
 Item types: mcq.single, mcq.multi, tf, flashcard, short_answer, matching, ordering, pbq.firewall, pbq.config, pbq.log, pbq.topology, pbq.terminal, pbq.hotspot
@@ -34,6 +34,7 @@ Providers:  anthropic, openai, google, ollama, claude-cli, codex-cli
 const BOOLEAN_FLAGS = new Set([
   "json",
   "strict",
+  "legacy",
   "static-only",
   "check-urls",
   "solve",
@@ -254,7 +255,8 @@ async function main() {
       const file = positional[0];
       if (!file) throw new Error("Missing <pack.json> path");
       const pack = Pack.parse(await readJsonFile(file));
-      const bundle = createKpackBundle(pack, undefined, { strict: Boolean(flags.strict) });
+      if (flags.legacy) console.warn("Exporting v1 without video resources.");
+      const bundle = createKpackBundle(flags.legacy ? legacyPack(pack) : pack, undefined, { strict: Boolean(flags.strict) });
       const outPath =
         typeof flags.out === "string" ? flags.out : `${pack.id}-${pack.version}.kpack`;
       await writeFile(resolvePath(outPath), `${JSON.stringify(bundle, null, 2)}\n`, "utf8");
