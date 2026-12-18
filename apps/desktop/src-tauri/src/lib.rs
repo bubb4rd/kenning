@@ -2204,10 +2204,10 @@ ERROR: {\"type\":\"error\",\"error\":{\"message\":\"Invalid schema for response_
 
     #[test]
     fn validates_dev_icon_payloads_and_sanitizes_titles() {
-        assert!(validate_dev_icon_rgba(&vec![0u8; 4 * 4 * 4], 4, 4).is_ok());
+        assert!(validate_dev_icon_rgba(&[0u8; 4 * 4 * 4], 4, 4).is_ok());
         assert!(validate_dev_icon_rgba(&[], 0, 4).is_err());
-        assert!(validate_dev_icon_rgba(&vec![0u8; 16], 4, 4).is_err());
-        assert!(validate_dev_icon_rgba(&vec![0u8; 4], 2048, 2048).is_err());
+        assert!(validate_dev_icon_rgba(&[0u8; 16], 4, 4).is_err());
+        assert!(validate_dev_icon_rgba(&[0u8; 4], 2048, 2048).is_err());
 
         let valid_png = [137u8, 80, 78, 71, 13, 10, 26, 10, 0, 0];
         assert!(validate_dev_icon_png(&valid_png).is_ok());
