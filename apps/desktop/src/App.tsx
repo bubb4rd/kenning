@@ -93,6 +93,19 @@ import {
 } from "./theme.ts";
 import { TutorProvider } from "./tutor/TutorContext.tsx";
 import { ToolbarTutorToggle, TutorPanel } from "./tutor/TutorPanel.tsx";
+import {
+  applyDevAppIcon,
+  applyDevDomFlags,
+  applyDevWindowTitle,
+  clearDevSettings,
+  DEFAULT_DEV_SETTINGS,
+  getDevIconPreset,
+  loadDevSettings,
+  resolveEffectiveWindowPlatform,
+  saveDevSettings,
+  type DevPersistScope,
+  type DevSettingsState,
+} from "./devSettings.ts";
 
 const AcronymsView = lazy(() => import("./AcronymsView.tsx").then((m) => ({ default: m.AcronymsView })));
 const DrillView = lazy(() => import("./DrillView.tsx").then((m) => ({ default: m.DrillView })));
@@ -134,6 +147,24 @@ export type AppTab =
 
 /** The sidebar switcher picks a pack and one of its exams in one go. */
 const PACK_EXAM_SEP = "::";
+
+/** Drop trailing parenthetical exam codes (e.g. "Security+ (SY0-701)" -> "Security+") when the code sits below. */
+function shortPackTitle(title: string): string {
+  const stripped = title.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  return stripped || title;
+}
+
+/** Format the sidebar exam sub-label cleanly (e.g. "CompTIA A+ Core 1 (220-1201)" -> "Core 1 220-1201"). */
+function shortExamSubLabel(pack: Pack, exam: Pack["exams"][number]): string {
+  if (pack.exams.length <= 1) return exam.code;
+  const packShort = shortPackTitle(pack.title);
+  let label = exam.title.replace(/^CompTIA\s+/i, "").trim();
+  if (packShort && label.toLowerCase().startsWith(packShort.toLowerCase())) {
+    label = label.slice(packShort.length).trim();
+  }
+  label = label.replace(/\(([^)]+)\)/g, "$1").replace(/\s+/g, " ").trim();
+  return label || exam.code;
+}
 
 interface NavEntry {
   id: AppTab;
@@ -786,6 +817,77 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     }
   }, []);
 
+  // Developer-only runtime overrides and icon customization (compiled out of release builds).
+  const initialDev = useMemo(
+    () =>
+      import.meta.env.DEV
+        ? loadDevSettings()
+        : { state: DEFAULT_DEV_SETTINGS, scope: "global" as DevPersistScope },
+    [],
+  );
+  const [devSettings, setDevSettings] = useState<DevSettingsState>(initialDev.state);
+  const [devPersistScope, setDevPersistScope] = useState<DevPersistScope>(initialDev.scope);
+  const [devIconSyncStatus, setDevIconSyncStatus] = useState<{
+    tone: "ok" | "warn" | "muted";
+    text: string;
+  } | null>(null);
+  const devIconSeqRef = useRef(0);
+
+  const updateDevSettings = useCallback(
+    (next: DevSettingsState, nextScope?: DevPersistScope) => {
+      if (!import.meta.env.DEV) return;
+      const scope = nextScope ?? devPersistScope;
+      setDevSettings(next);
+      if (nextScope) setDevPersistScope(nextScope);
+      saveDevSettings(next, scope);
+    },
+    [devPersistScope],
+  );
+
+  const resetAllDevSettings = useCallback(() => {
+    if (!import.meta.env.DEV) return;
+    const cleared = clearDevSettings();
+    setDevSettings(cleared.state);
+    setDevPersistScope(cleared.scope);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!import.meta.env.DEV) return;
+    applyDevDomFlags(devSettings);
+  }, [devSettings.reducedMotion, devSettings.layoutOutlines]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    void applyDevWindowTitle(devSettings.windowTitleTag);
+  }, [devSettings.windowTitleTag]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const seq = ++devIconSeqRef.current;
+    const preset = getDevIconPreset(devSettings.iconPreset);
+    void applyDevAppIcon(devSettings.iconPreset).then((res) => {
+      if (seq !== devIconSeqRef.current) return;
+      if (res.error) {
+        setDevIconSyncStatus({ tone: "warn", text: `Native icon update failed: ${res.error}` });
+      } else if (res.nativeApplied) {
+        setDevIconSyncStatus({
+          tone: "ok",
+          text: `Applied ${preset.label} to native app icon and favicon.`,
+        });
+      } else {
+        setDevIconSyncStatus({
+          tone: "muted",
+          text: `Applied ${preset.label} to browser favicon. Launch via Tauri dev to update Dock / Taskbar.`,
+        });
+      }
+    });
+  }, [devSettings.iconPreset]);
+
+  const effectiveWindowPlatform = import.meta.env.DEV
+    ? resolveEffectiveWindowPlatform(windowPlatform, devSettings.platformOverride)
+    : windowPlatform;
+  const activeDevPreset = import.meta.env.DEV ? getDevIconPreset(devSettings.iconPreset) : null;
+
   // Scroll: a fresh visit starts at the top, back/forward returns to where that screen was left.
   const mainRef = useRef<HTMLElement>(null);
   const scrollMemoRef = useRef<Partial<Record<AppTab, number>>>({});
@@ -1412,7 +1514,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       onOpenSettings={() => requestTab("settings")}
       onUpdateAiConfig={updateAiConfig}
     >
-    <div className={`app ${sidebarCollapsed ? "is-collapsed" : ""}`} data-window={windowPlatform}>
+    <div className={`app ${sidebarCollapsed ? "is-collapsed" : ""}`} data-window={effectiveWindowPlatform}>
       <BrandSvgDefs />
       <a
         className="skip-link"
@@ -1466,10 +1568,8 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               <>
                 <Emblem kind={packEmblem} size="md" />
                 <span className="pack-switch-text">
-                  <span className="pack-switch-title">{pack.title}</span>
-                  <span className="pack-switch-sub">
-                    {pack.exams.length > 1 ? exam.title.replace(/^CompTIA\s+/i, "") : exam.code}
-                  </span>
+                  <span className="pack-switch-title">{shortPackTitle(pack.title)}</span>
+                  <span className="pack-switch-sub">{shortExamSubLabel(pack, exam)}</span>
                 </span>
                 <ChevronUpDownIcon size={12} className="pack-switch-chevron" />
               </>
@@ -1519,17 +1619,16 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     )}
                   </button>
                 );
-                return effectiveSidebarCollapsed ? (
+                return (
                   <Tooltip
                     key={id}
+                    disabled={!effectiveSidebarCollapsed}
                     content={count !== undefined ? `${label} (${count} due)` : label}
                     kbd={key ? `${MOD_GLYPH}${key}` : undefined}
                     placement="bottom"
                   >
                     {navButton}
                   </Tooltip>
-                ) : (
-                  navButton
                 );
               })}
             </div>
@@ -1537,18 +1636,14 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         </nav>
 
         <div className="sidebar-foot">
-          {effectiveSidebarCollapsed ? (
-            <Tooltip content={`${SETTINGS_ENTRY.label}: ${aiStatusLabel}`} kbd={`${MOD_GLYPH},`} placement="bottom">
-              {settingsBtn}
-            </Tooltip>
-          ) : (
-            settingsBtn
-          )}
-
-          <p className="license">
-            {pack.license}
-            {pack.certification.vendor === "CompTIA" ? " (Not affiliated with CompTIA)" : ""}
-          </p>
+          <Tooltip
+            disabled={!effectiveSidebarCollapsed}
+            content={`${SETTINGS_ENTRY.label}: ${aiStatusLabel}`}
+            kbd={`${MOD_GLYPH},`}
+            placement="bottom"
+          >
+            {settingsBtn}
+          </Tooltip>
         </div>
       </aside>
 
@@ -1623,6 +1718,24 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             {aiConfig.noAiMode && (
               <StatusBadge status="noai" label="No-AI mode" title="Global No-AI mode active" />
             )}
+            {import.meta.env.DEV && devSettings.showDevBanner && activeDevPreset && (
+              <button
+                type="button"
+                className="dev-toolbar-pill"
+                title="Open Developer settings"
+                onClick={() => requestTab("settings")}
+              >
+                <img
+                  src={activeDevPreset.src}
+                  alt=""
+                  width={14}
+                  height={14}
+                  className="dev-toolbar-icon"
+                  aria-hidden="true"
+                />
+                <span>{devSettings.windowTitleTag || "DEV"}</span>
+              </button>
+            )}
           </div>
 
           <button
@@ -1642,9 +1755,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
           </button>
 
           <ToolbarTutorToggle modGlyph={MOD_GLYPH} hidden={examActive} />
-          {windowPlatform === "windows" && (
+          {effectiveWindowPlatform === "windows" && (
             <Suspense fallback={null}>
-              <WindowsControls />
+              <WindowsControls previewOnly={!isTauriRuntime()} />
             </Suspense>
           )}
         </header>
@@ -1692,12 +1805,15 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               </div>
             )}
 
-            {storage?.fallbackReason && (
+            {(storage?.fallbackReason || (import.meta.env.DEV && devSettings.simulateStorageFallback)) && (
               <div className="k-errors" role="alert">
                 <strong>Local SQLite database unavailable.</strong>
                 <p style={{ margin: "4px 0 0" }}>
-                  Kenning fell back to temporary browser storage ({parseUserError(storage.fallbackReason).title}). Export a backup in AI &amp;
-                  privacy before closing so your progress is safe.
+                  Kenning fell back to temporary browser storage (
+                  {storage?.fallbackReason
+                    ? parseUserError(storage.fallbackReason).title
+                    : "Simulated SQLite fallback (Developer override)"}
+                  ). Export a backup in AI &amp; privacy before closing so your progress is safe.
                 </p>
               </div>
             )}
@@ -1968,6 +2084,23 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     onDetectedModels={(updates) =>
                       setDetectedModelsByProvider((prev) => ({ ...prev, ...updates }))
                     }
+                    devMode={import.meta.env.DEV}
+                    devSettings={devSettings}
+                    devPersistScope={devPersistScope}
+                    onUpdateDevSettings={updateDevSettings}
+                    onResetAllDevSettings={resetAllDevSettings}
+                    devIconSyncStatus={devIconSyncStatus}
+                    activePack={pack}
+                    devDiagnostics={{
+                      storageBackend: storage?.backend ?? "uninitialized",
+                      activePackTitle: pack.title,
+                      activeExamCode: exam.code,
+                      solvedCount,
+                      questionCount: examItems.length,
+                      dueCount,
+                      detectedPlatform: windowPlatform,
+                      effectivePlatform: effectiveWindowPlatform,
+                    }}
                   />
                 )}
               </Suspense>

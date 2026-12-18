@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_AI_CONFIG, type AIConfig, type ProviderId, type ProviderStatus } from "@kenning/ai";
 import { SettingsView } from "../src/SettingsView.tsx";
+import type { DevPersistScope, DevSettingsState } from "../src/devSettings.ts";
 import type { ResolvedTheme, ThemePreference } from "../src/theme.ts";
 
 const mocks = vi.hoisted(() => {
@@ -71,12 +72,16 @@ function Harness({
   initialTheme = "system",
   systemTheme = "light",
   onLatestTheme,
+  devMode,
+  onLatestDev,
 }: {
   initialConfig: AIConfig;
   onLatestConfig?: (cfg: AIConfig) => void;
   initialTheme?: ThemePreference;
   systemTheme?: ResolvedTheme;
   onLatestTheme?: (next: ThemePreference) => void;
+  devMode?: boolean;
+  onLatestDev?: (next: DevSettingsState, scope?: DevPersistScope) => void;
 }) {
   const [cfg, setCfg] = useState<AIConfig>(initialConfig);
   const [shortcuts, setShortcuts] = useState(true);
@@ -97,6 +102,8 @@ function Harness({
         setTheme(next);
         onLatestTheme?.(next);
       }}
+      devMode={devMode}
+      onUpdateDevSettings={onLatestDev}
     />
   );
 }
@@ -453,5 +460,35 @@ describe("SettingsView", () => {
     await user.click(pbqSwitch);
     expect(latest.allowLocalPbq).toBe(true);
     expect(pbqSwitch.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("hides the Developer tab when devMode is false and exposes icon and override controls when devMode is true", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Harness initialConfig={{ ...DEFAULT_AI_CONFIG }} devMode={false} />);
+    expect(screen.queryByRole("tab", { name: "Developer" })).toBeNull();
+    unmount();
+
+    render(<Harness initialConfig={{ ...DEFAULT_AI_CONFIG }} devMode={true} />);
+    const devTab = screen.getByRole("tab", { name: "Developer" });
+    await user.click(devTab);
+
+    expect(screen.getByRole("heading", { name: /App icon & window identity/i })).toBeTruthy();
+
+    const iconGroup = screen.getByRole("group", { name: "Kenning brand app icons" });
+    expect(within(iconGroup).getAllByRole("button")).toHaveLength(6);
+
+    const whiteOnGradientBtn = screen.getByRole("button", { name: /White K on Purple/i });
+    expect(whiteOnGradientBtn.getAttribute("aria-pressed")).toBe("false");
+    await user.click(whiteOnGradientBtn);
+    expect(whiteOnGradientBtn.getAttribute("aria-pressed")).toBe("true");
+
+    // Flip simulated updater override to "Available" and verify App & updates tab uses it.
+    const simGroup = screen.getByRole("radiogroup", { name: "Simulated updater result" });
+    await user.click(within(simGroup).getByRole("radio", { name: "Available" }));
+
+    await user.click(screen.getByRole("tab", { name: "App & updates" }));
+    await user.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText(/Kenning v99\.0\.0-dev available/i)).toBeTruthy();
+    expect(mocks.checkForAppUpdate).not.toHaveBeenCalled();
   });
 });
