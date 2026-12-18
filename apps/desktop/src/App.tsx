@@ -148,6 +148,24 @@ export type AppTab =
 /** The sidebar switcher picks a pack and one of its exams in one go. */
 const PACK_EXAM_SEP = "::";
 
+/** Drop trailing parenthetical exam codes (e.g. "Security+ (SY0-701)" -> "Security+") when the code sits below. */
+function shortPackTitle(title: string): string {
+  const stripped = title.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  return stripped || title;
+}
+
+/** Format the sidebar exam sub-label cleanly (e.g. "CompTIA A+ Core 1 (220-1201)" -> "Core 1 220-1201"). */
+function shortExamSubLabel(pack: Pack, exam: Pack["exams"][number]): string {
+  if (pack.exams.length <= 1) return exam.code;
+  const packShort = shortPackTitle(pack.title);
+  let label = exam.title.replace(/^CompTIA\s+/i, "").trim();
+  if (packShort && label.toLowerCase().startsWith(packShort.toLowerCase())) {
+    label = label.slice(packShort.length).trim();
+  }
+  label = label.replace(/\(([^)]+)\)/g, "$1").replace(/\s+/g, " ").trim();
+  return label || exam.code;
+}
+
 interface NavEntry {
   id: AppTab;
   label: string;
@@ -1550,10 +1568,8 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               <>
                 <Emblem kind={packEmblem} size="md" />
                 <span className="pack-switch-text">
-                  <span className="pack-switch-title">{pack.title}</span>
-                  <span className="pack-switch-sub">
-                    {pack.exams.length > 1 ? exam.title.replace(/^CompTIA\s+/i, "") : exam.code}
-                  </span>
+                  <span className="pack-switch-title">{shortPackTitle(pack.title)}</span>
+                  <span className="pack-switch-sub">{shortExamSubLabel(pack, exam)}</span>
                 </span>
                 <ChevronUpDownIcon size={12} className="pack-switch-chevron" />
               </>
@@ -1603,17 +1619,16 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     )}
                   </button>
                 );
-                return effectiveSidebarCollapsed ? (
+                return (
                   <Tooltip
                     key={id}
+                    disabled={!effectiveSidebarCollapsed}
                     content={count !== undefined ? `${label} (${count} due)` : label}
                     kbd={key ? `${MOD_GLYPH}${key}` : undefined}
                     placement="bottom"
                   >
                     {navButton}
                   </Tooltip>
-                ) : (
-                  navButton
                 );
               })}
             </div>
@@ -1621,18 +1636,14 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         </nav>
 
         <div className="sidebar-foot">
-          {effectiveSidebarCollapsed ? (
-            <Tooltip content={`${SETTINGS_ENTRY.label}: ${aiStatusLabel}`} kbd={`${MOD_GLYPH},`} placement="bottom">
-              {settingsBtn}
-            </Tooltip>
-          ) : (
-            settingsBtn
-          )}
-
-          <p className="license">
-            {pack.license}
-            {pack.certification.vendor === "CompTIA" ? " (Not affiliated with CompTIA)" : ""}
-          </p>
+          <Tooltip
+            disabled={!effectiveSidebarCollapsed}
+            content={`${SETTINGS_ENTRY.label}: ${aiStatusLabel}`}
+            kbd={`${MOD_GLYPH},`}
+            placement="bottom"
+          >
+            {settingsBtn}
+          </Tooltip>
         </div>
       </aside>
 

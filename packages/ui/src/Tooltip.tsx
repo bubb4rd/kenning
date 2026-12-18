@@ -23,12 +23,14 @@ export function Tooltip({
   content,
   kbd,
   placement = "bottom",
+  disabled = false,
   children,
 }: {
   content: React.ReactNode;
   /** Real shortcut for the anchored control, shown as a keycap after the label. */
   kbd?: string;
   placement?: "bottom" | "top";
+  disabled?: boolean;
   /** One element that accepts pointer and focus handlers. */
   children: React.ReactElement<AnchorProps>;
 }) {
@@ -88,7 +90,15 @@ export function Tooltip({
     return () => document.removeEventListener("keydown", onKey, true);
   }, [open, hideNow]);
 
-  useFloatingPosition(open, anchorRef, layerRef, { placement, align: "center", gap: 6, onAnchorLost: hideNow });
+  useEffect(() => {
+    if (disabled) hideNow();
+  }, [disabled, hideNow]);
+
+  useFloatingPosition(open && !disabled, anchorRef, layerRef, { placement, align: "center", gap: 6, onAnchorLost: hideNow });
+
+  if (disabled) {
+    return <>{children}</>;
+  }
 
   const p = children.props;
   const describedBy = [p["aria-describedby"], id].filter(Boolean).join(" ");
