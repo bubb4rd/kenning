@@ -247,7 +247,7 @@ fn nvm_node_bin_dirs(nvm_dir: &Path) -> Vec<PathBuf> {
     }
     versions.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.cmp(&a.0)));
 
-    if let Some(default_raw) = fs::read_to_string(nvm_dir.join("alias").join("default")).ok() {
+    if let Ok(default_raw) = fs::read_to_string(nvm_dir.join("alias").join("default")) {
         if let Some(target) = resolve_nvm_alias_target(nvm_dir, &default_raw) {
             if let Some(pos) = versions
                 .iter()
