@@ -1,3 +1,4 @@
+import type { VideoMark } from "./videoMarks.ts";
 import type {
   AnyResponse,
   ConceptMastery,
@@ -99,6 +100,9 @@ export interface SnapshotImportSummary {
  */
 export interface Repository {
   init(): Promise<void>;
+  listVideoMarks(packId: string, examCode: string): Promise<VideoMark[]>;
+  setVideoMark(mark: VideoMark): Promise<void>;
+  clearVideoMarks(): Promise<void>;
 
   upsertPack(pack: Pack): Promise<void>;
   deletePack(packId: string): Promise<void>;

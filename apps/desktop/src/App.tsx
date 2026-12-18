@@ -1899,6 +1899,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               >
                 {tab === "learn" && storage && (
                   <LearnView
+                    covered={paletteOpen || !!pendingNav}
                     key={`learn-${pack.id}-${exam.code}`}
                     pack={pack}
                     examCode={exam.code}

@@ -64,6 +64,25 @@ class SqlJsExecutor implements SqlExecutor {
 
 function runRepositoryContract(name: string, factory: () => Promise<Repository>) {
   describe(`${name} repository contract`, () => {
+    it("keeps video marks through backup and separates exams, resets and removal", async () => {
+      const repo = await factory();
+      await repo.init();
+      const mark = { packId: "multi", examCode: "one", objectiveId: "1.1", resourceId: "video",
+        clip: "clip", watched: true, saved: false };
+      await repo.setVideoMark(mark);
+      await repo.setVideoMark({ ...mark, examCode: "two", saved: true });
+      const backup = await repo.exportSnapshot!();
+      await repo.clearVideoMarks();
+      expect(await repo.listVideoMarks("multi", "two")).toEqual([]);
+      await repo.importSnapshot!(backup);
+      expect(await repo.listVideoMarks("multi", "one")).toEqual([mark]);
+      await repo.resetStudyProgress!({ packId: "multi", examCode: "one" });
+      expect(await repo.listVideoMarks("multi", "one")).toEqual([]);
+      expect(await repo.listVideoMarks("multi", "two")).toHaveLength(1);
+      await repo.deletePack("multi");
+      expect(await repo.listVideoMarks("multi", "two")).toEqual([]);
+    });
+
     it("upserts and retrieves packs idempotently", async () => {
       const repo = await factory();
       await repo.init();
@@ -1122,7 +1141,7 @@ describe("SqliteRepository migrations", () => {
     await repo.init();
 
     const versions = await exec.select<{ version: number }>(`SELECT version FROM schema_migrations ORDER BY version`);
-    expect(versions.map((v) => v.version)).toEqual([1, 2, 3]);
+    expect(versions.map((v) => v.version)).toEqual([1, 2, 3, 4]);
 
     // Redundant idx_concept_mastery_exam must not exist
     const indexes = await exec.select<{ name: string }>(
@@ -1162,7 +1181,7 @@ describe("SqliteRepository migrations", () => {
     await repo.init();
 
     const versions = await exec.select<{ version: number }>(`SELECT version FROM schema_migrations ORDER BY version`);
-    expect(versions.map((v) => v.version)).toEqual([1, 2, 3]);
+    expect(versions.map((v) => v.version)).toEqual([1, 2, 3, 4]);
 
     // Verify full v3 schema works end-to-end
     await repo.upsertPack(pack);

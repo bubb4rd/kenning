@@ -1,3 +1,4 @@
+import { validMarks, sameResource, type VideoMark } from "./videoMarks.ts";
 import {
   detectProbableSlip,
   extractMultiItemConcepts,
@@ -13,7 +14,7 @@ import {
   type ExamSession,
   type Grade,
   type ObjectiveMastery,
-  type Pack,
+  Pack,
   type ReviewCard,
 } from "@kenning/core";
 import type {
@@ -41,10 +42,12 @@ export interface MemorySnapshot {
   reviews: Record<string, ReviewCard>;
   examSessions: Record<string, ExamSession>;
   reports: ItemReport[];
+  videoMarks?: VideoMark[];
   bundledSync?: Record<string, BundledSyncEntry>;
 }
 
 interface MemoryState extends MemorySnapshot {
+  videoMarks: VideoMark[];
   conceptMastery: Record<string, ConceptMastery>;
 }
 
@@ -71,6 +74,7 @@ export class MemoryRepository implements Repository {
     reviews: {},
     examSessions: {},
     reports: [],
+    videoMarks: [],
     bundledSync: {},
   };
   private readonly store?: KeyValueStore;
@@ -102,6 +106,7 @@ export class MemoryRepository implements Repository {
         reviews: parsed.reviews ?? {},
         examSessions: parsed.examSessions ?? {},
         reports: parsed.reports ?? [],
+        videoMarks: validMarks(parsed.videoMarks),
         bundledSync: parsed.bundledSync ?? {},
       };
     } catch {
@@ -125,6 +130,7 @@ export class MemoryRepository implements Repository {
 
   async deletePack(packId: string): Promise<void> {
     delete this.state.packs[packId];
+    this.state.videoMarks = this.state.videoMarks.filter(m => m.packId !== packId);
     if (this.state.bundledSync) {
       delete this.state.bundledSync[packId];
     }
@@ -459,9 +465,15 @@ export class MemoryRepository implements Repository {
     if (partial.packs && typeof partial.packs === "object") {
       for (const [id, entry] of Object.entries(partial.packs)) {
         if (!entry?.pack) continue;
-        this.state.packs[id] = structuredClone(entry);
+        const parsed = Pack.safeParse(entry.pack);
+        if (!parsed.success || parsed.data.id !== id) continue;
+        this.state.packs[id] = { ...entry, pack: parsed.data };
         packs++;
       }
+    }
+    for (const mark of validMarks(partial.videoMarks)) {
+      this.state.videoMarks = this.state.videoMarks.filter(m => !sameResource(m, mark));
+      this.state.videoMarks.push({ ...mark });
     }
     if (Array.isArray(partial.responses)) {
       const existingIds = new Set(this.state.responses.map((r) => r.id));
@@ -516,7 +528,29 @@ export class MemoryRepository implements Repository {
     return { packs, responses, mastery, conceptMastery, reviews, examSessions, reports };
   }
 
+  async listVideoMarks(packId: string, examCode: string): Promise<VideoMark[]> {
+    return this.state.videoMarks.filter(m => m.packId === packId && m.examCode === examCode).map(m => ({ ...m }));
+  }
+
+  private commitMarks(videoMarks: VideoMark[]): void {
+    const next = { ...this.state, videoMarks };
+    this.store?.setItem(this.storageKey, JSON.stringify(next));
+    this.state = next;
+  }
+
+  async setVideoMark(mark: VideoMark): Promise<void> {
+    const marks = this.state.videoMarks.filter(m => !sameResource(m, mark));
+    if (mark.saved || mark.watched) marks.push({ ...mark });
+    this.commitMarks(marks);
+  }
+
+  async clearVideoMarks(): Promise<void> {
+    this.commitMarks([]);
+  }
+
   async resetStudyProgress(opts?: { packId?: string; examCode?: string }): Promise<void> {
+    this.state.videoMarks = this.state.videoMarks.filter(m =>
+      opts?.packId && (m.packId !== opts.packId || (opts.examCode && m.examCode !== opts.examCode)));
     if (opts?.packId && opts.examCode) {
       this.state.responses = this.state.responses.filter(
         (r) => !(r.packId === opts.packId && r.examCode === opts.examCode),

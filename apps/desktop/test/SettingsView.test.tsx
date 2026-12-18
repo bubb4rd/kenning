@@ -126,7 +126,7 @@ describe("SettingsView", () => {
 
     expect(screen.queryByRole("heading", { name: "Your providers" })).toBeNull();
     expect(screen.getByRole("heading", { name: /Connect an AI provider/i })).toBeTruthy();
-    expect(screen.getByText(/Nothing leaves this computer/i)).toBeTruthy();
+    expect(screen.getByText(/No AI data leaves this computer/i)).toBeTruthy();
   });
 
   it("detects mismatched API key prefix, switches to the matched vendor in 1 click, toggles eye visibility, handles 401 and 200, and requires 2-click delete confirmation", async () => {

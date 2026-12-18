@@ -1,3 +1,4 @@
+import { validMarks, type VideoMark } from "./videoMarks.ts";
 import {
   detectProbableSlip,
   EXAM_ELIGIBLE,
@@ -269,6 +270,7 @@ export class SqliteRepository implements Repository {
       await this.db.execute(`DELETE FROM objective WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM domain WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM blueprint WHERE pack_id = $1`, [packId]);
+      await this.db.execute(`DELETE FROM video_mark WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM response WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM mastery WHERE pack_id = $1`, [packId]);
       await this.db.execute(`DELETE FROM concept_mastery WHERE pack_id = $1`, [packId]);
@@ -1023,20 +1025,54 @@ export class SqliteRepository implements Repository {
     });
   }
 
+  private async readVideoMarks(scope?: [string, string]): Promise<VideoMark[]> {
+    const rows = await this.db.select<Omit<VideoMark, "watched" | "saved"> & { watched: number; saved: number }>(
+      `SELECT pack_id AS packId, exam_code AS examCode, objective_id AS objectiveId,
+        resource_id AS resourceId, clip, saved, watched FROM video_mark` +
+        (scope ? " WHERE pack_id = $1 AND exam_code = $2" : ""), scope ?? []);
+    return rows.map(row => ({ ...row, saved: !!row.saved, watched: !!row.watched }));
+  }
+
+  listVideoMarks(packId: string, examCode: string): Promise<VideoMark[]> {
+    return this.readVideoMarks([packId, examCode]);
+  }
+
+  private async writeVideoMark(m: VideoMark): Promise<void> {
+    const key = [m.packId, m.examCode, m.objectiveId, m.resourceId];
+    if (!m.saved && !m.watched) {
+      await this.db.execute(`DELETE FROM video_mark WHERE pack_id=$1 AND exam_code=$2 AND objective_id=$3 AND resource_id=$4`, key);
+      return;
+    }
+    await this.db.execute(
+      `INSERT OR REPLACE INTO video_mark (pack_id, exam_code, objective_id, resource_id, clip, saved, watched)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`, [...key, m.clip, Number(m.saved), Number(m.watched)]);
+  }
+
+  setVideoMark(mark: VideoMark): Promise<void> {
+    return this.serialize(() => this.writeVideoMark(mark));
+  }
+
+  clearVideoMarks(): Promise<void> {
+    return this.serialize(async () => { await this.db.execute("DELETE FROM video_mark"); });
+  }
+
   async resetStudyProgress(opts?: { packId?: string; examCode?: string }): Promise<void> {
     return this.serialize(async () => {
       if (opts?.packId && opts.examCode) {
+        await this.db.execute(`DELETE FROM video_mark WHERE pack_id = $1 AND exam_code = $2`, [opts.packId, opts.examCode]);
         await this.db.execute(`DELETE FROM response WHERE pack_id = $1 AND exam_code = $2`, [opts.packId, opts.examCode]);
         await this.db.execute(`DELETE FROM mastery WHERE pack_id = $1 AND exam_code = $2`, [opts.packId, opts.examCode]);
         await this.db.execute(`DELETE FROM concept_mastery WHERE pack_id = $1 AND exam_code = $2`, [opts.packId, opts.examCode]);
         await this.db.execute(`DELETE FROM exam_session WHERE pack_id = $1 AND exam_code = $2`, [opts.packId, opts.examCode]);
       } else if (opts?.packId) {
+        await this.db.execute(`DELETE FROM video_mark WHERE pack_id = $1`, [opts.packId]);
         await this.db.execute(`DELETE FROM response WHERE pack_id = $1`, [opts.packId]);
         await this.db.execute(`DELETE FROM mastery WHERE pack_id = $1`, [opts.packId]);
         await this.db.execute(`DELETE FROM concept_mastery WHERE pack_id = $1`, [opts.packId]);
         await this.db.execute(`DELETE FROM review_schedule WHERE pack_id = $1`, [opts.packId]);
         await this.db.execute(`DELETE FROM exam_session WHERE pack_id = $1`, [opts.packId]);
       } else {
+        await this.db.execute(`DELETE FROM video_mark`);
         await this.db.execute(`DELETE FROM response`);
         await this.db.execute(`DELETE FROM mastery`);
         await this.db.execute(`DELETE FROM concept_mastery`);
@@ -1217,6 +1253,7 @@ export class SqliteRepository implements Repository {
       examSessions,
       reports,
       bundledSync,
+      videoMarks: await this.readVideoMarks(),
     };
   }
 
@@ -1266,6 +1303,8 @@ export class SqliteRepository implements Repository {
         await this.upsertPackUnserialized(parsed.data, installedAt);
         counts.packs++;
       }
+
+      for (const mark of validMarks(snapshot.videoMarks)) await this.writeVideoMark(mark);
 
       const rawResponses = Array.isArray(snapshot.responses) ? snapshot.responses : [];
       const validResponses = rawResponses.filter(

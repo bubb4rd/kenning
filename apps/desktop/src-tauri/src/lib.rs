@@ -1,3 +1,4 @@
+mod learn;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::fs;
@@ -1804,7 +1805,12 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_sql::Builder::default().build())
-        .plugin(tauri_plugin_updater::Builder::new().build());
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                learn::dispose_player(None);
+            }
+        });
 
     #[cfg(debug_assertions)]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -1818,7 +1824,10 @@ pub fn run() {
         local_ai_fetch,
         set_window_zoom,
         set_dev_app_icon,
-        set_dev_window_title
+        set_dev_window_title,
+        learn::open_learn_link,
+        learn::show_lesson_player,
+        learn::close_lesson_player
     ]);
 
     #[cfg(not(debug_assertions))]
@@ -1831,7 +1840,10 @@ pub fn run() {
         detect_acp_agent,
         run_acp_agent,
         local_ai_fetch,
-        set_window_zoom
+        set_window_zoom,
+        learn::open_learn_link,
+        learn::show_lesson_player,
+        learn::close_lesson_player
     ]);
 
     builder

@@ -10,6 +10,9 @@ import {
   buildPackFromCsv,
   buildPackFromNotes,
   checkPack,
+  bundleFormat,
+  legacyPack,
+  readBundle,
   extractNoteOutline,
   extractUploadedDocument,
   isNoAiPack,
@@ -219,7 +222,7 @@ export function LibraryView({
     }
   };
 
-  const handleExportKpack = async (packToExport: Pack) => {
+  const handleExportKpack = async (packToExport: Pack, legacy = false) => {
     if (actionBusy) return;
     setError(null);
     setActionBusy(`export:${packToExport.id}`);
@@ -228,7 +231,7 @@ export function LibraryView({
       const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
       const sha256 = [...new Uint8Array(digestBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
       const bundle = {
-        format: "kenning.kpack.v1",
+        format: bundleFormat(packToExport),
         manifest: {
           id: packToExport.id,
           version: packToExport.version,
@@ -244,12 +247,12 @@ export function LibraryView({
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${packToExport.id}-${packToExport.version}.kpack`;
+      a.download = `${packToExport.id}-${packToExport.version}${legacy ? "-legacy" : ""}.kpack`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 5_000);
-      setStatus(`Exported ${packToExport.id}-${packToExport.version}.kpack (sha256 ${sha256.slice(0, 12)}…).`);
+      setStatus(`Exported ${a.download} (sha256 ${sha256.slice(0, 12)}…).`);
     } catch (err) {
       pushError(err, { id: "library-export-error", action: "Exporting pack" });
     } finally {
@@ -371,22 +374,15 @@ export function LibraryView({
       } else if (lower.endsWith(".kpack") || lower.endsWith(".json")) {
         const text = await file.text();
         const raw = JSON.parse(text) as Record<string, unknown>;
-        const isKpack = raw.format === "kenning.kpack.v1" && raw.pack;
-        if (isKpack) {
-          const manifest = raw.manifest as { sha256?: string } | undefined;
-          if (!manifest?.sha256 || typeof manifest.sha256 !== "string") {
-            throw new Error("Bundle integrity check failed: missing manifest SHA-256 digest.");
-          }
-          const payload = JSON.stringify(raw.pack);
-          const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
-          const actual = [...new Uint8Array(digestBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-          if (actual !== manifest.sha256) {
-            throw new Error(
-              `Bundle integrity check failed: expected SHA-256 ${manifest.sha256.slice(0, 12)}…, got ${actual.slice(0, 12)}….`,
-            );
-          }
+        let candidate: unknown = raw;
+        if (lower.endsWith(".kpack") || raw?.format !== undefined) {
+          const payload = JSON.stringify(raw?.pack);
+          const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+          const digest = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+          const result = readBundle(raw, digest);
+          if (!result.ok) throw new Error(result.errors.join("; "));
+          candidate = result.bundle.pack;
         }
-        const candidate = isKpack ? raw.pack : raw;
         const parsed = Pack.safeParse(candidate);
         if (!parsed.success) {
           throw new Error(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
@@ -532,6 +528,11 @@ export function LibraryView({
                   >
                     Export
                   </Button>
+                  {bundleFormat(p) === "kenning.kpack.v2" && (
+                    <Button variant="quiet" size="sm" onClick={() => void handleExportKpack(legacyPack(p), true)}>
+                      Export v1 without videos
+                    </Button>
+                  )}
                   {active ? (
                     <span className="pack-row-current">
                       <CheckCircleIcon size={14} /> Studying

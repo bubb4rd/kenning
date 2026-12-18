@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Pack } from "@kenning/core";
+import { legacyPack, Pack } from "@kenning/core";
 import raw from "../../../packs/secplus-701/pack.json";
 import rawAplus from "../../../packs/aplus/pack.json";
 import { createKpackBundle, verifyKpackBundle } from "../src/bundle.ts";
@@ -45,7 +45,13 @@ describe("packgen review", () => {
 describe("packgen bundle", () => {
   it("creates a verified .kpack bundle and detects tampering", () => {
     const bundle = createKpackBundle(pack);
-    expect(verifyKpackBundle(bundle).ok).toBe(true);
+    expect(bundle.format).toBe("kenning.kpack.v2");
+    expect(verifyKpackBundle(JSON.parse(JSON.stringify(bundle))).ok).toBe(true);
+    expect(verifyKpackBundle({ ...bundle, format: "kenning.kpack.v1" }).ok).toBe(false);
+    expect(verifyKpackBundle({ ...bundle, manifest: { ...bundle.manifest, id: "other" } }).ok).toBe(false);
+    const legacy = createKpackBundle(legacyPack(pack));
+    expect(legacy.format).toBe("kenning.kpack.v1");
+    expect(verifyKpackBundle(legacy).ok).toBe(true);
 
     const tampered = {
       ...bundle,

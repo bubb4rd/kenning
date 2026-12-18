@@ -216,4 +216,15 @@ export const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    version: 4,
+    name: "video_marks",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS video_mark (
+        pack_id TEXT NOT NULL, exam_code TEXT NOT NULL, objective_id TEXT NOT NULL,
+        resource_id TEXT NOT NULL, clip TEXT NOT NULL, saved INTEGER NOT NULL, watched INTEGER NOT NULL,
+        PRIMARY KEY (pack_id, exam_code, objective_id, resource_id)
+      )`,
+    ],
+  },
 ];

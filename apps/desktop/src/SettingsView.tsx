@@ -1,3 +1,4 @@
+import { VideoSettings } from "./LessonVideos.tsx";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   detectApiKeyProvider,
@@ -1024,7 +1025,7 @@ export function SettingsView({
     ? "No-AI mode is active"
     : activeEntry
       ? `Routing through ${activeEntry.shortName}`
-      : "Nothing leaves this computer";
+      : "No AI data leaves this computer";
 
   const heroSub = config.noAiMode
     ? "All AI network and CLI calls are blocked. Saved keys and switches stay intact."
@@ -2008,6 +2009,7 @@ export function SettingsView({
             </div>
 
             <div className="st-kv-list">
+              <VideoSettings repo={repo} />
               <div className="st-kv-row">
                 <div className="st-kv-left">
                   <span className="st-kv-icon is-emerald" aria-hidden="true">
