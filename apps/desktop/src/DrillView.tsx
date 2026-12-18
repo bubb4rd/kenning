@@ -39,11 +39,14 @@ import {
   Switch,
   TargetIcon,
   Tooltip,
+  useToast,
   type RetryActions,
 } from "@kenning/ui";
 import { objectiveGroups } from "./pickerOptions.tsx";
+import { AcronymChipsBar } from "./AcronymChipsBar.tsx";
 import { BrandGlyph } from "./ProviderBrandLogos.tsx";
 import { MASTERY_TARGET } from "./studyPlan.ts";
+import { ReportItemBar } from "./ReportItemBar.tsx";
 import { TutorActionBar } from "./tutor/TutorActionBar.tsx";
 import { useActiveTimer } from "./useActiveTimer.ts";
 import { useRephrase } from "./useRephrase.ts";
@@ -83,6 +86,7 @@ export function DrillView({
   repo,
   onGraded,
   onOpenSettings,
+  onOpenAcronym,
   singleKeyShortcuts = true,
 }: {
   pack: Pack;
@@ -96,9 +100,11 @@ export function DrillView({
   repo: Repository;
   onGraded: () => Promise<void>;
   onOpenSettings?: () => void;
+  onOpenAcronym?: (term: string) => void;
   singleKeyShortcuts?: boolean;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
+  const { pushError } = useToast();
   const examItems = useMemo(
     () => pack.items.filter((i) => primaryDomainForItem(exam, i) !== null),
     [pack, exam],
@@ -141,7 +147,8 @@ export function DrillView({
     () =>
       pickInitialDrillObjective(drillableObjectives, domainWeights, masteryByObjective, MASTERY_TARGET) ??
       drillableObjectives[0]?.id ??
-      exam.objectives[0]!.id,
+      exam.objectives[0]?.id ??
+      "",
   );
   const [autoVariant, setAutoVariant] = useState(true);
 
@@ -162,7 +169,7 @@ export function DrillView({
   const [overrideCard, setOverrideCard] = useState<DrillOverride | null>(null);
   const [retestQueue, setRetestQueue] = useState<DrillRetestEntry[]>([]);
   const [visitedSiblingIds, setVisitedSiblingIds] = useState<string[]>([]);
-  const rephrase = useRephrase(aiConfig, detectedModelsByProvider);
+  const rephrase = useRephrase(aiConfig, detectedModelsByProvider, { onOpenSettings });
   const activeTimer = useActiveTimer();
   const graspCardRef = useRef<HTMLElement>(null);
   const latestGradesRef = useRef(latestGrades);
@@ -389,17 +396,21 @@ export function DrillView({
   const handleGraded = async (g: Grade, response: AnyResponse, assist?: AttemptAssist) => {
     if (!currentItem || !activeBaseItem) return;
     const elapsedMs = activeTimer.getElapsedMs();
-    await repo.recordResponse({
-      pack,
-      examCode: exam.code,
-      item: activeBaseItem,
-      mode: "drill",
-      response,
-      grade: g,
-      elapsedMs,
-      hintUsed: assist?.hintOpened,
-      eliminatedCount: assist?.eliminatedCount,
-    });
+    try {
+      await repo.recordResponse({
+        pack,
+        examCode: exam.code,
+        item: activeBaseItem,
+        mode: "drill",
+        response,
+        grade: g,
+        elapsedMs,
+        hintUsed: assist?.hintOpened,
+        eliminatedCount: assist?.eliminatedCount,
+      });
+    } catch (err) {
+      pushError(err, { id: "save-progress-error", action: "Saving drill progress" });
+    }
     const nextStreak = g.correct ? stats.streak + 1 : 0;
     const nextRetestQueue = g.correct
       ? retestQueue.filter((entry) => entry.baseItem.id !== activeBaseItem.id)
@@ -809,6 +820,14 @@ export function DrillView({
             </section>
           )}
 
+          {!rephrase.isPending(activeBaseItem?.id) && lastAttempt?.itemId === currentItem.id && (
+            <AcronymChipsBar
+              pack={pack}
+              examCode={exam.code}
+              item={currentItem}
+              onOpenAcronym={onOpenAcronym}
+            />
+          )}
           {onOpenSettings && !rephrase.isPending(activeBaseItem?.id) && (
             <TutorActionBar
               item={currentItem}
@@ -819,6 +838,9 @@ export function DrillView({
               surfaceLabel="Drill"
               onOpenSettings={onOpenSettings}
             />
+          )}
+          {activeBaseItem && !rephrase.isPending(activeBaseItem.id) && (
+            <ReportItemBar repo={repo} packId={pack.id} itemId={activeBaseItem.id} />
           )}
         </section>
       ) : (

@@ -63,7 +63,7 @@ export interface GenerateFromNotesResult {
 export async function generateItemFromNotes(input: GenerateFromNotesInput): Promise<GenerateFromNotesResult> {
   if (IS_PBQ[input.type] && !input.provider.capabilities.allowPbq) {
     throw new AIPolicyError(
-      `Provider "${input.provider.name}" has PBQ generation disabled. Enable it in AI Settings or choose a standard MCQ/T/F type.`,
+      `Provider "${input.provider.name}" has PBQ generation disabled. Turn on "Allow PBQ generation" under Settings → AI & providers → ${input.provider.name}, or choose a standard MCQ/T/F type.`,
     );
   }
 
@@ -865,7 +865,7 @@ export async function rephraseItemForRetry(
   const targetType = item.type as RuntimeGeneratableType;
   if (IS_PBQ[targetType] && !provider.capabilities.allowPbq) {
     throw new AIPolicyError(
-      `Provider "${provider.name}" has PBQ generation disabled. Enable it in AI Settings to rephrase ${targetType} items.`,
+      `Provider "${provider.name}" has PBQ generation disabled. Turn on "Allow PBQ generation" under Settings → AI & providers → ${provider.name} to rephrase ${targetType} items.`,
     );
   }
 
@@ -926,6 +926,7 @@ export async function rephraseItemForRetry(
       objectives: item.objectives,
       concepts: item.concepts,
       difficulty: item.difficulty,
+      variantParams: undefined,
       provenance: {
         origin: item.provenance.origin,
         method: "ai_generated" as const,

@@ -27,6 +27,8 @@ export interface EvalOptions {
   noCache?: boolean;
   /** Custom cache directory (defaults to .cache/kenning-eval). */
   cacheDir?: string;
+  /** Number of items to evaluate concurrently during --solve (default 1). */
+  concurrency?: number;
 }
 
 export interface ChoiceOnlyStats {

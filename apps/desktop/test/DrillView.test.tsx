@@ -215,6 +215,34 @@ describe("DrillView", () => {
       view.unmount();
     }
   });
+
+  it("lets learners report a broken or ambiguous item directly from DrillView", async () => {
+    const user = userEvent.setup();
+    const pack = createTestPack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    render(
+      <DrillView
+        pack={pack}
+        examCode="TST-101"
+        masteries={[]}
+        latestGrades={{}}
+        historyReady={true}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Report an issue with this item/i }));
+    await user.type(screen.getByLabelText("Issue details"), "Typo in choice B");
+    await user.click(screen.getByRole("button", { name: "Save report" }));
+
+    const reports = await repo.listItemReports(pack.id);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]!.note).toBe("Typo in choice B");
+  });
 });
 
 

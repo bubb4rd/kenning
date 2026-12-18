@@ -2,12 +2,18 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use url::Url;
+
+const LOCAL_HTTP_MAX_BYTES: usize = 16 * 1024 * 1024;
+const MIN_WINDOW_ZOOM: f64 = 0.85;
+const MAX_WINDOW_ZOOM: f64 = 1.5;
 
 const KEYCHAIN_SERVICE: &str = "app.kenning.desktop";
 const DETECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -319,11 +325,18 @@ fn build_augmented_paths(
 
 /// Builds an augmented PATH string so GUI-launched apps on macOS/Linux still find
 /// CLI tools installed via Homebrew, Cargo, ~/.local/bin, nvm, fnm, volta, mise, or login shell.
+fn user_home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .filter(|v| !v.is_empty())
+        .or_else(|| std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()))
+        .map(PathBuf::from)
+}
+
 fn augmented_path() -> Option<std::ffi::OsString> {
     #[cfg(unix)]
     {
         let existing = std::env::var_os("PATH");
-        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let home = user_home_dir();
         let nvm_dir = std::env::var_os("NVM_DIR")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from);
@@ -337,7 +350,27 @@ fn augmented_path() -> Option<std::ffi::OsString> {
     }
     #[cfg(not(unix))]
     {
-        std::env::var_os("PATH")
+        let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+            .map(|p| std::env::split_paths(&p).collect())
+            .unwrap_or_default();
+        let mut extras = Vec::new();
+        if let Some(appdata) = std::env::var_os("APPDATA").filter(|v| !v.is_empty()) {
+            extras.push(PathBuf::from(appdata).join("npm"));
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+            extras.push(PathBuf::from(&local).join("Programs"));
+            extras.push(PathBuf::from(local).join("Microsoft").join("WinGet").join("Links"));
+        }
+        if let Some(home) = user_home_dir() {
+            extras.push(home.join(".cargo").join("bin"));
+            extras.push(home.join(".local").join("bin"));
+        }
+        for dir in extras {
+            if !dirs.iter().any(|d| d == &dir) && dir.is_dir() {
+                dirs.push(dir);
+            }
+        }
+        std::env::join_paths(dirs).ok()
     }
 }
 
@@ -389,6 +422,12 @@ fn command_with_path(bin: &str) -> Command {
         Some(exe) => Command::new(exe),
         None => Command::new(bin),
     };
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
     if let Some(path) = augmented_path() {
         // Put the resolved binary's directory first so `#!/usr/bin/env node` scripts
         // (such as nvm-installed CLIs) pick the matching sibling runtime.
@@ -409,6 +448,51 @@ fn command_with_path(bin: &str) -> Command {
     cmd
 }
 
+const MAX_CMD_STDOUT_BYTES: usize = 16 * 1024 * 1024;
+const MAX_CMD_STDERR_BYTES: usize = 64 * 1024;
+
+fn read_pipe_capped(mut pipe: impl Read, max_bytes: usize) -> Vec<u8> {
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 4096];
+    while let Ok(n) = pipe.read(&mut chunk) {
+        if n == 0 {
+            break;
+        }
+        if buf.len() < max_bytes {
+            let keep = (max_bytes - buf.len()).min(n);
+            buf.extend_from_slice(&chunk[..keep]);
+        }
+    }
+    buf
+}
+
+fn isolate_process_group(cmd: &mut Command) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = cmd;
+    }
+}
+
+fn kill_child_tree(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        let pgid = format!("-{}", child.id());
+        let _ = Command::new("/bin/kill")
+            .args(["-9", &pgid])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 struct CommandOutput {
     status: ExitStatus,
     stdout: Vec<u8>,
@@ -416,28 +500,21 @@ struct CommandOutput {
 }
 
 fn run_command_with_timeout(mut cmd: Command, timeout: Duration) -> Result<CommandOutput, String> {
+    isolate_process_group(&mut cmd);
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
 
-    let mut stdout_pipe = child
+    let stdout_pipe = child
         .stdout
         .take()
         .ok_or_else(|| "Failed to capture stdout".to_string())?;
-    let mut stderr_pipe = child
+    let stderr_pipe = child
         .stderr
         .take()
         .ok_or_else(|| "Failed to capture stderr".to_string())?;
 
-    let stdout_handle = thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stdout_pipe.read_to_end(&mut buf);
-        buf
-    });
-    let stderr_handle = thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stderr_pipe.read_to_end(&mut buf);
-        buf
-    });
+    let stdout_handle = thread::spawn(move || read_pipe_capped(stdout_pipe, MAX_CMD_STDOUT_BYTES));
+    let stderr_handle = thread::spawn(move || read_pipe_capped(stderr_pipe, MAX_CMD_STDERR_BYTES));
 
     let deadline = Instant::now() + timeout;
     let status = loop {
@@ -445,8 +522,7 @@ fn run_command_with_timeout(mut cmd: Command, timeout: Duration) -> Result<Comma
             Ok(Some(status)) => break status,
             Ok(None) => {
                 if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    kill_child_tree(&mut child);
                     let _ = stdout_handle.join();
                     let _ = stderr_handle.join();
                     return Err(format!(
@@ -457,8 +533,7 @@ fn run_command_with_timeout(mut cmd: Command, timeout: Duration) -> Result<Comma
                 thread::sleep(Duration::from_millis(25));
             }
             Err(e) => {
-                let _ = child.kill();
-                let _ = child.wait();
+                kill_child_tree(&mut child);
                 let _ = stdout_handle.join();
                 let _ = stderr_handle.join();
                 return Err(e.to_string());
@@ -633,7 +708,7 @@ fn parse_claude_model_catalog(
 }
 
 fn detect_claude_cli_models() -> Vec<DetectedModel> {
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+    let Some(home) = user_home_dir() else {
         return Vec::new();
     };
     let claude_dir = home.join(".claude");
@@ -785,7 +860,7 @@ fn parse_codex_models_cache(
 }
 
 fn detect_codex_cli_models() -> Vec<DetectedModel> {
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+    let Some(home) = user_home_dir() else {
         return Vec::new();
     };
     let codex_dir = home.join(".codex");
@@ -991,7 +1066,7 @@ fn run_cli_bridge_sync(
             if let Some(m) = resolved_model {
                 c.args(["--model", m]);
             }
-            c.arg(prompt);
+            c.arg("--").arg(prompt);
             c
         }
         "antigravity-cli" => {
@@ -1208,7 +1283,10 @@ fn read_acp_response(
                         .get("sessionUpdate")
                         .and_then(|v| v.as_str())
                         .unwrap_or("agent_message_chunk");
-                    if kind.contains("agent_message") || kind.contains("chunk") {
+                    if !kind.contains("thought")
+                        && !kind.contains("reasoning")
+                        && (kind.contains("agent_message") || kind.contains("chunk"))
+                    {
                         collected_text.push_str(&extract_acp_text(update));
                     }
                 }
@@ -1278,6 +1356,7 @@ fn run_acp_agent_sync(command: &str, prompt: &str) -> Result<String, String> {
     let sandbox = SandboxDir::new("kenning-acp")?;
 
     let mut cmd = command_with_path(&bin);
+    isolate_process_group(&mut cmd);
     cmd.args(&args)
         .current_dir(sandbox.path())
         .stdin(Stdio::piped())
@@ -1393,8 +1472,8 @@ fn run_acp_agent_sync(command: &str, prompt: &str) -> Result<String, String> {
         Ok(collected)
     })();
 
-    let _ = child.kill();
-    let _ = child.wait();
+    drop(rx);
+    kill_child_tree(&mut child);
     if let Some(h) = stdout_handle {
         let _ = h.join();
     }
@@ -1407,6 +1486,159 @@ fn run_acp_agent_sync(command: &str, prompt: &str) -> Result<String, String> {
         Err(err) if !stderr_tail.is_empty() => Err(format!("{err} (stderr: {stderr_tail})")),
         Err(err) => Err(err),
     }
+}
+
+#[derive(Serialize)]
+struct LocalHttpResponse {
+    status: u16,
+    body: String,
+}
+
+fn is_allowed_local_ipv4(ip: Ipv4Addr) -> bool {
+    let octets = ip.octets();
+    // Loopback (127.0.0.0/8), RFC 1918 private, Link-local (169.254.0.0/16),
+    // and Carrier-Grade NAT / Tailscale (100.64.0.0/10: 100.64.0.0 - 100.127.255.255).
+    ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || (octets[0] == 100 && (64..=127).contains(&octets[1]))
+}
+
+fn is_allowed_local_ipv6(ip: Ipv6Addr) -> bool {
+    let seg0 = ip.segments()[0];
+    // Loopback (::1), Unique Local (fc00::/7 — includes Tailscale fd7a:115c:a1e0::/48),
+    // and Link-local (fe80::/10).
+    ip.is_loopback()
+        || (seg0 & 0xfe00) == 0xfc00
+        || (seg0 & 0xffc0) == 0xfe80
+        || ip.to_ipv4_mapped().is_some_and(is_allowed_local_ipv4)
+}
+
+fn is_allowed_local_hostname(host: &str) -> bool {
+    let h = host.trim_end_matches('.').to_ascii_lowercase();
+    if h.is_empty() {
+        return false;
+    }
+    if h == "localhost"
+        || h.ends_with(".localhost")
+        || h.ends_with(".ts.net")
+        || h.ends_with(".local")
+        || h.ends_with(".lan")
+        || h.ends_with(".home")
+        || h.ends_with(".home.arpa")
+        || h.ends_with(".internal")
+    {
+        return true;
+    }
+    // Single-label hostnames (e.g., Tailscale MagicDNS short names like `gpu-box` or LAN hostnames)
+    !h.contains('.')
+        && h.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn validate_local_ai_url(raw: &str) -> Result<Url, String> {
+    let trimmed = raw.trim();
+    let parsed = Url::parse(trimmed).map_err(|_| format!("Invalid server URL: {trimmed}"))?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        other => return Err(format!("Unsupported URL scheme '{other}'. Use http:// or https://.")),
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("Server URL cannot embed credentials.".into());
+    }
+    let host = parsed
+        .host()
+        .ok_or_else(|| "Server URL is missing a hostname or IP address.".to_string())?;
+    let allowed = match host {
+        url::Host::Ipv4(ip) => is_allowed_local_ipv4(ip),
+        url::Host::Ipv6(ip) => is_allowed_local_ipv6(ip),
+        url::Host::Domain(domain) => {
+            if let Ok(ip) = domain.parse::<IpAddr>() {
+                match ip {
+                    IpAddr::V4(v4) => is_allowed_local_ipv4(v4),
+                    IpAddr::V6(v6) => is_allowed_local_ipv6(v6),
+                }
+            } else {
+                is_allowed_local_hostname(domain)
+            }
+        }
+    };
+    if !allowed {
+        return Err(
+            "Local AI server URLs must target localhost, a private LAN IP, or a Tailscale host (100.64.0.0/10, *.ts.net, or MagicDNS hostname)."
+                .into(),
+        );
+    }
+    Ok(parsed)
+}
+
+fn build_local_ai_client(timeout: Duration) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(timeout)
+        .build()
+        .map_err(|e| format!("Failed to initialize HTTP client: {e}"))
+}
+
+#[tauri::command]
+async fn local_ai_fetch(
+    url: String,
+    method: Option<String>,
+    body: Option<String>,
+    timeout_ms: Option<u64>,
+) -> Result<LocalHttpResponse, String> {
+    let parsed = validate_local_ai_url(&url)?;
+    let verb = method
+        .as_deref()
+        .unwrap_or("GET")
+        .trim()
+        .to_ascii_uppercase();
+    let http_method = match verb.as_str() {
+        "GET" => reqwest::Method::GET,
+        "POST" => reqwest::Method::POST,
+        other => return Err(format!("Unsupported HTTP method for local AI server: {other}")),
+    };
+    let timeout = Duration::from_millis(timeout_ms.unwrap_or(30_000).clamp(500, 180_000));
+    let client = build_local_ai_client(timeout)?;
+
+    let mut req = client.request(http_method, parsed);
+    if let Some(payload) = body {
+        req = req
+            .header("content-type", "application/json")
+            .body(payload);
+    }
+
+    let res = req
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach local AI server: {e}"))?;
+    let status = res.status().as_u16();
+    let bytes = res
+        .bytes()
+        .await
+        .map_err(|e| format!("Failed reading local AI response: {e}"))?;
+    if bytes.len() > LOCAL_HTTP_MAX_BYTES {
+        return Err("Local AI server response exceeded the 16 MB limit.".into());
+    }
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    Ok(LocalHttpResponse { status, body: text })
+}
+
+fn clamp_window_zoom(scale: f64) -> f64 {
+    if !scale.is_finite() {
+        return 1.0;
+    }
+    scale.clamp(MIN_WINDOW_ZOOM, MAX_WINDOW_ZOOM)
+}
+
+#[tauri::command]
+fn set_window_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<f64, String> {
+    let clamped = clamp_window_zoom(scale);
+    window
+        .set_zoom(clamped)
+        .map_err(|e| format!("Could not update interface zoom: {e}"))?;
+    Ok(clamped)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1434,7 +1666,9 @@ pub fn run() {
             detect_cli_bridge,
             run_cli_bridge,
             detect_acp_agent,
-            run_acp_agent
+            run_acp_agent,
+            local_ai_fetch,
+            set_window_zoom
         ])
         .run(context)
         .expect("error while running Kenning");
@@ -1443,6 +1677,73 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_ai_url_allows_loopback_lan_and_tailscale_and_rejects_public_hosts() {
+        assert!(validate_local_ai_url("http://localhost:11434/api/tags").is_ok());
+        assert!(validate_local_ai_url("http://127.0.0.1:1234/v1/models").is_ok());
+        assert!(validate_local_ai_url("http://[::1]:11434/api/tags").is_ok());
+        assert!(validate_local_ai_url("http://100.88.42.7:11434/api/tags").is_ok());
+        assert!(validate_local_ai_url("https://gpu-box.tail9c1a.ts.net/api/chat").is_ok());
+        assert!(validate_local_ai_url("http://mac-studio:11434/api/tags").is_ok());
+        assert!(validate_local_ai_url("http://192.168.1.50:11434/api/tags").is_ok());
+        assert!(validate_local_ai_url("http://[fd7a:115c:a1e0::42]:11434/api/tags").is_ok());
+
+        assert!(validate_local_ai_url("https://example.com/api/tags").is_err());
+        assert!(validate_local_ai_url("http://8.8.8.8:11434/api/tags").is_err());
+        assert!(validate_local_ai_url("http://100.128.0.1:11434/api/tags").is_err());
+        assert!(validate_local_ai_url("file:///etc/passwd").is_err());
+        assert!(validate_local_ai_url("http://user:pass@localhost:11434/api/tags").is_err());
+    }
+
+    #[test]
+    fn local_ai_http_client_builds_without_panicking() {
+        assert!(build_local_ai_client(Duration::from_secs(5)).is_ok());
+        // Exercise both http:// and https:// paths end-to-end inside Tauri's async runtime
+        // to ensure TLS / rustls crypto provider initialization never panics.
+        let http_res = tauri::async_runtime::block_on(local_ai_fetch(
+            "http://127.0.0.1:1/api/tags".into(),
+            Some("GET".into()),
+            None,
+            Some(500),
+        ));
+        assert!(http_res.is_err());
+
+        // Bind a live loopback listener (when permitted by the test environment) so HTTPS
+        // reaches TLS ClientHello/handshake and verifies no rustls CryptoProvider panic.
+        if let Ok(listener) = std::net::TcpListener::bind("127.0.0.1:0") {
+            let port = listener.local_addr().unwrap().port();
+            let _ = listener.set_nonblocking(true);
+            let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let done_bg = done.clone();
+            let accept_thread = std::thread::spawn(move || {
+                let deadline = std::time::Instant::now() + Duration::from_secs(2);
+                while !done_bg.load(std::sync::atomic::Ordering::Relaxed)
+                    && std::time::Instant::now() < deadline
+                {
+                    match listener.accept() {
+                        Ok((stream, _)) => {
+                            drop(stream);
+                            break;
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            std::thread::sleep(Duration::from_millis(10));
+                        }
+                        Err(_) => break,
+                    }
+                }
+            });
+            let https_res = tauri::async_runtime::block_on(local_ai_fetch(
+                format!("https://127.0.0.1:{port}/api/tags"),
+                Some("GET".into()),
+                None,
+                Some(1_000),
+            ));
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            let _ = accept_thread.join();
+            assert!(https_res.is_err());
+        }
+    }
 
     #[test]
     fn cli_model_sanitization_allows_aliases_and_rejects_flags() {
@@ -1712,6 +2013,16 @@ ERROR: {\"type\":\"error\",\"error\":{\"message\":\"Invalid schema for response_
             .position(|p| p == &nvm_dir.join("versions/node/v24.22.3/bin"))
             .unwrap();
         assert!(pos_default < pos_v24, "nvm default alias should precede other node versions");
+    }
+
+    #[test]
+    fn clamps_window_zoom_within_safe_bounds() {
+        assert_eq!(clamp_window_zoom(1.0), 1.0);
+        assert_eq!(clamp_window_zoom(1.25), 1.25);
+        assert_eq!(clamp_window_zoom(0.2), MIN_WINDOW_ZOOM);
+        assert_eq!(clamp_window_zoom(4.0), MAX_WINDOW_ZOOM);
+        assert_eq!(clamp_window_zoom(f64::NAN), 1.0);
+        assert_eq!(clamp_window_zoom(f64::INFINITY), 1.0);
     }
 }
 

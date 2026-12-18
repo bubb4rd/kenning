@@ -15,3 +15,4 @@ export * from "./drill.ts";
 export * from "./practice.ts";
 export * from "./learnerProfile.ts";
 export * from "./adaptivePolicy.ts";
+export * from "./acronyms.ts";

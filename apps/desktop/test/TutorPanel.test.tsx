@@ -570,4 +570,76 @@ describe("AI Study Tutor (TutorActionBar + Docked TutorPanel)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("hides prior post-answer tutor messages when an item returns to an unanswered state and excludes un-opted-in bridges", async () => {
+    const missGrade = grade(mcq, { choice: wrongChoice.id });
+    const liveConfig = {
+      ...DEFAULT_AI_CONFIG,
+      activeProviderId: "anthropic-api" as const,
+      configuredProviders: { "anthropic-api": true },
+      models: { "anthropic-api": "claude-sonnet-4-5" },
+    };
+
+    const { rerender } = render(
+      <TutorProvider
+        aiConfig={DEFAULT_AI_CONFIG}
+        examActive={false}
+        onOpenSettings={vi.fn()}
+      >
+        <TutorActionBar
+          item={mcq}
+          aiConfig={DEFAULT_AI_CONFIG}
+          lastGrade={missGrade}
+          lastResponse={{ choice: wrongChoice.id }}
+          surfaceLabel="Practice"
+        />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Ask tutor/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Try interactive preview/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Why isn't [A-H] right\?/i })[0]!);
+    await waitFor(() => {
+      expect(screen.getByText("Your pick")).toBeTruthy();
+    });
+
+    // Return the same item to an unanswered state (e.g. Retry shuffled or Review): prior answer-leaking messages stay hidden.
+    rerender(
+      <TutorProvider
+        aiConfig={DEFAULT_AI_CONFIG}
+        examActive={false}
+        onOpenSettings={vi.fn()}
+      >
+        <TutorActionBar
+          item={mcq}
+          aiConfig={DEFAULT_AI_CONFIG}
+          lastGrade={null}
+          lastResponse={null}
+          surfaceLabel="Review"
+        />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+
+    expect(screen.queryByText("Your pick")).toBeNull();
+    expect(screen.getByText(/Spoiler-safe · Unanswered/i)).toBeTruthy();
+
+    // Un-opted-in CLI bridges with detected models must not appear in the Tutor model switcher.
+    rerender(
+      <TutorProvider
+        aiConfig={liveConfig}
+        detectedModelsByProvider={{
+          "claude-cli": [{ id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6" }],
+        }}
+        examActive={false}
+        onOpenSettings={vi.fn()}
+      >
+        <TutorActionBar item={mcq} aiConfig={liveConfig} surfaceLabel="Practice" />
+        <TutorPanel />
+      </TutorProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Switch AI model/i }));
+    expect(screen.queryByRole("option", { name: /Claude Sonnet 4\.6/i })).toBeNull();
+  });
 });

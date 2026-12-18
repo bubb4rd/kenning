@@ -11,6 +11,7 @@ import {
   type ProviderId,
 } from "@kenning/ai";
 import { formatAiModelAttribution, type Item } from "@kenning/core";
+import { useToast } from "@kenning/ui";
 import { buildProvider, loadDetectedModelsCache } from "./aiRuntime.ts";
 import { inferModelBrand } from "./ProviderBrandLogos.tsx";
 
@@ -78,8 +79,12 @@ export interface RephraseController {
 export function useRephrase(
   aiConfig: AIConfig,
   detectedModelsByProvider?: Partial<Record<ProviderId, DetectedModelEntry[]>>,
+  options?: { onOpenSettings?: () => void },
 ): RephraseController {
   const [state, setState] = useState<RephraseState>(IDLE);
+  const { pushError, dismissToast } = useToast();
+  const onOpenSettingsRef = useRef(options?.onOpenSettings);
+  onOpenSettingsRef.current = options?.onOpenSettings;
   const tokenRef = useRef(0);
   const historyRef = useRef<{ baseId: string; items: Item[] } | null>(null);
 
@@ -135,8 +140,9 @@ export function useRephrase(
   const reset = useCallback(() => {
     tokenRef.current += 1;
     historyRef.current = null;
+    dismissToast("rephrase-error");
     setState((prev) => (prev === IDLE ? prev : IDLE));
-  }, []);
+  }, [dismissToast]);
 
   const cancel = useCallback(() => {
     tokenRef.current += 1;
@@ -216,10 +222,27 @@ export function useRephrase(
             : typeof err === "string" && err.trim()
               ? err.trim()
               : "Could not rephrase this item.";
-        setState((prev) => ({ ...prev, pendingId: null, error: { baseId: trackId, message } }));
+        const openSettings = onOpenSettingsRef.current;
+        const toastId = pushError(err, {
+          id: "rephrase-error",
+          action: "AI rephrase",
+          providerName: metaSnapshot.modelLabel ?? metaSnapshot.providerLabel ?? undefined,
+          actions: [
+            {
+              label: "Retry",
+              onClick: () => void request(baseItem, onApplied, baseId, presentedItem),
+            },
+            ...(openSettings ? [{ label: "AI settings", onClick: openSettings }] : []),
+          ],
+        });
+        setState((prev) => ({
+          ...prev,
+          pendingId: null,
+          error: toastId ? null : { baseId: trackId, message },
+        }));
       }
     },
-    [providerId],
+    [providerId, pushError],
   );
 
   return {

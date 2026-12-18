@@ -183,7 +183,7 @@ export function gradeToRating(
     if (conf === "easy") return 4;
   }
   if (!grade.correct) {
-    return grade.score >= 0.5 ? 2 : 1;
+    return grade.score >= 0.75 ? 2 : 1;
   }
 
   const assist = options?.assist;
@@ -222,37 +222,46 @@ export function scheduleReview(
   nowIso = new Date().toISOString(),
   options: ScheduleReviewOptions = {},
 ): ReviewCard {
-  const nowMs = Date.parse(nowIso);
+  const parsedNow = Date.parse(nowIso);
+  const nowMs = Number.isFinite(parsedNow) ? parsedNow : Date.now();
+  const safeNowIso = Number.isFinite(parsedNow) ? nowIso : new Date(nowMs).toISOString();
   let stability = current?.stability ?? 0;
   let difficulty = current?.difficulty ?? 5;
   let reps = current?.reps ?? 0;
   let lapses = current?.lapses ?? 0;
 
-  if (!current || reps === 0) {
-    // Initial review
-    const initStability: Record<ReviewRating, number> = { 1: 0.25, 2: 0.5, 3: 1.5, 4: 4.0 };
-    const initDifficulty: Record<ReviewRating, number> = { 1: 7.2, 2: 6.2, 3: 5.0, 4: 3.8 };
+  const initStability: Record<ReviewRating, number> = { 1: 0.25, 2: 0.5, 3: 1.5, 4: 4.0 };
+  const initDifficulty: Record<ReviewRating, number> = { 1: 7.2, 2: 6.2, 3: 5.0, 4: 3.8 };
+
+  if (!current) {
+    // Brand-new card: initialize stability, difficulty, and lapse count.
     stability = initStability[rating];
     difficulty = initDifficulty[rating];
     reps = rating === 1 ? 0 : 1;
     lapses = rating === 1 ? 1 : 0;
   } else if (rating === 1) {
-    if (options.isSlip) {
+    if (reps > 0 && options.isSlip) {
       // Probable slip on a high-stability item: verify quickly (15m) without destroying stability.
       stability = Math.max(1.0, stability * 0.6);
       difficulty = Math.min(10, difficulty + 0.25);
     } else {
-      // Real lapse: shrink stability and re-queue soon
+      // Real lapse (including repeated misses before first successful recall): accumulate lapses and difficulty.
       lapses += 1;
       stability = Math.max(0.25, stability * 0.35);
       difficulty = Math.min(10, difficulty + 0.8);
     }
+  } else if (reps === 0) {
+    // First successful recall after one or more initial misses: preserve lapse history and difficulty.
+    reps = 1;
+    const lapsePenalty = Math.max(0.5, 1 - lapses * 0.15);
+    stability = Math.max(0.4, initStability[rating] * lapsePenalty);
+    difficulty = Math.min(10, Math.max(1, difficulty + (rating === 2 ? 0.2 : rating === 4 ? -0.35 : -0.1)));
   } else {
     // Recall success (Hard / Good / Easy)
     reps += 1;
     const prevMs = Date.parse(current.updatedAt);
     const elapsedDays =
-      Number.isFinite(nowMs) && Number.isFinite(prevMs)
+      Number.isFinite(prevMs)
         ? Math.max(0.1, (nowMs - prevMs) / MS_PER_DAY)
         : 0.1;
     const retrievability = Math.exp(-elapsedDays / Math.max(0.25, stability));
@@ -276,7 +285,7 @@ export function scheduleReview(
     difficulty: Number(difficulty.toFixed(2)),
     reps,
     lapses,
-    updatedAt: nowIso,
+    updatedAt: safeNowIso,
   };
 }
 

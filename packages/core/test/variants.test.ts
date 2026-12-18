@@ -152,6 +152,72 @@ describe("parameterized No-AI variations engine", () => {
     expect(grade(saVar, { text: "30" }).correct).toBe(true);
   });
 
+  it("preserves non-octet-aligned supernet CIDRs, avoids double-mutating variantParams, and tolerates missing requiredCommands", () => {
+    const supernetFw: ItemOf<"pbq.firewall"> = {
+      id: "fw-supernet-23-test",
+      type: "pbq.firewall",
+      objectives: ["4.1"],
+      concepts: ["firewall-rules", "cidr"],
+      difficulty: 0.6,
+      provenance: { origin: "kenning_curated", method: "human" },
+      scenario: "Allow HTTPS from internal staff subnet 192.168.10.0/23 to web server 192.168.10.50.",
+      topology: {
+        zones: [{ name: "Staff", cidr: "192.168.10.0/23" }],
+      },
+      editor: { maxRules: 3, defaultPolicy: "deny" },
+      scoring: "fraction_of_tests_passed",
+      tests: [
+        { src: "192.168.11.20", dst: "192.168.10.50", port: 443, proto: "tcp", expect: "allow" },
+        { src: "192.168.11.20", dst: "192.168.10.50", port: 22, proto: "tcp", expect: "deny" },
+      ],
+      referenceSolution: [
+        { action: "allow", src: "192.168.10.0/23", dst: "192.168.10.50", port: "443", proto: "tcp" },
+      ],
+      explanation: "Permit TCP 443 from 192.168.10.0/23 to 192.168.10.50.",
+    };
+    const fwVar = createItemVariant(supernetFw, 555);
+    expect(fwVar.referenceSolution[0]!.src).toBe("192.168.10.0/23");
+    expect(fwVar.referenceSolution[0]!.dst).toBe("192.168.10.50");
+    expect(grade(fwVar, { rules: fwVar.referenceSolution }).score).toBe(1);
+
+    const paramIpItem: ItemOf<"mcq.single"> = {
+      id: "mcq-param-no-double-reroll",
+      type: "mcq.single",
+      objectives: ["2.1"],
+      concepts: ["routing"],
+      difficulty: 0.5,
+      provenance: { origin: "kenning_curated", method: "human" },
+      stem: "Packet is sent to 10.40.12.45 on subnet 10.40.12.0/24.",
+      choices: [
+        { id: "a", text: "Match 10.40.12.0/24", why: "Exact subnet match." },
+        { id: "b", text: "Drop packet", why: "Wrong." },
+      ],
+      answer: "a",
+      explanation: "10.40.12.45 matches 10.40.12.0/24.",
+      variantParams: [{ "10.40.12.45": "172.20.5.33", "10.40.12.0/24": "172.20.5.0/24" }],
+    };
+    const paramVar = createItemVariant(paramIpItem, 99);
+    // Exact author-supplied replacement should not be re-rolled a second time
+    expect(paramVar.stem).toBe("Packet is sent to 172.20.5.33 on subnet 172.20.5.0/24.");
+
+    const rawTerm = {
+      id: "term-missing-req-cmds",
+      type: "pbq.terminal",
+      objectives: ["4.1"],
+      concepts: ["ir"],
+      difficulty: 0.5,
+      provenance: { origin: "kenning_curated", method: "human" },
+      scenario: "Check outbound socket to 203.0.113.44:8443.",
+      promptLabel: "analyst@web-01:~$",
+      commands: [{ match: "ss -tulpn", output: "ESTAB 10.20.1.5:44012 203.0.113.44:8443" }],
+      questions: [
+        { id: "q1", prompt: "Remote IP:port?", accepted: ["203.0.113.44:8443"], why: "From ss output." },
+      ],
+      explanation: "Matches 203.0.113.44:8443.",
+    } as unknown as ItemOf<"pbq.terminal">;
+    expect(() => createItemVariant(rawTerm, 77)).not.toThrow();
+  });
+
   it("produces schema-valid, checkItem-clean variants across every item in A+, Network+, and Security+", () => {
     for (const pack of [aplusPack, netPack, secPack]) {
       for (let i = 0; i < pack.items.length; i++) {

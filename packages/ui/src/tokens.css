@@ -119,6 +119,8 @@
   --type-section: 1.0625rem;
   --type-body: 0.875rem;
   --type-small: 0.8125rem;
+  --type-xs: 0.78125rem;
+  --type-caption: 0.78125rem;
   --type-micro: 0.75rem;
 
   --app-content-max: 1120px;
@@ -187,7 +189,7 @@
 
   --ink-primary: #f3f3ef;
   --ink-secondary: #a8a8a0;
-  --ink-tertiary: #84847c;
+  --ink-tertiary: #94948c;
   --ink-on-primary: #111110;
 
   --accent-violet: #7c3aed;

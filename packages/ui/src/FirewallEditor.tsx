@@ -190,6 +190,11 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
                           disabled={locked}
                           onChange={(e) => set(i, { [f]: e.target.value })}
                         />
+                        {err && (
+                          <span id={`${uid}-err-${i}-${f}`} className="k-fw-field-err" role="alert">
+                            {err}
+                          </span>
+                        )}
                       </td>
                     );
                   })}
@@ -267,20 +272,9 @@ export function FirewallEditor({ item, rules, onChange, grade, locked }: Props) 
       </div>
 
       {grade && grade.ruleErrors.length > 0 && (
-        <ul className="k-errors" role="alert">
-          {grade.ruleErrors.map((e, i) => {
-            const isFirst =
-              grade.ruleErrors.findIndex((x) => x.rule === e.rule && x.field === e.field) === i;
-            return (
-              <li
-                key={`${e.rule}-${e.field}-${i}`}
-                id={isFirst ? `${uid}-err-${e.rule}-${e.field}` : undefined}
-              >
-                Rule {e.rule + 1}: {e.message}
-              </li>
-            );
-          })}
-        </ul>
+        <p className="k-fw-err-summary" role="status">
+          Fix {grade.ruleErrors.length} highlighted {grade.ruleErrors.length === 1 ? "field" : "fields"} above to evaluate your rules.
+        </p>
       )}
 
       {grade && grade.results.length > 0 && (

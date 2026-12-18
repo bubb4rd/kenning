@@ -406,4 +406,52 @@ describe("SettingsView", () => {
     expect(within(group).getByRole("radio", { name: "Light" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText(/daylight archival paper palette/i)).toBeTruthy();
   });
+
+  it("shows Tailscale routing copy when Ollama uses a Tailscale host and skips detection in No-AI mode", async () => {
+    const user = userEvent.setup();
+    render(
+      <Harness
+        initialConfig={{
+          ...DEFAULT_AI_CONFIG,
+          activeProviderId: "ollama",
+          configuredProviders: { ollama: true },
+          baseUrls: { ollama: "http://100.88.42.7:11434" },
+          models: { ollama: "llama3.2" },
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/Runs on your Tailscale host/i)).toBeTruthy();
+    expect(screen.getByText("Tailscale")).toBeTruthy();
+
+    // Turning on No-AI mode blocks live testing and shows the No-AI notice.
+    await user.click(screen.getByRole("switch", { name: /No-AI mode/i }));
+    expect(screen.getByText(/No-AI mode is active/i)).toBeTruthy();
+    mocks.verifyProviderConnection.mockClear();
+    await user.click(screen.getByRole("button", { name: /Refresh providers/i }));
+    expect(screen.getByText(/Turn it off to check providers/i)).toBeTruthy();
+    expect(mocks.verifyProviderConnection).not.toHaveBeenCalled();
+  });
+
+  it("exposes the Allow PBQ generation toggle directly inside the Ollama drawer in AI & providers", async () => {
+    const user = userEvent.setup();
+    let latest: AIConfig = {
+      ...DEFAULT_AI_CONFIG,
+      activeProviderId: "ollama",
+      configuredProviders: { ollama: true },
+      baseUrls: { ollama: "http://100.88.42.7:11434" },
+      models: { ollama: "qwen3:14b" },
+      allowLocalPbq: false,
+    };
+
+    render(<Harness initialConfig={latest} onLatestConfig={(c) => (latest = c)} />);
+
+    await user.click(screen.getByRole("button", { name: "Expand Ollama" }));
+    const pbqSwitch = screen.getByRole("switch", { name: /Allow PBQ generation for Ollama/i });
+    expect(pbqSwitch.getAttribute("aria-checked")).toBe("false");
+
+    await user.click(pbqSwitch);
+    expect(latest.allowLocalPbq).toBe(true);
+    expect(pbqSwitch.getAttribute("aria-checked")).toBe("true");
+  });
 });

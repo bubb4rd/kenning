@@ -1,3 +1,4 @@
+import { extractAcronymsFromNotes } from "./acronyms.ts";
 import type { Item } from "./items.ts";
 import { Pack } from "./pack.ts";
 
@@ -22,6 +23,7 @@ export interface RuleGenResult {
     tf: number;
     flashcard: number;
     cloze: number;
+    acronyms?: number;
   };
 }
 
@@ -175,29 +177,38 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
     }
 
     // Highlighted cloze text: `==answer==` or Anki `{{c1::answer}}` / `{{c1::answer::hint}}` (plan §10b)
-    const clozeRe = /\{\{c\d+::([^:}]+)(?:::([^}]+))?\}\}|==([^=]{2,80})==/gi;
+    // Supports colons inside IPv6/MAC/IP:port answers.
+    const clozeRe = /\{\{c\d+::([\s\S]+?)\}\}|==([^=]{2,80})==/gi;
+    const splitCloze = (body: string): { answer: string; hint?: string } => {
+      const trimmed = body.trim();
+      if (/^[0-9a-fA-F:]+$/.test(trimmed)) return { answer: trimmed };
+      const sepIdx = body.lastIndexOf("::");
+      if (sepIdx >= 0) {
+        const left = body.slice(0, sepIdx).trim();
+        const right = body.slice(sepIdx + 2).trim();
+        if (left) return { answer: left, hint: right || undefined };
+      }
+      return { answer: trimmed };
+    };
+    const stripClozes = (s: string) =>
+      s
+        .replace(/\{\{c\d+::([\s\S]+?)\}\}/gi, (_, body: string) => splitCloze(body).answer)
+        .replace(/==([^=]+)==/g, "$1");
     const clozeMatches = [...line.matchAll(clozeRe)];
     if (clozeMatches.length > 0) {
       const cleaned = line.replace(/^(?:[-*]\s+)?/, "");
       const offset = line.length - cleaned.length;
-      const fullText = cleaned
-        .replace(/\{\{c\d+::([^:}]+)(?:::[^}]+)?\}\}/gi, "$1")
-        .replace(/==([^=]+)==/g, "$1");
+      const fullText = stripClozes(cleaned);
       for (const m of clozeMatches) {
         const isAnki = m[1] !== undefined;
-        const answer = (isAnki ? m[1]! : m[3]!).trim();
+        const parsed = isAnki ? splitCloze(m[1]!) : { answer: m[2]!.trim(), hint: undefined };
+        const answer = parsed.answer;
         if (answer.length < 2) continue;
-        const hint = isAnki ? m[2]?.trim() : undefined;
+        const hint = parsed.hint;
         const matchStart = (m.index ?? 0) - offset;
         const matchEnd = matchStart + m[0].length;
-        const before = cleaned
-          .slice(0, Math.max(0, matchStart))
-          .replace(/\{\{c\d+::([^:}]+)(?:::[^}]+)?\}\}/gi, "$1")
-          .replace(/==([^=]+)==/g, "$1");
-        const after = cleaned
-          .slice(Math.max(0, matchEnd))
-          .replace(/\{\{c\d+::([^:}]+)(?:::[^}]+)?\}\}/gi, "$1")
-          .replace(/==([^=]+)==/g, "$1");
+        const before = stripClozes(cleaned.slice(0, Math.max(0, matchStart)));
+        const after = stripClozes(cleaned.slice(Math.max(0, matchEnd)));
         const blank = hint ? `[${hint}]` : "[_____]";
         clozes.push({
           prompt: `${before}${blank}${after}`,
@@ -211,16 +222,19 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
       continue;
     }
 
-    // Markdown table row: | Term | Definition |
+    // Markdown table row: | Term | Definition | (supports escaped `\|` inside cells)
     if (line.startsWith("|") && line.endsWith("|")) {
       const cells = line
         .slice(1, -1)
-        .split("|")
-        .map((c) => c.trim());
+        .split(/(?<!\\)\|/)
+        .map((c) => c.replace(/\\\|/g, "|").trim());
       if (cells.length >= 2) {
         const [a, b] = cells;
         const isSeparator = /^[-:\s]+$/.test(a!) && /^[-:\s]+$/.test(b!);
-        const isHeader = /^(term|concept|protocol|item|name)$/i.test(a!);
+        const isHeader =
+          /^(term|concept|protocol|item|name|port|service|command|layer|attack|control|acronym|tool|category|metric|field|device)$/i.test(
+            a!,
+          );
         if (!isSeparator && !isHeader && a && b) {
           pairs.push({ term: a, def: b, topic: ensureTopic(currentTopic), page: currentPage });
         }
@@ -228,15 +242,22 @@ export function buildPackFromNotes(markdown: string, options: RuleGenOptions): R
       continue;
     }
 
-    // Bullet or bare "Term - Definition" or "Term: Definition"
-    const kv = line.match(/^(?:[-*]\s+)?(?:\*\*)?([^:*–—-]{2,60})(?:\*\*)?\s*(?::|–|—|\s-\s)\s+(.{4,})$/);
+    // Bullet or bare "Term - Definition", "**Term:** Definition", "**Term**: Definition", or "Term: Definition"
+    // (allows hyphens inside terms like Wi-Fi / SHA-256 / Man-in-the-Middle)
+    const kv = line.match(
+      /^(?:[-*]\s+)?(?:\*\*([^*\n]{2,60}?):\*\*|(?:\*\*([^*\n]{2,60}?)\*\*|([^:*–—\n]{2,60}?))\s*(?::|–|—|\s-\s))\s+(.{4,})$/,
+    );
     if (kv) {
-      pairs.push({ term: kv[1]!.trim(), def: kv[2]!.trim(), topic: ensureTopic(currentTopic), page: currentPage });
+      const term = (kv[1] ?? kv[2] ?? kv[3] ?? "").trim();
+      const def = kv[4]!.trim();
+      if (term.length >= 2 && def.length >= 4) {
+        pairs.push({ term, def, topic: ensureTopic(currentTopic), page: currentPage });
+      }
     }
   }
   flushList();
 
-  return assemblePersonalPack(topics, pairs, lists, tfs, clozes, options);
+  return assemblePersonalPack(topics, pairs, lists, tfs, clozes, options, markdown);
 }
 
 /** RFC 4180 single-line delimiter parser supporting quoted fields and escaped `""`. */
@@ -300,6 +321,7 @@ function assemblePersonalPack(
   tfs: TfFact[],
   clozes: ClozeFact[],
   options: RuleGenOptions,
+  rawSourceText = "",
 ): RuleGenResult {
   const topics = rawTopics.length > 0 ? rawTopics : ["General"];
   const packId = options.packId ?? `upload-${slugify(options.sourceTitle)}`.slice(0, 48);
@@ -496,6 +518,10 @@ function assemblePersonalPack(
     );
   }
 
+  const extractedAcronyms = rawSourceText
+    ? extractAcronymsFromNotes(rawSourceText, objectiveByTopic, options.outlineOverrides)
+    : [];
+
   const pack = Pack.parse({
     id: packId,
     version: "0.1.0",
@@ -515,6 +541,7 @@ function assemblePersonalPack(
           domains: [{ id: "1", title: "Notes Outline", weight: 1 }],
         },
         objectives,
+        ...(extractedAcronyms.length > 0 ? { acronyms: extractedAcronyms } : {}),
       },
     ],
     items,
@@ -529,6 +556,7 @@ function assemblePersonalPack(
       tf: tfCount,
       flashcard: flashcardCount,
       cloze: clozeCount,
+      acronyms: extractedAcronyms.length,
     },
   };
 }

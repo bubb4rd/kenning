@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { checkItem, Item, itemPrompt, normalizeObjectiveId, type Pack } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
-import { AlertCircleIcon, Button, CheckCircleIcon, ItemView, PlusIcon, Select } from "@kenning/ui";
+import { AlertCircleIcon, Button, CheckCircleIcon, ItemView, PlusIcon, Select, useToast } from "@kenning/ui";
 import { objectiveGroups } from "./pickerOptions.tsx";
 
 const FIELD_NAMES: Record<string, string> = {
@@ -130,10 +130,12 @@ export function ItemEditorView({
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
   const qualifyObj = (objId: string) => (pack.exams.length > 1 ? `${exam.code}:${objId}` : objId);
+  const { pushError } = useToast();
 
   const [editingItemId, setEditingItemId] = useState<string>("__new__");
   const [type, setType] = useState<EditableType>("mcq.single");
-  const [objectiveId, setObjectiveId] = useState(exam.objectives[0]!.id);
+  const [objectiveId, setObjectiveId] = useState(exam.objectives[0]?.id ?? "");
+  const [saving, setSaving] = useState(false);
   const [difficulty, setDifficulty] = useState(0.45);
   const [stem, setStem] = useState("");
   const [explanation, setExplanation] = useState("");
@@ -373,12 +375,14 @@ export function ItemEditorView({
   };
 
   const handleSave = async () => {
+    if (saving) return;
     setError(null);
     setStatus(null);
     const candidate = buildCandidate();
     const parsed = Item.safeParse(candidate);
     if (!parsed.success) {
-      setError(parsed.error.issues.map((i) => `${i.path.join(".") || "(item)"}: ${i.message}`).join(" · "));
+      const friendly = [...new Set(parsed.error.issues.map((i) => describeIssue(i.path, i.message)))];
+      setError(friendly.join(" · "));
       return;
     }
     const issues = checkItem(parsed.data);
@@ -386,20 +390,30 @@ export function ItemEditorView({
       setError(issues.map((i) => i.message).join(" · "));
       return;
     }
-    const isEdit = editingItemId !== "__new__" && pack.items.some((i) => i.id === parsed.data.id);
-    const nextItems = isEdit
-      ? pack.items.map((i) => (i.id === parsed.data.id ? parsed.data : i))
-      : [...pack.items, parsed.data];
-    const updated: Pack = { ...pack, items: nextItems };
-    await repo.upsertPack(updated);
-    await onPackUpdated(updated, parsed.data.id);
-    setStatus(
-      isEdit
-        ? `Updated "${parsed.data.id}" in ${pack.title}.`
-        : `Saved "${parsed.data.id}" to ${pack.title} (Personal Upload · Human-authored).`,
-    );
-    if (!isEdit) {
-      resetFormFields();
+    setSaving(true);
+    try {
+      const isEdit = editingItemId !== "__new__" && pack.items.some((i) => i.id === parsed.data.id);
+      const nextItems = isEdit
+        ? pack.items.map((i) => (i.id === parsed.data.id ? parsed.data : i))
+        : [...pack.items, parsed.data];
+      const updated: Pack = { ...pack, items: nextItems };
+      await repo.upsertPack(updated);
+      await onPackUpdated(updated, parsed.data.id);
+      setStatus(
+        isEdit
+          ? `Updated "${parsed.data.id}" in ${pack.title}.`
+          : `Saved "${parsed.data.id}" to ${pack.title} (Personal Upload · Human-authored).`,
+      );
+      if (!isEdit) {
+        resetFormFields();
+      }
+    } catch (err) {
+      const toastId = pushError(err, { id: "author-save-error", action: "Saving question" });
+      if (!toastId) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -755,9 +769,9 @@ export function ItemEditorView({
                       )
                     }
                   />
-                  <div style={{ display: "flex", gap: 6 }}>
+                  <div style={{ display: "flex", gap: 6, minWidth: 0 }}>
                     <input
-                      style={{ flex: 1 }}
+                      style={{ flex: 1, minWidth: 0 }}
                       placeholder="Why this setting is required…"
                       value={f.why}
                       onChange={(e) =>
@@ -805,10 +819,10 @@ export function ItemEditorView({
           <Button
             variant="primary"
             icon={<CheckCircleIcon size={14} />}
-            disabled={preview.problems.length > 0}
+            disabled={preview.problems.length > 0 || saving}
             onClick={() => void handleSave()}
           >
-            {editingItemId !== "__new__" ? "Update question" : "Save question"}
+            {saving ? "Saving…" : editingItemId !== "__new__" ? "Update question" : "Save question"}
           </Button>
           {editingItemId !== "__new__" && (
             <Button variant="secondary" onClick={() => loadItemIntoEditor("__new__")}>

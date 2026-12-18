@@ -43,16 +43,58 @@ function slugify(input: string): string {
   return s || "personal-upload";
 }
 
+const MAX_UPLOAD_COMPRESSED_BYTES = 50 * 1024 * 1024;
+const MAX_UPLOAD_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
+const MAX_UPLOAD_ZIP_ENTRIES = 2_000;
+const MAX_PDF_PAGES = 500;
+
+function safeUnzip(bytes: Uint8Array, sourceTitle: string, label: string): Record<string, Uint8Array> {
+  if (bytes.byteLength > MAX_UPLOAD_COMPRESSED_BYTES) {
+    throw new Error(`"${sourceTitle}" exceeds the 50 MB upload size limit.`);
+  }
+  let entryCount = 0;
+  let totalUncompressed = 0;
+  try {
+    return unzipSync(bytes, {
+      filter(file) {
+        entryCount++;
+        if (entryCount > MAX_UPLOAD_ZIP_ENTRIES) {
+          throw new Error(`"${sourceTitle}" contains too many archive entries (limit ${MAX_UPLOAD_ZIP_ENTRIES}).`);
+        }
+        totalUncompressed += file.originalSize;
+        if (totalUncompressed > MAX_UPLOAD_UNCOMPRESSED_BYTES) {
+          throw new Error(`"${sourceTitle}" exceeds the 100 MB decompressed size limit.`);
+        }
+        return true;
+      },
+    });
+  } catch (err) {
+    if (err instanceof Error && /size limit|too many archive entries/i.test(err.message)) {
+      throw err;
+    }
+    throw new Error(`Could not unzip "${sourceTitle}". Ensure it is a valid ${label}.`);
+  }
+}
+
+function safeFromCodePoint(cp: number, fallback: string): string {
+  if (!Number.isInteger(cp) || cp < 0 || cp > 0x10ffff) return fallback;
+  try {
+    return String.fromCodePoint(cp);
+  } catch {
+    return fallback;
+  }
+}
+
 function decodeXmlEntities(input: string): string {
   return input
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (full, hex: string) => safeFromCodePoint(parseInt(hex, 16), full))
+    .replace(/&#(\d+);/g, (full, dec: string) => safeFromCodePoint(parseInt(dec, 10), full))
     .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
 }
 
 function cleanLine(text: string): string {
@@ -63,11 +105,11 @@ function stripAnkiHtml(raw: string): string {
   return decodeXmlEntities(
     raw
       .replace(/\[sound:[^\]]+\]/gi, "")
-      .replace(/<style[\s\S]*?<\/style>/gi, "")
-      .replace(/<script[\s\S]*?<\/script>/gi, "")
+      .replace(/<style\b[\s\S]*?<\/style\s*>/gi, "")
+      .replace(/<script\b[\s\S]*?<\/script\s*>/gi, "")
       .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n")
-      .replace(/<[^>]+>/g, ""),
+      .replace(/<\/(p|div|li|tr|h[1-6])\s*>/gi, "\n")
+      .replace(/<\/?[a-zA-Z][^>]*>/g, ""),
   )
     .split("\n")
     .map((line) => cleanLine(line))
@@ -268,12 +310,7 @@ function parseWordTable(tblXml: string): string[] {
  * Extract structured Markdown (headings, tables, lists) and page-numbered chunks from a `.docx` file.
  */
 export function extractDocxNotes(bytes: Uint8Array, sourceTitle: string): ExtractedDocument {
-  let files: Record<string, Uint8Array>;
-  try {
-    files = unzipSync(bytes);
-  } catch {
-    throw new Error(`Could not unzip "${sourceTitle}". Ensure it is a valid .docx document.`);
-  }
+  const files = safeUnzip(bytes, sourceTitle, ".docx document");
   const docBytes = files["word/document.xml"];
   if (!docBytes) {
     throw new Error(`"${sourceTitle}" is missing word/document.xml and does not appear to be a valid .docx file.`);
@@ -404,12 +441,7 @@ function extractDrawingTable(tblXml: string): string[] {
  * and slide-numbered chunks from a `.pptx` deck.
  */
 export function extractPptxNotes(bytes: Uint8Array, sourceTitle: string): ExtractedDocument {
-  let files: Record<string, Uint8Array>;
-  try {
-    files = unzipSync(bytes);
-  } catch {
-    throw new Error(`Could not unzip "${sourceTitle}". Ensure it is a valid .pptx presentation.`);
-  }
+  const files = safeUnzip(bytes, sourceTitle, ".pptx presentation");
 
   const slideEntries = Object.keys(files)
     .map((name) => {
@@ -530,19 +562,32 @@ export async function extractPdfNotes(
     pdfjs.GlobalWorkerOptions.workerSrc = opts.workerSrc;
   }
 
+  if (bytes.byteLength > MAX_UPLOAD_COMPRESSED_BYTES) {
+    throw new Error(`"${sourceTitle}" exceeds the 50 MB upload size limit.`);
+  }
   const loadingTask = pdfjs.getDocument({
     data: bytes.slice(),
     isEvalSupported: false,
     useSystemFonts: true,
     verbosity: 0,
   });
-  const doc = await loadingTask.promise;
+  let doc: Awaited<typeof loadingTask.promise>;
+  try {
+    doc = await loadingTask.promise;
+  } catch (err) {
+    const name = err && typeof err === "object" && "name" in err ? String((err as { name: unknown }).name) : "";
+    if (/PasswordException/i.test(name)) {
+      throw new Error(`"${sourceTitle}" is password-protected. Decrypt or unlock the PDF before importing.`);
+    }
+    throw new Error(`Could not read PDF "${sourceTitle}": ${err instanceof Error ? err.message : String(err)}`);
+  }
 
   try {
     const rawPages: Array<{ page: number; lines: Array<{ text: string; maxHeight: number }> }> = [];
     const allHeights: number[] = [];
+    const pageLimit = Math.min(doc.numPages, MAX_PDF_PAGES);
 
-    for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
+    for (let pageNum = 1; pageNum <= pageLimit; pageNum++) {
       const page = await doc.getPage(pageNum);
       const content = await page.getTextContent();
       const runs: PdfTextRun[] = [];
@@ -654,7 +699,22 @@ export async function extractUploadedDocument(
 
 /* ─────────────────────────── Anki .apkg parser ─────────────────────────── */
 
-const ANKI_CLOZE_RE = /\{\{c\d+::([^}:]+)(?:::([^}]+))?\}\}/g;
+const ANKI_CLOZE_RE = /\{\{c\d+::([\s\S]+?)\}\}/g;
+
+function splitAnkiClozeBody(body: string): { answer: string; hint?: string } {
+  // Preserve IPv6 literals like `fe80::1` or `::1` as the answer rather than splitting on `::`.
+  const trimmed = body.trim();
+  if (/^[0-9a-fA-F:]+$/.test(trimmed)) {
+    return { answer: trimmed };
+  }
+  const sepIdx = body.lastIndexOf("::");
+  if (sepIdx >= 0) {
+    const left = body.slice(0, sepIdx).trim();
+    const right = body.slice(sepIdx + 2).trim();
+    if (left) return { answer: left, hint: right || undefined };
+  }
+  return { answer: trimmed };
+}
 
 /**
  * Convert extracted Anki note rows (Basic front/back and Cloze deletions) into a No-AI Verified Kenning Pack.
@@ -686,31 +746,31 @@ export function buildPackFromAnkiRows(rows: AnkiNoteRow[], options: RuleGenOptio
   const clozes: Array<{ prompt: string; answer: string; hint?: string; full: string; deck: string; tags: string[] }> = [];
 
   for (const row of rows) {
-    const deck = ensureDeck(row.deck);
     const cleanedFields = row.fields.map((f) => stripAnkiHtml(f));
     const first = cleanedFields[0] ?? "";
     const second = cleanedFields[1] ?? "";
     const tags = (row.tags ?? []).map((t) => slugify(t)).filter(Boolean);
     if (!first) continue;
 
-    // Cloze note detection: {{c1::answer}} or {{c1::answer::hint}}
+    // Cloze note detection: {{c1::answer}} or {{c1::answer::hint}} (supports colons in IPv6/MAC/IP:port)
     if (ANKI_CLOZE_RE.test(first)) {
       ANKI_CLOZE_RE.lastIndex = 0;
       const matches = [...first.matchAll(ANKI_CLOZE_RE)];
-      const fullPlain = first.replace(ANKI_CLOZE_RE, (_, ans: string) => ans.trim());
+      const fullPlain = first.replace(ANKI_CLOZE_RE, (_, body: string) => splitAnkiClozeBody(body).answer);
+      const deck = ensureDeck(row.deck);
       for (const m of matches) {
-        const answer = m[1]!.trim();
-        const hint = m[2]?.trim();
+        const { answer, hint } = splitAnkiClozeBody(m[1]!);
         if (!answer) continue;
         const prompt = first
           .replace(m[0], hint ? `[${hint}]` : "_____")
-          .replace(ANKI_CLOZE_RE, (_, ans: string) => ans.trim());
+          .replace(ANKI_CLOZE_RE, (_, body: string) => splitAnkiClozeBody(body).answer);
         clozes.push({ prompt, answer, hint, full: second ? `${fullPlain}\n\n${second}` : fullPlain, deck, tags });
       }
       continue;
     }
 
     if (second) {
+      const deck = ensureDeck(row.deck);
       basicPairs.push({ front: first, back: second, deck, tags });
     }
   }
@@ -858,12 +918,7 @@ export function buildPackFromAnkiRows(rows: AnkiNoteRow[], options: RuleGenOptio
  * Supports standard `collection.anki21` and `collection.anki2` SQLite databases.
  */
 export async function buildPackFromApkg(bytes: Uint8Array, options: RuleGenOptions): Promise<RuleGenResult> {
-  let files: Record<string, Uint8Array>;
-  try {
-    files = unzipSync(bytes);
-  } catch {
-    throw new Error(`Could not unzip "${options.sourceTitle}". Ensure it is a valid Anki .apkg archive.`);
-  }
+  const files = safeUnzip(bytes, options.sourceTitle, "Anki .apkg archive");
 
   const dbBytes = files["collection.anki21"] ?? files["collection.anki2"];
   if (!dbBytes) {

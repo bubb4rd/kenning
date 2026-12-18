@@ -1,7 +1,9 @@
-import React, { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { Component, Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  acronymReviewItemId,
   buildLearnerProfile,
   checkPack,
+  isAcronymReviewItemId,
   isNoAiPack,
   isReviewDue,
   Pack,
@@ -41,6 +43,7 @@ import {
   MessageIcon,
   MonitorIcon,
   MoonIcon,
+  parseUserError,
   PencilIcon,
   SearchIcon,
   Select,
@@ -51,6 +54,7 @@ import {
   TargetIcon,
   TimerIcon,
   Tooltip,
+  useToast,
   WifiOffIcon,
 } from "@kenning/ui";
 import {
@@ -71,6 +75,14 @@ import { BrandGlyph, BrandSvgDefs, PROVIDER_TO_BRAND } from "./ProviderBrandLogo
 import { TodayView } from "./TodayView.tsx";
 import { openRepository, type StorageHandle } from "./storage.ts";
 import {
+  applyUiScale,
+  DEFAULT_UI_SCALE,
+  formatUiScale,
+  normalizeUiScale,
+  stepUiScale,
+  type UiScale,
+} from "./scale.ts";
+import {
   applyThemePreference,
   getSystemTheme,
   normalizeThemePreference,
@@ -82,6 +94,7 @@ import {
 import { TutorProvider } from "./tutor/TutorContext.tsx";
 import { ToolbarTutorToggle, TutorPanel } from "./tutor/TutorPanel.tsx";
 
+const AcronymsView = lazy(() => import("./AcronymsView.tsx").then((m) => ({ default: m.AcronymsView })));
 const DrillView = lazy(() => import("./DrillView.tsx").then((m) => ({ default: m.DrillView })));
 const ExamMode = lazy(() => import("./ExamMode.tsx").then((m) => ({ default: m.ExamMode })));
 const ExplainView = lazy(() => import("./ExplainView.tsx").then((m) => ({ default: m.ExplainView })));
@@ -113,6 +126,7 @@ export type AppTab =
   | "review"
   | "exam"
   | "explain"
+  | "acronyms"
   | "mastery"
   | "library"
   | "author"
@@ -150,6 +164,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "review", label: "Review", Icon: CardsIcon, key: "6" },
       { id: "exam", label: "Exam", Icon: TimerIcon, key: "7" },
       { id: "explain", label: "Explain", Icon: MessageIcon, key: "8" },
+      { id: "acronyms", label: "Acronyms", Icon: FileTextIcon },
     ],
   },
   {
@@ -187,6 +202,7 @@ interface UiPrefs {
   examCode?: string;
   sidebarCollapsed?: boolean;
   theme?: ThemePreference;
+  scale?: UiScale;
 }
 
 function loadUiPrefs(): UiPrefs {
@@ -206,12 +222,61 @@ function saveUiPrefs(prefs: UiPrefs): void {
   }
 }
 
+class ScreenErrorBoundary extends Component<
+  { resetKey: string; onReturnHome: () => void; children: ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.error !== null) {
+      this.setState({ error: null });
+    }
+  }
+
+  render() {
+    if (this.state.error) {
+      const parsed = parseUserError(this.state.error);
+      return (
+        <section className="sheet" role="alert">
+          <h2 className="sheet-title">{parsed.title || "This screen hit an unexpected error"}</h2>
+          <p className="k-muted-text" style={{ marginTop: 6 }}>
+            {parsed.hint || "Try reloading this view or returning to Today. Your saved study progress is intact."}
+          </p>
+          <div className="form-actions" style={{ marginTop: 14 }}>
+            <Button variant="primary" size="sm" onClick={() => this.setState({ error: null })}>
+              Try again
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                this.setState({ error: null });
+                this.props.onReturnHome();
+              }}
+            >
+              Return to Today
+            </Button>
+          </div>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function App() {
   const [bundledPacks, setBundledPacks] = useState<Pack[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrySeq, setRetrySeq] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setLoadError(null);
     void loadBundledPacks()
       .then((packs) => {
         if (!cancelled) setBundledPacks(packs);
@@ -222,13 +287,19 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [retrySeq]);
 
   if (loadError) {
+    const parsed = parseUserError(loadError);
     return (
       <main className="app-error" role="alert">
-        <h1>Could not load bundled packs</h1>
-        <p className="k-muted-text">{loadError}</p>
+        <h1>Could not load bundled study packs</h1>
+        <p className="k-muted-text">{parsed.hint ?? parsed.title}</p>
+        <div className="form-actions" style={{ marginTop: 12 }}>
+          <Button variant="primary" size="sm" onClick={() => setRetrySeq((n) => n + 1)}>
+            Retry
+          </Button>
+        </div>
       </main>
     );
   }
@@ -605,12 +676,38 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     [guardExamNav, setTab],
   );
 
+  const bypassHistoryGuardRef = useRef(false);
+  const requestHistoryNav = useCallback(
+    (direction: "back" | "forward") => {
+      if (direction === "back" && !canGoBackRef.current) return;
+      if (direction === "forward" && !canGoForwardRef.current) return;
+      guardExamNav(direction === "back" ? "the previous screen" : "the next screen", () => {
+        bypassHistoryGuardRef.current = true;
+        if (direction === "back") window.history.back();
+        else window.history.forward();
+      });
+    },
+    [guardExamNav],
+  );
+
   // Keep the screen addressable: back/forward and pasted #/screen links work.
   useEffect(() => {
     const onHash = () => {
+      const targetTab = tabFromHash() ?? DEFAULT_TAB;
+      if (!bypassHistoryGuardRef.current && examActiveRef.current && tabRef.current === "exam" && targetTab !== "exam") {
+        // Restore #/exam immediately and ask for confirmation instead of silently unmounting the active exam.
+        const idx = historyIndex() + 1;
+        window.history.pushState({ kIdx: idx }, "", "#/exam");
+        histMaxRef.current = idx;
+        setHistIdx(idx);
+        const label = NAV_ITEMS.find((n) => n.id === targetTab)?.label ?? targetTab;
+        guardExamNav(label, () => setTab(targetTab));
+        return;
+      }
+      bypassHistoryGuardRef.current = false;
       navKindRef.current = "pop";
       setHistIdx(historyIndex());
-      setTabState(tabFromHash() ?? DEFAULT_TAB);
+      setTabState(targetTab);
     };
     window.addEventListener("hashchange", onHash);
     window.addEventListener("popstate", onHash);
@@ -618,7 +715,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       window.removeEventListener("hashchange", onHash);
       window.removeEventListener("popstate", onHash);
     };
-  }, []);
+  }, [guardExamNav, setTab]);
   const canGoBack = histIdx > 0;
   const canGoForward = histIdx < histMaxRef.current;
   const canGoBackRef = useRef(canGoBack);
@@ -627,6 +724,23 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   canGoForwardRef.current = canGoForward;
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(Boolean(savedPrefs.sidebarCollapsed));
+  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 820px)").matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 820px)");
+    const onChange = (event: MediaQueryListEvent) => setIsNarrowViewport(event.matches);
+    setIsNarrowViewport(mq.matches);
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    }
+    return undefined;
+  }, []);
+  const effectiveSidebarCollapsed = sidebarCollapsed || isNarrowViewport;
 
   const [theme, setThemeState] = useState<ThemePreference>(() => normalizeThemePreference(savedPrefs.theme));
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => getSystemTheme());
@@ -642,6 +756,17 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setThemeState(next);
     const current = loadUiPrefs();
     saveUiPrefs({ ...current, theme: next });
+  }, []);
+
+  const [uiScale, setUiScaleState] = useState<UiScale>(() => normalizeUiScale(savedPrefs.scale));
+  useLayoutEffect(() => {
+    void applyUiScale(uiScale);
+  }, [uiScale]);
+  const updateUiScale = useCallback((next: UiScale) => {
+    const normalized = normalizeUiScale(next);
+    setUiScaleState(normalized);
+    const current = loadUiPrefs();
+    saveUiPrefs({ ...current, scale: normalized });
   }, []);
 
   // Single-key study shortcuts preference (WCAG 2.1.4 opt-out)
@@ -691,6 +816,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const practiceLaunchTokenRef = useRef(0);
   const [learnObjectiveId, setLearnObjectiveId] = useState<string | null>(null);
   const [explainObjectiveId, setExplainObjectiveId] = useState<string | null>(null);
+  const [acronymTerm, setAcronymTerm] = useState<string | null>(null);
   const [practiceSessionsByScope, setPracticeSessionsByScope] = useState<
     Record<string, PracticeActiveSession | null>
   >({});
@@ -712,18 +838,48 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pack.exams is derived from pack.id
   }, [pack.id]);
 
-  // Reopen on the same pack, exam, sidebar and theme state next launch.
+  // Reopen on the same pack, exam, sidebar, theme, and scale state next launch.
   useEffect(() => {
     if (!storage) return;
-    saveUiPrefs({ packId: pack.id, examCode: exam.code, sidebarCollapsed, theme });
-  }, [storage, pack.id, exam.code, sidebarCollapsed, theme]);
+    saveUiPrefs({ packId: pack.id, examCode: exam.code, sidebarCollapsed, theme, scale: uiScale });
+  }, [storage, pack.id, exam.code, sidebarCollapsed, theme, uiScale]);
 
-  // Global keyboard shortcuts (Cmd/Ctrl+K palette, Cmd/Ctrl+\ sidebar, Cmd/Ctrl+[ / ] history, Cmd/Ctrl+1..9 and Cmd/Ctrl+, tabs)
+  // Global keyboard shortcuts (Cmd/Ctrl+K palette, Cmd/Ctrl+\ sidebar, Cmd/Ctrl++/-/0 zoom, Cmd/Ctrl+[ / ] history, Cmd/Ctrl+1..9 and Cmd/Ctrl+, tabs)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       if (pendingNavRef.current) return;
-      const lower = e.key.toLowerCase();
+      const key = e.key;
+      const lower = key.toLowerCase();
+
+      // Zoom controls work globally (Cmd/Ctrl +, -, 0; Shift+= produces '+').
+      if (key === "=" || key === "+") {
+        e.preventDefault();
+        setUiScaleState((prev) => {
+          const next = stepUiScale(prev, 1);
+          const current = loadUiPrefs();
+          saveUiPrefs({ ...current, scale: next });
+          return next;
+        });
+        return;
+      }
+      if (key === "-" || key === "_") {
+        e.preventDefault();
+        setUiScaleState((prev) => {
+          const next = stepUiScale(prev, -1);
+          const current = loadUiPrefs();
+          saveUiPrefs({ ...current, scale: next });
+          return next;
+        });
+        return;
+      }
+      if (key === "0" && !e.shiftKey) {
+        e.preventDefault();
+        updateUiScale(DEFAULT_UI_SCALE);
+        return;
+      }
+
+      if (e.shiftKey) return;
       if (paletteOpenRef.current) {
         if (lower === "k") {
           e.preventDefault();
@@ -738,19 +894,25 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         setPaletteOpen((open) => !open);
         return;
       }
-      // Don't switch tabs or history behind an open modal dialog.
-      if (document.querySelector('[aria-modal="true"]')) return;
-      if (e.key === "\\") {
+      if (key === "\\") {
         e.preventDefault();
         setSidebarCollapsed((c) => !c);
-      } else if (e.key === "[") {
+        return;
+      }
+      const target = e.target;
+      const isEditable =
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+      if (key === "[") {
+        if (isEditable) return;
         e.preventDefault();
-        if (canGoBackRef.current) window.history.back();
-      } else if (e.key === "]") {
+        requestHistoryNav("back");
+      } else if (key === "]") {
+        if (isEditable) return;
         e.preventDefault();
-        if (canGoForwardRef.current) window.history.forward();
+        requestHistoryNav("forward");
       } else {
-        const match = NAV_ITEMS.find((n) => n.key && n.key === e.key);
+        const match = NAV_ITEMS.find((n) => n.key && n.key === key);
         if (match) {
           e.preventDefault();
           requestTab(match.id);
@@ -759,7 +921,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [requestTab]);
+  }, [requestTab, requestHistoryNav, updateUiScale]);
 
   const refreshPackData = useCallback(async (repo: Repository, targetPack: Pack, targetExamCode: string) => {
     const reqId = ++refreshSeqRef.current;
@@ -781,9 +943,13 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setLoadedKey(`${targetPack.id}:${targetExamCode}`);
   }, []);
 
+  const { pushToast, pushError } = useToast();
+  const [storageRetrySeq, setStorageRetrySeq] = useState(0);
+
   // Initialize repository and sync bundled packs (preserving user edits/retirements) + load user-installed packs.
   useEffect(() => {
     let cancelled = false;
+    setStorageError(null);
     void openRepository()
       .then(async (handle) => {
         for (const bundled of initialPacks) {
@@ -802,9 +968,15 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         }
         const summaries = await handle.repo.listPacks();
         const loaded: Pack[] = [];
+        const skippedIds: string[] = [];
         for (const s of summaries) {
-          const p = await handle.repo.getPack(s.id);
-          if (p) loaded.push(p);
+          try {
+            const p = await handle.repo.getPack(s.id);
+            if (p) loaded.push(p);
+          } catch (packErr) {
+            console.warn(`Could not load pack "${s.id}"; skipping:`, packErr);
+            skippedIds.push(s.title || s.id);
+          }
         }
         if (cancelled) return;
         const bundledIds = new Set(initialPacks.map((p) => p.id));
@@ -815,6 +987,14 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         setPacks(ordered);
         setStorage(handle);
         setStorageError(null);
+        if (skippedIds.length > 0) {
+          pushToast({
+            id: "skipped-corrupt-packs",
+            tone: "warning",
+            title: `Skipped ${skippedIds.length} unreadable ${skippedIds.length === 1 ? "pack" : "packs"}`,
+            hint: `${skippedIds.slice(0, 3).join(", ")} could not be loaded from local storage.`,
+          });
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -823,16 +1003,18 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     return () => {
       cancelled = true;
     };
-  }, [initialPacks]);
+  }, [initialPacks, storageRetrySeq, pushToast]);
 
   // Reload pack/exam data whenever storage, pack, or exam changes.
   useEffect(() => {
     if (!storage) return;
-    void refreshPackData(storage.repo, pack, exam.code);
+    void refreshPackData(storage.repo, pack, exam.code).catch((err) => {
+      pushError(err, { id: "load-progress-error", action: "Loading study progress" });
+    });
     return () => {
       refreshSeqRef.current += 1;
     };
-  }, [storage, pack, exam.code, refreshPackData]);
+  }, [storage, pack, exam.code, refreshPackData, pushError]);
 
   // Drop pending Learn/Explain objective deep links if the user switches pack or exam.
   useEffect(() => {
@@ -854,6 +1036,11 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     [dataMatchesScope, masteriesByExam, exam.code],
   );
 
+  const itemReviewSchedule = useMemo(
+    () => reviewSchedule.filter((c) => !isAcronymReviewItemId(c.itemId)),
+    [reviewSchedule],
+  );
+
   const learnerProfile = useMemo(
     () =>
       buildLearnerProfile({
@@ -861,7 +1048,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         items: examItems,
         masteries: activeExamMasteries,
         conceptMasteries: dataMatchesScope ? conceptMasteries : [],
-        reviewCards: dataMatchesScope ? reviewSchedule : [],
+        reviewCards: dataMatchesScope ? itemReviewSchedule : [],
         latestGrades: dataMatchesScope ? results : {},
         responses: dataMatchesScope ? examResponses : [],
       }),
@@ -871,7 +1058,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       activeExamMasteries,
       dataMatchesScope,
       conceptMasteries,
-      reviewSchedule,
+      itemReviewSchedule,
       results,
       examResponses,
     ],
@@ -880,8 +1067,14 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   const dueCount = useMemo(() => {
     if (!dataMatchesScope) return 0;
     const examItemIds = new Set(examItems.map((i) => i.id));
-    return reviewSchedule.filter((c) => examItemIds.has(c.itemId) && isReviewDue(c)).length;
-  }, [dataMatchesScope, reviewSchedule, examItems]);
+    return itemReviewSchedule.filter((c) => examItemIds.has(c.itemId) && isReviewDue(c)).length;
+  }, [dataMatchesScope, itemReviewSchedule, examItems]);
+
+  const dueAcronymCount = useMemo(() => {
+    if (!dataMatchesScope || !exam.acronyms?.length) return 0;
+    const acronymIds = new Set(exam.acronyms.map((a) => acronymReviewItemId(exam.code, a.term)));
+    return reviewSchedule.filter((c) => acronymIds.has(c.itemId) && isReviewDue(c)).length;
+  }, [dataMatchesScope, reviewSchedule, exam]);
 
   const practiceObjective = useCallback(
     (objectiveId: string) => {
@@ -918,11 +1111,29 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     [guardExamNav, setTab],
   );
 
+  const openAcronym = useCallback(
+    (term: string) => {
+      guardExamNav(`Acronyms (${term})`, () => {
+        setAcronymTerm(term);
+        setTab("acronyms");
+      });
+    },
+    [guardExamNav, setTab],
+  );
+
   const consumeLearnObjective = useCallback(() => setLearnObjectiveId(null), []);
   const consumeExplainObjective = useCallback(() => setExplainObjectiveId(null), []);
+  const consumeAcronymTerm = useCallback(() => setAcronymTerm(null), []);
 
   const openPracticeItem = useCallback(
     (itemId: string) => {
+      const targetItem = pack.items.find((i) => i.id === itemId);
+      if (targetItem && primaryDomainForItem(exam, targetItem) === null) {
+        const ownerExam = pack.exams.find((ex) => primaryDomainForItem(ex, targetItem) !== null);
+        if (ownerExam) {
+          setActiveExamCode(ownerExam.code);
+        }
+      }
       practiceLaunchTokenRef.current += 1;
       setPracticeLaunchIntent({
         token: practiceLaunchTokenRef.current,
@@ -931,7 +1142,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       });
       setTab("practice");
     },
-    [setTab],
+    [pack, exam, setTab],
   );
 
   const handlePackInstalled = async (installed: Pack) => {
@@ -942,14 +1153,13 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   };
 
   const handlePackDeleted = async (packId: string) => {
-    setPacks((prev) => {
-      const remaining = prev.filter((p) => p.id !== packId);
-      if (activePackId === packId && remaining[0]) {
-        setActivePackId(remaining[0].id);
-        setActiveExamCode(remaining[0].exams[0]!.code);
-      }
-      return remaining.length > 0 ? remaining : prev;
-    });
+    const remaining = packs.filter((p) => p.id !== packId);
+    if (remaining.length === 0) return;
+    setPacks(remaining);
+    if (activePackId === packId && remaining[0]) {
+      setActivePackId(remaining[0].id);
+      setActiveExamCode(remaining[0].exams[0]!.code);
+    }
   };
 
   const bundledPackIds = useMemo(() => initialPacks.map((p) => p.id), [initialPacks]);
@@ -965,16 +1175,43 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         hint: n.key ? `${MOD_GLYPH}${n.key}` : undefined,
         run: () => requestTab(n.id),
       })),
-      ...packs.map((p) => ({
-        id: `pack-${p.id}`,
-        group: "Course packs" as const,
-        label: p.title,
-        Icon: isOfficialPack(p.id, { officialPackIds: bundledPackIdSet, vendor: p.certification.vendor })
+      ...packs.flatMap((p) => {
+        const icon = isOfficialPack(p.id, { officialPackIds: bundledPackIdSet, vendor: p.certification.vendor })
           ? KenningEmblem
-          : FileTextIcon,
-        hint: p.id === pack.id ? "Active" : `${p.items.length} items`,
-        run: () => guardExamNav(p.title, () => setActivePackId(p.id)),
-      })),
+          : FileTextIcon;
+        if (p.exams.length <= 1) {
+          return [
+            {
+              id: `pack-${p.id}`,
+              group: "Course packs" as const,
+              label: p.title,
+              Icon: icon,
+              hint: p.id === pack.id ? "Active" : `${p.items.length} items`,
+              run: () => guardExamNav(p.title, () => setActivePackId(p.id)),
+            },
+          ];
+        }
+        return p.exams.map((ex) => {
+          const isActiveExam = p.id === pack.id && ex.code === exam.code;
+          const shortTitle = ex.title.replace(/^CompTIA\s+/i, "");
+          return {
+            id: `pack-${p.id}-${ex.code}`,
+            group: "Course packs" as const,
+            label: `${shortTitle} (${ex.code})`,
+            Icon: icon,
+            hint: isActiveExam ? "Active" : p.title,
+            run: () =>
+              guardExamNav(`${shortTitle} (${ex.code})`, () => {
+                if (p.id === pack.id) {
+                  setActiveExamCode(ex.code);
+                } else {
+                  requestedExamRef.current = ex.code;
+                  setActivePackId(p.id);
+                }
+              }),
+          };
+        });
+      }),
       {
         id: "act-sidebar",
         group: "Actions",
@@ -1021,6 +1258,33 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         keywords: "theme appearance color system auto mode",
         run: () => updateTheme("system"),
       },
+      {
+        id: "act-zoom-in",
+        group: "Actions",
+        label: `Zoom in interface (${formatUiScale(stepUiScale(uiScale, 1))})`,
+        Icon: MonitorIcon,
+        hint: `${MOD_GLYPH}+`,
+        keywords: "zoom scale font size bigger larger accessibility",
+        run: () => updateUiScale(stepUiScale(uiScale, 1)),
+      },
+      {
+        id: "act-zoom-out",
+        group: "Actions",
+        label: `Zoom out interface (${formatUiScale(stepUiScale(uiScale, -1))})`,
+        Icon: MonitorIcon,
+        hint: `${MOD_GLYPH}-`,
+        keywords: "zoom scale font size smaller accessibility",
+        run: () => updateUiScale(stepUiScale(uiScale, -1)),
+      },
+      {
+        id: "act-zoom-reset",
+        group: "Actions",
+        label: "Reset interface zoom (100%)",
+        Icon: MonitorIcon,
+        hint: uiScale === DEFAULT_UI_SCALE ? "Active" : `${MOD_GLYPH}0`,
+        keywords: "zoom scale font size reset default 100%",
+        run: () => updateUiScale(DEFAULT_UI_SCALE),
+      },
       ...exam.objectives.map((o) => ({
         id: `obj-${o.id}`,
         group: "Objectives" as const,
@@ -1034,6 +1298,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
   }, [
     packs,
     pack.id,
+    exam.code,
     bundledPackIdSet,
     sidebarCollapsed,
     aiConfig,
@@ -1041,6 +1306,8 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     theme,
     resolvedTheme,
     updateTheme,
+    uiScale,
+    updateUiScale,
     exam.objectives,
     requestTab,
     guardExamNav,
@@ -1100,6 +1367,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     tab === "drill" ||
     tab === "review" ||
     tab === "exam" ||
+    tab === "acronyms" ||
     tab === "library" ||
     tab === "author";
   const practiceScopeKey = `${pack.id}:${exam.code}`;
@@ -1116,7 +1384,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
       aria-current={tab === "settings" ? "page" : undefined}
       onClick={() => requestTab("settings")}
       /* tells-ok: fake-shortcut Cmd+, opens this screen via global keydown listener */
-      title={!sidebarCollapsed ? `${SETTINGS_ENTRY.label}: ${aiStatusLabel} (${MOD_GLYPH},)` : undefined}
+      title={!effectiveSidebarCollapsed ? `${SETTINGS_ENTRY.label}: ${aiStatusLabel} (${MOD_GLYPH},)` : undefined}
     >
       <GearIcon size={15} />
       <span className="foot-ai-sep" aria-hidden="true" />
@@ -1162,7 +1430,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
           <Select
             aria-label="Course pack and exam"
             triggerClassName="pack-switch-row"
-            placement={sidebarCollapsed ? "right" : "bottom"}
+            placement={effectiveSidebarCollapsed ? "right" : "bottom"}
             value={`${pack.id}${PACK_EXAM_SEP}${exam.code}`}
             options={packs.map((p) => ({
               label: p.title,
@@ -1220,7 +1488,12 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               {group.label ? <p className="nav-group-label">{group.label}</p> : groupIdx > 0 && <hr className="nav-rule" />}
               {group.items.map(({ id, label, Icon, key }) => {
                 const active = tab === id;
-                const count = id === "review" && dueCount > 0 ? dueCount : undefined;
+                const count =
+                  id === "review" && dueCount > 0
+                    ? dueCount
+                    : id === "acronyms" && dueAcronymCount > 0
+                      ? dueAcronymCount
+                      : undefined;
                 const navButton = (
                   <button
                     key={id}
@@ -1246,7 +1519,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     )}
                   </button>
                 );
-                return sidebarCollapsed ? (
+                return effectiveSidebarCollapsed ? (
                   <Tooltip
                     key={id}
                     content={count !== undefined ? `${label} (${count} due)` : label}
@@ -1264,7 +1537,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
         </nav>
 
         <div className="sidebar-foot">
-          {sidebarCollapsed ? (
+          {effectiveSidebarCollapsed ? (
             <Tooltip content={`${SETTINGS_ENTRY.label}: ${aiStatusLabel}`} kbd={`${MOD_GLYPH},`} placement="bottom">
               {settingsBtn}
             </Tooltip>
@@ -1305,9 +1578,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 aria-label="Back"
                 aria-keyshortcuts="Meta+[ Control+["
                 disabled={!canGoBack}
-                onClick={() => {
-                  if (canGoBack) window.history.back();
-                }}
+                onClick={() => requestHistoryNav("back")}
               >
                 <ChevronLeftIcon size={16} />
               </button>
@@ -1320,9 +1591,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 aria-label="Forward"
                 aria-keyshortcuts="Meta+] Control+]"
                 disabled={!canGoForward}
-                onClick={() => {
-                  if (canGoForward) window.history.forward();
-                }}
+                onClick={() => requestHistoryNav("forward")}
               >
                 <ChevronRightIcon size={16} />
               </button>
@@ -1392,13 +1661,18 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
           }}
         >
           <div className="screen">
-            {storageError && (
+            {storageError && !tabNeedsStorage && (
               <div className="pack-issues" role="alert">
                 <span className="pack-issues-head">
                   <AlertCircleIcon size={15} />
                   <strong>Could not open local study database</strong>
                 </span>
-                <p style={{ marginTop: 4 }}>{storageError}</p>
+                <p style={{ marginTop: 4 }}>{parseUserError(storageError).hint ?? parseUserError(storageError).title}</p>
+                <div className="form-actions" style={{ marginTop: 8 }}>
+                  <Button variant="secondary" size="sm" onClick={() => setStorageRetrySeq((n) => n + 1)}>
+                    Retry database
+                  </Button>
+                </div>
               </div>
             )}
 
@@ -1418,19 +1692,34 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
               </div>
             )}
 
-            {!storage && !storageError && tab !== "practice" && tab !== "explain" && tab !== "mastery" && tab !== "settings" && (
-              <section className="sheet app-loading" role="status" aria-live="polite">
-                <p className="k-muted-text">Loading local study library…</p>
-              </section>
+            {storage?.fallbackReason && (
+              <div className="k-errors" role="alert">
+                <strong>Local SQLite database unavailable.</strong>
+                <p style={{ margin: "4px 0 0" }}>
+                  Kenning fell back to temporary browser storage ({parseUserError(storage.fallbackReason).title}). Export a backup in AI &amp;
+                  privacy before closing so your progress is safe.
+                </p>
+              </div>
             )}
 
             <div key={tab} className="screen-stage">
+              <ScreenErrorBoundary
+                resetKey={`${tab}:${pack.id}:${exam.code}`}
+                onReturnHome={() => setTab("today")}
+              >
               {!storage && tabNeedsStorage && (
                 <section className="sheet" role={storageError ? "alert" : "status"}>
                   {storageError ? (
                     <>
                       <h2 className="sheet-title">Could not open local study database</h2>
-                      <p className="k-muted-text">{storageError}</p>
+                      <p className="k-muted-text">
+                        {parseUserError(storageError).hint ?? parseUserError(storageError).title}
+                      </p>
+                      <div className="form-actions" style={{ marginTop: 12 }}>
+                        <Button variant="primary" size="sm" onClick={() => setStorageRetrySeq((n) => n + 1)}>
+                          Retry
+                        </Button>
+                      </div>
                     </>
                   ) : (
                     <p className="k-muted-text">Opening local study library…</p>
@@ -1464,7 +1753,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                   conceptMasteries={dataMatchesScope ? conceptMasteries : []}
                   learnerProfile={learnerProfile}
                   latestGrades={dataMatchesScope ? results : {}}
-                  reviewSchedule={dataMatchesScope ? reviewSchedule : []}
+                  reviewSchedule={dataMatchesScope ? itemReviewSchedule : []}
                   aiConfig={aiConfig}
                   detectedModelsByProvider={detectedModelsByProvider}
                   repo={storage?.repo ?? null}
@@ -1481,6 +1770,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                   onOpenSettings={() => requestTab("settings")}
                   onOpenLearnObjective={openLearnObjective}
                   onOpenExplainObjective={openExplainObjective}
+                  onOpenAcronym={openAcronym}
                 />
               )}
 
@@ -1506,6 +1796,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     singleKeyShortcuts={singleKeyShortcuts}
                     onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
                     onOpenSettings={() => requestTab("settings")}
+                    onOpenAcronym={openAcronym}
                   />
                 )}
 
@@ -1524,6 +1815,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     singleKeyShortcuts={singleKeyShortcuts}
                     onGraded={() => refreshPackData(storage.repo, pack, exam.code)}
                     onOpenSettings={() => requestTab("settings")}
+                    onOpenAcronym={openAcronym}
                   />
                 )}
 
@@ -1533,13 +1825,14 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     pack={pack}
                     examCode={exam.code}
                     repo={storage.repo}
-                    schedule={reviewSchedule}
+                    schedule={itemReviewSchedule}
                     learnerProfile={learnerProfile}
                     aiConfig={aiConfig}
                     singleKeyShortcuts={singleKeyShortcuts}
                     onOpenSettings={() => requestTab("settings")}
                     onReviewed={() => refreshPackData(storage.repo, pack, exam.code)}
                     onStartPractice={() => requestTab("practice")}
+                    onOpenAcronym={openAcronym}
                   />
                 )}
 
@@ -1569,6 +1862,22 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     initialObjectiveId={explainObjectiveId}
                     onConsumeInitialObjective={consumeExplainObjective}
                     onMasteryChanged={storage ? () => refreshPackData(storage.repo, pack, exam.code) : undefined}
+                    onOpenSettings={() => requestTab("settings")}
+                  />
+                )}
+
+                {tab === "acronyms" && storage && (
+                  <AcronymsView
+                    key={`acronyms-${pack.id}-${exam.code}`}
+                    pack={pack}
+                    examCode={exam.code}
+                    reviewCards={dataMatchesScope ? reviewSchedule : []}
+                    repo={storage.repo}
+                    aiConfig={aiConfig}
+                    singleKeyShortcuts={singleKeyShortcuts}
+                    initialTerm={acronymTerm}
+                    onConsumeInitialTerm={consumeAcronymTerm}
+                    onCardsChanged={() => refreshPackData(storage.repo, pack, exam.code)}
                     onOpenSettings={() => requestTab("settings")}
                   />
                 )}
@@ -1630,12 +1939,39 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                     theme={theme}
                     resolvedTheme={resolvedTheme}
                     onThemeChange={updateTheme}
+                    uiScale={uiScale}
+                    onUiScaleChange={updateUiScale}
+                    repo={storage?.repo ?? null}
+                    onStudyDataChanged={async () => {
+                      if (!storage) return;
+                      const summaries = await storage.repo.listPacks();
+                      const loaded: Pack[] = [];
+                      for (const s of summaries) {
+                        try {
+                          const p = await storage.repo.getPack(s.id);
+                          if (p) loaded.push(p);
+                        } catch (packErr) {
+                          console.warn(`Could not load pack "${s.id}" after data change:`, packErr);
+                        }
+                      }
+                      if (loaded.length > 0) {
+                        const bundledIds = new Set(initialPacks.map((p) => p.id));
+                        const ordered = [
+                          ...initialPacks.map((b) => loaded.find((l) => l.id === b.id) ?? b),
+                          ...loaded.filter((l) => !bundledIds.has(l.id)),
+                        ];
+                        setPacks(ordered);
+                      }
+                      setPracticeSessionsByScope({});
+                      await refreshPackData(storage.repo, pack, exam.code);
+                    }}
                     onDetectedModels={(updates) =>
                       setDetectedModelsByProvider((prev) => ({ ...prev, ...updates }))
                     }
                   />
                 )}
               </Suspense>
+              </ScreenErrorBoundary>
             </div>
           </div>
         </main>

@@ -88,9 +88,18 @@ function gradeAny(item: Item, response: ResponseFor<ItemType>): Grade {
     }
     case "ordering": {
       const r = response as ResponseFor<"ordering">;
+      const exactLength = r.order.length === item.correctOrder.length;
+      const noDuplicates = new Set(r.order).size === r.order.length;
       const positionCorrect = item.correctOrder.map((id, i) => r.order[i] === id);
-      const score = kendallScore(item.correctOrder, r.order);
-      return { type: item.type, score, correct: positionCorrect.every(Boolean), positionCorrect };
+      const baseScore = kendallScore(item.correctOrder, r.order);
+      const penalty = exactLength && noDuplicates ? 1 : item.correctOrder.length / Math.max(r.order.length, item.correctOrder.length);
+      const score = Number((baseScore * penalty).toFixed(4));
+      return {
+        type: item.type,
+        score,
+        correct: exactLength && noDuplicates && positionCorrect.every(Boolean),
+        positionCorrect,
+      };
     }
     case "pbq.firewall": {
       const r = response as ResponseFor<"pbq.firewall">;
@@ -128,9 +137,10 @@ function gradeAny(item: Item, response: ResponseFor<ItemType>): Grade {
     case "pbq.log": {
       const r = response as ResponseFor<"pbq.log">;
       const perQuestion: Record<string, boolean> = {};
+      const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
       for (const q of item.questions) {
-        const given = (r.answers[q.id] ?? "").trim().toLowerCase();
-        perQuestion[q.id] = given.length > 0 && q.accepted.some((a) => a.trim().toLowerCase() === given);
+        const given = norm(r.answers[q.id] ?? "");
+        perQuestion[q.id] = given.length > 0 && q.accepted.some((a) => norm(a) === given);
       }
       const hits = Object.values(perQuestion).filter(Boolean).length;
       const total = item.questions.length;
@@ -161,9 +171,10 @@ function gradeAny(item: Item, response: ResponseFor<ItemType>): Grade {
     case "pbq.terminal": {
       const r = response as ResponseFor<"pbq.terminal">;
       const perQuestion: Record<string, boolean> = {};
+      const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
       for (const q of item.questions) {
-        const given = (r.answers[q.id] ?? "").trim().toLowerCase();
-        perQuestion[q.id] = given.length > 0 && q.accepted.some((a) => a.trim().toLowerCase() === given);
+        const given = norm(r.answers[q.id] ?? "");
+        perQuestion[q.id] = given.length > 0 && q.accepted.some((a) => norm(a) === given);
       }
       const perCommand: Record<string, boolean> = {};
       for (const req of item.requiredCommands) {

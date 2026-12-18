@@ -133,6 +133,7 @@ function clamp(min: number, max: number, value: number): number {
 }
 
 export function scoreFromRating(rating: number): number {
+  if (!Number.isFinite(rating)) return DEFAULT_PRIOR;
   const raw = 1 / (1 + Math.exp(-(rating - GLICKO_DEFAULT_RATING) / GLICKO_SCALE));
   return Number(clamp(MIN_MASTERY, MAX_MASTERY, raw).toFixed(4));
 }
@@ -218,8 +219,12 @@ function computeNewVolatility(sigma: number, phi: number, v: number, delta: numb
   let fB = f(B);
   const eps = 1e-6;
   for (let iter = 0; iter < 30 && Math.abs(B - A) > eps; iter++) {
-    const C = A + ((A - B) * fA) / (fB - fA);
+    const denom = fB - fA;
+    if (!Number.isFinite(denom) || Math.abs(denom) < 1e-12) break;
+    const C = A + ((A - B) * fA) / denom;
+    if (!Number.isFinite(C)) break;
     const fC = f(C);
+    if (!Number.isFinite(fC)) break;
     if (fC * fB <= 0) {
       A = B;
       fA = fB;
@@ -230,7 +235,8 @@ function computeNewVolatility(sigma: number, phi: number, v: number, delta: numb
     fB = fC;
   }
 
-  return clamp(GLICKO_MIN_VOLATILITY, GLICKO_MAX_VOLATILITY, Math.exp(A / 2));
+  const nextSigma = Number.isFinite(A) ? Math.exp(A / 2) : sigma;
+  return clamp(GLICKO_MIN_VOLATILITY, GLICKO_MAX_VOLATILITY, Number.isFinite(nextSigma) ? nextSigma : sigma);
 }
 
 /**
@@ -256,7 +262,9 @@ export function updateMastery(
       ? current.rating
       : current && current.attempts > 0
         ? ratingFromScore(current.score)
-        : (options.priorRating ?? GLICKO_DEFAULT_RATING);
+        : options.priorRating !== undefined && Number.isFinite(options.priorRating)
+          ? options.priorRating
+          : GLICKO_DEFAULT_RATING;
   const priorRating = clamp(GLICKO_MIN_RATING, GLICKO_MAX_RATING, rawPriorRating);
 
   const prevUpdatedAt = options.prevUpdatedAt ?? current?.updatedAt;
@@ -434,7 +442,10 @@ export function computeReadiness(
   examSessions: ExamSession[],
   packId?: string,
 ): ReadinessEstimate {
-  const effectivePackId = packId ?? masteries[0]?.packId;
+  const effectivePackId =
+    packId ??
+    masteries.find((m) => m.examCode === exam.code)?.packId ??
+    examSessions.find((s) => s.examCode === exam.code)?.packId;
   const scopedMasteries = masteries.filter(
     (m) => m.examCode === exam.code && (!effectivePackId || m.packId === effectivePackId),
   );
@@ -449,7 +460,10 @@ export function computeReadiness(
     )
     .sort((a, b) => Date.parse(b.completedAt ?? b.startedAt) - Date.parse(a.completedAt ?? a.startedAt));
   const totalAttempts = scopedMasteries.reduce((sum, m) => sum + m.attempts, 0);
-  const coveredObjectives = scopedMasteries.filter((m) => m.attempts > 0).length;
+  const examObjectiveIds = new Set(exam.objectives.map((o) => o.id));
+  const coveredObjectives = new Set(
+    scopedMasteries.filter((m) => m.attempts > 0 && examObjectiveIds.has(m.objectiveId)).map((m) => m.objectiveId),
+  ).size;
   const totalObjectives = exam.objectives.length;
   const { min, max } = exam.blueprint.scale;
   const passingScore = exam.blueprint.passingScore;

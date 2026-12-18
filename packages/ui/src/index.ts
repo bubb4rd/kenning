@@ -43,4 +43,17 @@ export {
   StreakPill,
   type CelebrationTone,
 } from "./Celebration.tsx";
+export {
+  parseUserError,
+  type ParsedErrorKind,
+  type ParsedUserError,
+} from "./errorFormat.ts";
+export {
+  ToastProvider,
+  useToast,
+  type ToastAction,
+  type ToastContextValue,
+  type ToastInput,
+  type ToastItem,
+} from "./Toast.tsx";
 export * from "./Icons.tsx";

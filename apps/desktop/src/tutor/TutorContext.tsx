@@ -134,9 +134,9 @@ export interface TutorContextValue {
   messages: TutorMessage[];
   busy: boolean;
   error: string | null;
-  messageCountForKey: (contextKey: string) => number;
+  messageCountForKey: (contextKey: string, spoilerSafeOnly?: boolean) => number;
   openWithPrompt: (opts: { scope?: TutorScope; prompt?: string; context?: TutorStudyContext }) => void;
-  sendMessage: (question: string, overrideContext?: TutorStudyContext) => Promise<void>;
+  sendMessage: (question: string, overrideContext?: TutorStudyContext) => Promise<boolean>;
   regenerateLastResponse: () => Promise<void>;
   clearThread: () => void;
 }
@@ -147,6 +147,22 @@ const WIDTH_STORAGE_KEY = "kenning.tutor.panelWidth.v1";
 const DEFAULT_PANEL_WIDTH = 420;
 export const MIN_PANEL_WIDTH = 348;
 export const MAX_PANEL_WIDTH = 580;
+
+function maxDockedPanelWidth(): number {
+  if (typeof window === "undefined") return MAX_PANEL_WIDTH;
+  if (window.innerWidth <= 1024) {
+    return Math.max(MIN_PANEL_WIDTH, Math.min(MAX_PANEL_WIDTH, window.innerWidth - 48));
+  }
+  const sidebarEl = document.querySelector<HTMLElement>(".sidebar");
+  const sidebarW = sidebarEl ? sidebarEl.getBoundingClientRect().width : 232;
+  const available = window.innerWidth - sidebarW - 420;
+  return Math.max(MIN_PANEL_WIDTH, Math.min(MAX_PANEL_WIDTH, Math.round(available)));
+}
+
+function clampPanelWidth(width: number): number {
+  const maxW = maxDockedPanelWidth();
+  return Math.max(MIN_PANEL_WIDTH, Math.min(maxW, Math.round(width)));
+}
 
 function loadPanelWidth(): number {
   if (typeof window === "undefined") return DEFAULT_PANEL_WIDTH;
@@ -173,6 +189,15 @@ function formatMessageTime(date = new Date()): string {
   } catch {
     return date.toTimeString().slice(0, 5);
   }
+}
+
+function isSpoilerHiddenThread(ctx: TutorStudyContext | null, rawMessages: TutorMessage[]): boolean {
+  if (!ctx || ctx.kind !== "item" || ctx.lastGrade) return false;
+  return rawMessages.some((m) => Boolean(m.mode && m.mode !== "pre_answer"));
+}
+
+function visibleMessagesForContext(ctx: TutorStudyContext | null, rawMessages: TutorMessage[]): TutorMessage[] {
+  return isSpoilerHiddenThread(ctx, rawMessages) ? [] : rawMessages;
 }
 
 export function TutorProvider({
@@ -236,6 +261,8 @@ export function TutorProvider({
       const isOptInReady = entry.requiresOptIn
         ? Boolean(aiConfig.bridgeOptIn?.[entry.id as OptInBridgeId])
         : false;
+      // Never surface opt-in CLI/ACP bridges in the Tutor model picker until opted in.
+      if (entry.requiresOptIn && !isOptInReady) continue;
       const detected = detectedModelsByProvider?.[entry.id] ?? [];
       const isConfigured =
         entry.id === providerId ||
@@ -377,7 +404,7 @@ export function TutorProvider({
   }, [examActive, aiConfig.noAiMode]);
 
   const setPanelWidth = useCallback((width: number) => {
-    const clamped = Math.max(MIN_PANEL_WIDTH, Math.min(MAX_PANEL_WIDTH, Math.round(width)));
+    const clamped = clampPanelWidth(width);
     setPanelWidthState(clamped);
     try {
       window.localStorage.setItem(WIDTH_STORAGE_KEY, String(clamped));
@@ -385,6 +412,28 @@ export function TutorProvider({
       // ignore storage errors
     }
   }, []);
+
+  // Re-clamp docked Tutor width on window resize and expose right offset so floating toasts never overlap the composer.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncLayout = () => {
+      const clamped = clampPanelWidth(panelWidth);
+      if (clamped !== panelWidth) {
+        setPanelWidthState(clamped);
+      }
+      const isDockedOpen = open && window.innerWidth > 1024;
+      document.documentElement.style.setProperty(
+        "--tutor-offset-right",
+        isDockedOpen ? `${clamped}px` : "0px",
+      );
+    };
+    syncLayout();
+    window.addEventListener("resize", syncLayout);
+    return () => {
+      window.removeEventListener("resize", syncLayout);
+      document.documentElement.style.setProperty("--tutor-offset-right", "0px");
+    };
+  }, [open, panelWidth]);
 
   const registerItemContext = useCallback((ctx: TutorItemContext | null, matchKey?: string) => {
     setItemContext((prev) => {
@@ -450,12 +499,19 @@ export function TutorProvider({
   );
 
   const activeKey = activeContext?.contextKey ?? null;
-  const messages = activeKey ? (threads[activeKey] ?? []) : [];
+  const rawMessages = activeKey ? (threads[activeKey] ?? []) : [];
+  const messages = visibleMessagesForContext(activeContext, rawMessages);
   const busy = activeKey ? Boolean(busyByKey[activeKey]) : false;
   const error = activeKey ? (errorByKey[activeKey] ?? null) : null;
 
   const messageCountForKey = useCallback(
-    (contextKey: string) => (threads[contextKey] ?? []).length,
+    (contextKey: string, spoilerSafeOnly = false) => {
+      const list = threads[contextKey] ?? [];
+      if (spoilerSafeOnly && list.some((m) => Boolean(m.mode && m.mode !== "pre_answer"))) {
+        return 0;
+      }
+      return list.length;
+    },
     [threads],
   );
 
@@ -465,7 +521,7 @@ export function TutorProvider({
       question: string,
       priorHistory: TutorMessage[],
       nextHistoryWithUser: TutorMessage[],
-    ) => {
+    ): Promise<boolean> => {
       const key = targetCtx.contextKey;
       const gen = (threadGenRef.current[key] ?? 0) + 1;
       threadGenRef.current[key] = gen;
@@ -508,7 +564,7 @@ export function TutorProvider({
           followUps = reply.followUps ?? buildDefaultFollowUps(targetCtx);
         }
 
-        if (threadGenRef.current[key] !== gen) return;
+        if (threadGenRef.current[key] !== gen) return false;
 
         const tutorMsg: TutorMessage = {
           id: `t-${++msgSeqRef.current}`,
@@ -529,13 +585,15 @@ export function TutorProvider({
           ...prev,
           [key]: [...nextHistoryWithUser, tutorMsg],
         }));
+        return true;
       } catch (err) {
-        if (threadGenRef.current[key] !== gen) return;
+        if (threadGenRef.current[key] !== gen) return false;
         setThreads((prev) => ({ ...prev, [key]: priorHistory }));
         setErrorByKey((prev) => ({
           ...prev,
           [key]: err instanceof Error ? err.message : String(err),
         }));
+        return false;
       } finally {
         if (threadGenRef.current[key] === gen) {
           setBusyByKey((prev) => ({ ...prev, [key]: false }));
@@ -546,23 +604,26 @@ export function TutorProvider({
   );
 
   const sendMessage = useCallback(
-    async (rawQuestion: string, overrideContext?: TutorStudyContext) => {
+    async (rawQuestion: string, overrideContext?: TutorStudyContext): Promise<boolean> => {
       const targetCtx = overrideContext ?? activeContext;
       const q = rawQuestion.trim();
-      if (!targetCtx || !q || aiConfig.noAiMode) return;
+      if (!targetCtx || !q || aiConfig.noAiMode) return false;
       const key = targetCtx.contextKey;
-      if (busyRef.current[key]) return;
-      if (!providerId && !previewMode) return;
+      if (busyRef.current[key]) return false;
+      if (!providerId && !previewMode) return false;
 
-      const prior = threadsRef.current[key] ?? [];
+      const rawPrior = threadsRef.current[key] ?? [];
+      const prior = visibleMessagesForContext(targetCtx, rawPrior);
+      const mode = getTutorMode(targetCtx);
       const userMsg: TutorMessage = {
         id: `u-${++msgSeqRef.current}`,
         role: "user",
         text: q,
         timestamp: formatMessageTime(),
         contextNote: buildUserContextNote(targetCtx),
+        mode,
       };
-      await runTutorTurn(targetCtx, q, prior, [...prior, userMsg]);
+      return runTutorTurn(targetCtx, q, prior, [...prior, userMsg]);
     },
     [activeContext, aiConfig.noAiMode, providerId, previewMode, runTutorTurn],
   );
@@ -573,7 +634,7 @@ export function TutorProvider({
     if (busyRef.current[key]) return;
     if (!providerId && !previewMode) return;
 
-    const current = threadsRef.current[key] ?? [];
+    const current = visibleMessagesForContext(activeContext, threadsRef.current[key] ?? []);
     if (current.length < 2) return;
     const last = current[current.length - 1];
     const lastUser = current[current.length - 2];

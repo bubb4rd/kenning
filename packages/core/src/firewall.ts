@@ -55,26 +55,29 @@ export function parseIPv4(s: string): number | null {
 
 function parseAddr(s: string): AddrMatcher | string {
   const t = s.trim().toLowerCase();
+  if (!t) return "Enter an IP, CIDR, or any";
   if (t === "any" || t === "*" || t === "0.0.0.0/0") return { kind: "any" };
   const [ip, bitsStr, extra] = t.split("/");
-  if (extra !== undefined || ip === undefined) return `invalid address "${s}"`;
+  if (extra !== undefined || ip === undefined) return "Enter a valid IPv4, CIDR, or any";
   const base = parseIPv4(ip);
-  if (base === null) return `invalid address "${s}"`;
-  if (bitsStr !== undefined && !/^\d{1,2}$/.test(bitsStr)) return `invalid prefix length in "${s}"`;
+  if (base === null) return "Enter a valid IPv4, CIDR, or any";
+  if (bitsStr !== undefined && !/^\d{1,2}$/.test(bitsStr)) return "Prefix must be /0 to /32";
   const bits = bitsStr === undefined ? 32 : Number(bitsStr);
-  if (bits > 32) return `invalid prefix length in "${s}"`;
+  if (bits > 32) return "Prefix must be /0 to /32";
   const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
   return { kind: "cidr", base: (base & mask) >>> 0, mask };
 }
 
 function parsePort(s: string): PortMatcher | string {
   const t = s.trim().toLowerCase();
+  if (!t) return "Enter a port or any";
   if (t === "any" || t === "*") return { kind: "any" };
   const m = /^(\d{1,5})(?:\s*-\s*(\d{1,5}))?$/.exec(t);
-  if (!m) return `invalid port "${s}"`;
+  if (!m) return "Enter 0-65535, a range, or any";
   const lo = Number(m[1]);
   const hi = m[2] === undefined ? lo : Number(m[2]);
-  if (lo > 65535 || hi > 65535 || lo > hi) return `invalid port "${s}"`;
+  if (lo > 65535 || hi > 65535) return "Port must be 0 to 65535";
+  if (lo > hi) return "Start port must be <= end port";
   return { kind: "range", lo, hi };
 }
 
@@ -96,8 +99,17 @@ export function compileRules(
     const port = parsePort(r.port);
     if (typeof src === "string") errors.push({ rule: i, field: "src", message: src });
     if (typeof dst === "string") errors.push({ rule: i, field: "dst", message: dst });
-    if (typeof port === "string") errors.push({ rule: i, field: "port", message: port });
-    if (typeof src !== "string" && typeof dst !== "string" && typeof port !== "string") {
+    if (typeof port === "string") {
+      errors.push({ rule: i, field: "port", message: port });
+    } else if (r.proto === "icmp" && port.kind !== "any") {
+      errors.push({ rule: i, field: "port", message: 'ICMP has no ports; use "any"' });
+    }
+    if (
+      typeof src !== "string" &&
+      typeof dst !== "string" &&
+      typeof port !== "string" &&
+      !(r.proto === "icmp" && port.kind !== "any")
+    ) {
       compiled.push({ action: r.action, src, dst, port, proto: r.proto });
     }
   });

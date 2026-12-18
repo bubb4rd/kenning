@@ -130,11 +130,18 @@ type BodyProps<T extends Item["type"]> = {
 
 const PRAISE_LINES = ["Nailed it", "Spot on", "Clean solve", "Sharp recall"];
 
-function correctCallout(streak: number, attempt: number, idSeed: string): string {
-  if (streak >= 5) return `${streak} in a row — on fire`;
-  if (streak >= 2) return `${streak} in a row`;
+function safeHttpUrl(url?: string): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
+
+function correctCallout(streak: number, attempt: number, idSeed: string): { text: string; tag?: string } {
+  if (streak >= 10) return { text: `${streak} in a row`, tag: "Unstoppable" };
+  if (streak >= 5) return { text: `${streak} in a row`, tag: "On fire" };
+  if (streak >= 2) return { text: `${streak} in a row` };
   const idx = (idSeed.length + attempt) % PRAISE_LINES.length;
-  return PRAISE_LINES[idx]!;
+  return { text: PRAISE_LINES[idx]! };
 }
 
 /**
@@ -616,12 +623,19 @@ export function ItemView({
                         ? "Unanswered · 0%"
                         : `Not quite · ${Math.round(activeGrade.score * 100)}%`}
                 </span>
-                {activeGrade.correct && mode === "practice" && justSubmitted && (
-                  <span className={`k-float-callout ${streak >= 3 ? "is-streak" : ""}`}>
-                    {streak >= 2 ? <FlameIcon size={12} /> : <SparkleIcon size={12} />}
-                    <span>{correctCallout(streak, attempt, activeItem.id)}</span>
-                  </span>
-                )}
+                {activeGrade.correct && mode === "practice" && justSubmitted && (() => {
+                  const callout = correctCallout(streak, attempt, activeItem.id);
+                  return (
+                    <span
+                      key={`streak-${streak}-${attempt}`}
+                      className={`k-float-callout ${streak >= 3 ? "is-streak" : ""} ${streak >= 5 ? "is-hot" : ""}`}
+                    >
+                      {streak >= 2 ? <FlameIcon size={12} className="k-float-flame" /> : <SparkleIcon size={12} />}
+                      <span>{callout.text}</span>
+                      {callout.tag && <span className="k-float-tag">{callout.tag}</span>}
+                    </span>
+                  );
+                })()}
               </span>
               {mode === "practice" && ((!hasSmartRetryBar && allowRetry) || onNext) && (
                 <span className="k-feedback-actions">
@@ -710,22 +724,30 @@ export function ItemView({
                 )}
               </div>
             )}
-            {activeItem.provenance.sourceRef && (
-              <p className="k-feedback-source">
-                <span className="k-feedback-source-label">Reference:</span>{" "}
-                {activeItem.provenance.sourceRef.url ? (
-                  <a href={activeItem.provenance.sourceRef.url} target="_blank" rel="noreferrer">
-                    {activeItem.provenance.sourceRef.title}
-                  </a>
-                ) : (
-                  <span>{activeItem.provenance.sourceRef.title}</span>
-                )}
-                {activeItem.provenance.sourceRef.publisher && (
-                  <span className="k-feedback-source-pub"> · {activeItem.provenance.sourceRef.publisher}</span>
-                )}
-              </p>
-            )}
+            {activeItem.provenance.sourceRef && (() => {
+              const safeUrl = safeHttpUrl(activeItem.provenance.sourceRef.url);
+              return (
+                <p className="k-feedback-source">
+                  <span className="k-feedback-source-label">Reference:</span>{" "}
+                  {safeUrl ? (
+                    <a href={safeUrl} target="_blank" rel="noreferrer">
+                      {activeItem.provenance.sourceRef.title}
+                    </a>
+                  ) : (
+                    <span>{activeItem.provenance.sourceRef.title}</span>
+                  )}
+                  {activeItem.provenance.sourceRef.publisher && (
+                    <span className="k-feedback-source-pub"> · {activeItem.provenance.sourceRef.publisher}</span>
+                  )}
+                </p>
+              );
+            })()}
           </section>
+        )}
+        {!activeGrade && retryActions?.rephraseError && (
+          <p className="k-retry-bar-error" role="alert">
+            {retryActions.rephraseError}
+          </p>
         )}
           </>
         )}

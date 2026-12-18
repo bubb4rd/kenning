@@ -927,8 +927,8 @@ describe("PracticeView", () => {
     expect(screen.getByText("Not quite · 0%")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Check answer/i })).toBeNull();
 
-    // 6. Clicking New variant on an answered question opens a fresh unanswered attempt, and submitting updates it.
-    await user.click(screen.getByRole("button", { name: /New variant/i }));
+    // 6. Clicking Retry on an answered question opens a fresh unanswered attempt, and submitting updates it.
+    await user.click(screen.getByRole("button", { name: /Retry/i }));
     expect(screen.getByRole("button", { name: /Check answer/i })).toBeTruthy();
     expect(screen.queryByText("Not quite · 0%")).toBeNull();
     await user.click(screen.getByRole("radio", { name: /DHCP/i }));
@@ -1140,9 +1140,48 @@ describe("PracticeView", () => {
     expect((screen.getByRole("radio", { name: /DHCP/i }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByRole("button", { name: /Check answer/i })).toBeTruthy();
 
-    // Clicking New variant starts fresh without carrying over the old draft.
-    await user.click(screen.getByRole("button", { name: /New variant/i }));
-    expect((screen.getByRole("radio", { name: /DHCP/i }) as HTMLInputElement).checked).toBe(false);
+    // Header no longer shows dead-end Adaptive next or New variant buttons.
+    expect(screen.queryByRole("button", { name: /Adaptive next/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /New variant/i })).toBeNull();
+  });
+
+  it("places Question navigation above the question card and lets learners hide and restore the Session queue", async () => {
+    const user = userEvent.setup();
+    const pack = createPracticePack();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(pack);
+
+    const { container } = render(
+      <PracticeView
+        pack={pack}
+        examCode="PRC-101"
+        masteries={[]}
+        latestGrades={{}}
+        reviewSchedule={[]}
+        aiConfig={TEST_AI_CONFIG}
+        repo={repo}
+        onGraded={vi.fn(async () => {})}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByLabelText(/Select all subtopics in 2\.0 Security Operations/i));
+    await user.click(screen.getByRole("button", { name: "Start practice" }));
+
+    const nav = screen.getByRole("navigation", { name: "Question navigation" });
+    const card = container.querySelector("article.k-item");
+    expect(card).toBeTruthy();
+    // Nav precedes the question card in DOM order.
+    expect(nav.compareDocumentPosition(card!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Queue is visible by default, can be hidden, and can be restored.
+    expect(screen.getByRole("complementary", { name: "Session queue" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Hide queue/i }));
+    expect(screen.queryByRole("complementary", { name: "Session queue" })).toBeNull();
+    expect(container.querySelector(".practice-layout.is-queue-hidden")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: /Queue \(0\//i }));
+    expect(screen.getByRole("complementary", { name: "Session queue" })).toBeTruthy();
   });
 
   it("supports N and P single-key shortcuts for forward/backward navigation and ignores them in text inputs or when disabled", async () => {

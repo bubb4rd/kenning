@@ -25,13 +25,20 @@ export function inferModelFamily(providerId?: string | null): ModelFamily {
  */
 export function selectCrossFamilyProviderName(
   authorProvider: string | null | undefined,
-  available: { hasAnthropic?: boolean; hasOpenAi?: boolean; hasGoogle?: boolean; hasClaudeCli?: boolean } = {},
+  available: {
+    hasAnthropic?: boolean;
+    hasOpenAi?: boolean;
+    hasGoogle?: boolean;
+    hasClaudeCli?: boolean;
+    hasCodexCli?: boolean;
+  } = {},
 ): { provider: string; crossFamily: boolean } {
   const authorFamily = inferModelFamily(authorProvider);
   const candidates: Array<{ provider: string; family: ModelFamily; ready: boolean }> = [
     { provider: "anthropic", family: "anthropic", ready: Boolean(available.hasAnthropic) },
     { provider: "claude-cli", family: "anthropic", ready: Boolean(available.hasClaudeCli) },
     { provider: "openai", family: "openai", ready: Boolean(available.hasOpenAi) },
+    { provider: "codex-cli", family: "openai", ready: Boolean(available.hasCodexCli) },
     { provider: "google", family: "google", ready: Boolean(available.hasGoogle) },
   ];
 
@@ -127,6 +134,10 @@ export interface BehavioralEvalDeps {
   /** Optional URL check records (carrying cached primary-standard excerpts). */
   urlRecords?: Map<string, UrlCheckRecord>;
   cache: EvalCache;
+  /** Number of items to evaluate concurrently (default 1). */
+  concurrency?: number;
+  /** Optional progress callback invoked after each item completes. */
+  onProgress?: (completed: number, total: number, itemId: string, cached: boolean) => void;
 }
 
 function summarizeKeyClaim(item: Item): string {
@@ -364,6 +375,57 @@ async function evaluateSingleItemBehavioral(
  * Run Tier 2 behavioral & adversarial graders over items with sha256 content-addressed caching.
  */
 export async function runBehavioralEval(items: Item[], deps: BehavioralEvalDeps): Promise<BehavioralEvalResult> {
+  const concurrency = Math.max(1, Math.floor(deps.concurrency ?? 1));
+  const perItemResults: Array<{
+    sameFamilyFinding?: EvalFinding;
+    verdict: CachedItemVerdict;
+    cached: boolean;
+  }> = new Array(items.length);
+
+  let nextIdx = 0;
+  let completed = 0;
+
+  async function worker(): Promise<void> {
+    while (true) {
+      const idx = nextIdx++;
+      if (idx >= items.length) return;
+      const item = items[idx]!;
+      const expert = deps.judgeForItem ? deps.judgeForItem(item) : deps.expertJudge;
+      const fast = deps.fastJudge ?? expert;
+      const judgeKey = `${expert.id}__${fast.id}`;
+      const itemHash = canonicalItemHash(item);
+
+      // Flag same-family judging transparently when author & judge share a family
+      let sameFamilyFinding: EvalFinding | undefined;
+      const authorFam = inferModelFamily(item.provenance.provider);
+      const judgeFam = inferModelFamily(expert.id);
+      if (authorFam !== "unknown" && authorFam === judgeFam) {
+        sameFamilyFinding = {
+          ruleId: "eval/same-family-judge",
+          severity: "warning",
+          tier: "tier2",
+          itemId: item.id,
+          message: `item authored by ${item.provenance.provider} (${authorFam}) is being judged by same-family ${expert.id}`,
+        };
+      }
+
+      let verdict = await deps.cache.getItemVerdict<CachedItemVerdict>(itemHash, judgeKey);
+      let cached = true;
+      if (!verdict) {
+        cached = false;
+        verdict = await evaluateSingleItemBehavioral(item, expert, fast, deps.urlRecords);
+        await deps.cache.setItemVerdict(itemHash, judgeKey, verdict);
+      }
+
+      perItemResults[idx] = { sameFamilyFinding, verdict, cached };
+      completed++;
+      deps.onProgress?.(completed, items.length, item.id, cached);
+    }
+  }
+
+  const workerCount = Math.min(concurrency, Math.max(1, items.length));
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
   const findings: EvalFinding[] = [];
   let cacheHits = 0;
   let cacheMisses = 0;
@@ -371,40 +433,17 @@ export async function runBehavioralEval(items: Item[], deps: BehavioralEvalDeps)
   let choiceCorrect = 0;
   let choiceHighConfCorrect = 0;
 
-  for (const item of items) {
-    const expert = deps.judgeForItem ? deps.judgeForItem(item) : deps.expertJudge;
-    const fast = deps.fastJudge ?? expert;
-    const judgeKey = `${expert.id}__${fast.id}`;
-    const itemHash = canonicalItemHash(item);
-
-    // Flag same-family judging transparently when author & judge share a family
-    const authorFam = inferModelFamily(item.provenance.provider);
-    const judgeFam = inferModelFamily(expert.id);
-    if (authorFam !== "unknown" && authorFam === judgeFam) {
-      findings.push({
-        ruleId: "eval/same-family-judge",
-        severity: "warning",
-        tier: "tier2",
-        itemId: item.id,
-        message: `item authored by ${item.provenance.provider} (${authorFam}) is being judged by same-family ${expert.id}`,
-      });
-    }
-
-    let verdict = await deps.cache.getItemVerdict<CachedItemVerdict>(itemHash, judgeKey);
-    if (verdict) {
-      cacheHits++;
-    } else {
-      cacheMisses++;
-      verdict = await evaluateSingleItemBehavioral(item, expert, fast, deps.urlRecords);
-      await deps.cache.setItemVerdict(itemHash, judgeKey, verdict);
-    }
-
-    findings.push(...verdict.findings);
-    if (verdict.choiceOnly) {
+  for (const res of perItemResults) {
+    if (!res) continue;
+    if (res.sameFamilyFinding) findings.push(res.sameFamilyFinding);
+    if (res.cached) cacheHits++;
+    else cacheMisses++;
+    findings.push(...res.verdict.findings);
+    if (res.verdict.choiceOnly) {
       choiceEvaluated++;
-      if (verdict.choiceOnly.correct) {
+      if (res.verdict.choiceOnly.correct) {
         choiceCorrect++;
-        if (verdict.choiceOnly.confidence === "high") choiceHighConfCorrect++;
+        if (res.verdict.choiceOnly.confidence === "high") choiceHighConfCorrect++;
       }
     }
   }

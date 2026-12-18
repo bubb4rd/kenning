@@ -205,96 +205,102 @@ export function ExamReportView({
 
       <section className="k-report-section" aria-labelledby={domainHeadingId}>
         <h2 id={domainHeadingId}>By domain</h2>
-        <table className="k-table" aria-labelledby={domainHeadingId}>
-          <thead>
-            <tr>
-              <th scope="col">Domain</th>
-              <th scope="col">Weight</th>
-              <th scope="col">Items</th>
-              <th scope="col">Score</th>
-            </tr>
-          </thead>
-          <tbody>
-            {report.byDomain.map((d) => (
-              <tr key={d.domainId}>
-                <th scope="row">
-                  <strong className="tabular">{d.domainId}.0</strong> {d.title}
-                </th>
-                <td className="tabular">{Math.round(d.weight * 100)}%</td>
-                <td className="tabular">
-                  {d.itemCount === 0 ? "–" : `${d.correctCount}/${d.itemCount}`}
-                </td>
-                <td>
-                  {d.itemCount === 0 ? (
-                    <span className="k-muted-text">No items</span>
-                  ) : (
-                    <div className="k-bar-cell">
-                      <BarStrip
-                        value={d.scorePct / 100}
-                        segments={20}
-                        tone={d.scorePct >= 75 ? "emerald" : d.scorePct >= 55 ? "amber" : "rose"}
-                      />
-                      <span className="tabular k-bar-pct">{d.scorePct}%</span>
-                    </div>
-                  )}
-                </td>
+        <div className="k-table-frame">
+          <table className="k-table" aria-labelledby={domainHeadingId}>
+            <thead>
+              <tr>
+                <th scope="col">Domain</th>
+                <th scope="col">Weight</th>
+                <th scope="col">Items</th>
+                <th scope="col">Score</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {report.byDomain.map((d) => (
+                <tr key={d.domainId}>
+                  <th scope="row">
+                    <strong className="tabular">{d.domainId}.0</strong> {d.title}
+                  </th>
+                  <td className="tabular">{Math.round(d.weight * 100)}%</td>
+                  <td className="tabular">
+                    {d.itemCount === 0 ? "–" : `${d.correctCount}/${d.itemCount}`}
+                  </td>
+                  <td>
+                    {d.itemCount === 0 ? (
+                      <span className="k-muted-text">No items</span>
+                    ) : (
+                      <div className="k-bar-cell">
+                        <BarStrip
+                          value={d.scorePct / 100}
+                          segments={20}
+                          tone={d.scorePct >= 75 ? "emerald" : d.scorePct >= 55 ? "amber" : "rose"}
+                        />
+                        <span className="tabular k-bar-pct">{d.scorePct}%</span>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <div className="k-report-grid">
         <section className="k-report-section" aria-labelledby={typeHeadingId}>
           <h2 id={typeHeadingId}>By question type</h2>
-          <table className="k-table" aria-labelledby={typeHeadingId}>
-            <thead>
-              <tr>
-                <th scope="col">Type</th>
-                <th scope="col">Correct</th>
-                <th scope="col">Score</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.byType.map((t) => (
-                <tr key={t.type}>
-                  <th scope="row">{t.label}</th>
-                  <td className="tabular">
-                    {t.correctCount}/{t.itemCount}
-                  </td>
-                  <td className="tabular">{t.scorePct}%</td>
+          <div className="k-table-frame">
+            <table className="k-table" aria-labelledby={typeHeadingId}>
+              <thead>
+                <tr>
+                  <th scope="col">Type</th>
+                  <th scope="col">Correct</th>
+                  <th scope="col">Score</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {report.byType.map((t) => (
+                  <tr key={t.type}>
+                    <th scope="row">{t.label}</th>
+                    <td className="tabular">
+                      {t.correctCount}/{t.itemCount}
+                    </td>
+                    <td className="tabular">{t.scorePct}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <section className="k-report-section" aria-labelledby={objectiveHeadingId}>
           <h2 id={objectiveHeadingId}>By objective</h2>
-          <table className="k-table" aria-labelledby={objectiveHeadingId}>
-            <thead>
-              <tr>
-                <th scope="col">Objective</th>
-                <th scope="col">Correct</th>
-                <th scope="col">Score</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...report.byObjective]
-                .sort((a, b) => a.scorePct - b.scorePct || a.objectiveId.localeCompare(b.objectiveId))
-                .map((o) => (
-                  <tr key={o.objectiveId}>
-                    <th scope="row">
-                      <strong className="tabular">{o.objectiveId}</strong> {o.title}
-                    </th>
-                    <td className="tabular">
-                      {o.correctCount}/{o.itemCount}
-                    </td>
-                    <td className="tabular">{o.scorePct}%</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+          <div className="k-table-frame">
+            <table className="k-table" aria-labelledby={objectiveHeadingId}>
+              <thead>
+                <tr>
+                  <th scope="col">Objective</th>
+                  <th scope="col">Correct</th>
+                  <th scope="col">Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...report.byObjective]
+                  .sort((a, b) => a.scorePct - b.scorePct || a.objectiveId.localeCompare(b.objectiveId))
+                  .map((o) => (
+                    <tr key={o.objectiveId}>
+                      <th scope="row">
+                        <strong className="tabular">{o.objectiveId}</strong> {o.title}
+                      </th>
+                      <td className="tabular">
+                        {o.correctCount}/{o.itemCount}
+                      </td>
+                      <td className="tabular">{o.scorePct}%</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       </div>
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Pack, type ItemType } from "@kenning/core";
@@ -10,19 +11,24 @@ import { createProvider, generateItems, type TextModelProvider } from "./generat
 import { approveItems, formatItemForReview, listUnreviewed } from "./review.ts";
 import { analyzePack, formatAnalysis } from "./validate.ts";
 
+function commandExists(cmd: string): boolean {
+  const res = spawnSync(cmd, ["--version"], { stdio: "ignore" });
+  return res.status === 0;
+}
+
 const HELP = `packgen — Kenning content pack CLI
 
 Usage:
   packgen validate <pack.json> [--json]
   packgen stats <pack.json> [--json]
-  packgen eval <pack.json> [--static-only] [--check-urls] [--solve] [--judge <name>] [--fast-judge <name>] [--model <id>] [--json] [--strict] [--out <report.md>] [--filter <itemId|domain>] [--no-cache]
+  packgen eval <pack.json> [--static-only] [--check-urls] [--solve] [--judge <name>] [--fast-judge <name>] [--model <id>] [--concurrency <n>] [--json] [--strict] [--out <report.md>] [--filter <itemId|domain>] [--no-cache]
   packgen review <pack.json> [--item <id>] [--approve <id[,id...]> | --approve-all]
   packgen generate <pack.json> --objective <id> --type <itemType> [--count <n>] [--provider <name>] [--model <id>] [--verify] [--write]
   packgen bundle <pack.json> [--out <file.kpack>] [--strict]
   packgen verify-bundle <file.kpack>
 
 Item types: mcq.single, mcq.multi, tf, flashcard, short_answer, matching, ordering, pbq.firewall, pbq.config, pbq.log, pbq.topology, pbq.terminal, pbq.hotspot
-Providers:  anthropic, openai, google, ollama, claude-cli
+Providers:  anthropic, openai, google, ollama, claude-cli, codex-cli
 `;
 
 const BOOLEAN_FLAGS = new Set([
@@ -98,6 +104,10 @@ async function main() {
       const staticOnly = Boolean(flags["static-only"]);
       const checkUrls = !staticOnly && Boolean(flags["check-urls"]);
       const solve = !staticOnly && Boolean(flags.solve);
+      const concurrency =
+        typeof flags.concurrency === "string" && Number.isFinite(Number(flags.concurrency))
+          ? Math.max(1, Math.floor(Number(flags.concurrency)))
+          : 1;
 
       const providerCache = new Map<string, TextModelProvider>();
       const getProvider = (name: string, model?: string) => {
@@ -113,6 +123,8 @@ async function main() {
       const explicitJudge = typeof flags.judge === "string" ? flags.judge : undefined;
       const judgeModel = typeof flags.model === "string" ? flags.model : undefined;
       const fastJudgeName = typeof flags["fast-judge"] === "string" ? flags["fast-judge"] : undefined;
+      const hasClaudeCli = solve && !explicitJudge ? commandExists("claude") : false;
+      const hasCodexCli = solve && !explicitJudge ? commandExists("codex") : false;
 
       const report = await runPackEval(
         raw,
@@ -122,6 +134,7 @@ async function main() {
           checkUrls,
           solve,
           noCache: Boolean(flags["no-cache"]),
+          concurrency,
         },
         solve
           ? {
@@ -134,10 +147,16 @@ async function main() {
                       hasAnthropic: Boolean(process.env.ANTHROPIC_API_KEY),
                       hasOpenAi: Boolean(process.env.OPENAI_API_KEY),
                       hasGoogle: Boolean(process.env.GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY),
-                      hasClaudeCli: true,
+                      hasClaudeCli,
+                      hasCodexCli,
                     });
                     return getProvider(pick.provider, judgeModel);
                   },
+              onProgress: (completed, total, itemId, cached) => {
+                if (!cached || completed === total || completed % 25 === 0) {
+                  process.stderr.write(`[eval] ${completed}/${total} ${itemId}${cached ? " (cached)" : ""}\n`);
+                }
+              },
             }
           : {},
       );

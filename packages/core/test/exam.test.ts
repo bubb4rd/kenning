@@ -368,4 +368,22 @@ describe("mastery model", () => {
     const d2 = summary.find((d) => d.domainId === "2")!;
     expect(d2.averageScore).toBeNull();
   });
+
+  it("scales exam duration proportionally when eligible pool is smaller than blueprint maxQuestions and respects pbqLimit", () => {
+    const tinyPack = Pack.parse({
+      ...pack,
+      items: pack.items.slice(0, 20),
+    });
+    const sim = buildExamSimulation(tinyPack, "SY0-701", { pbqLimit: 0, seed: 7 });
+    const pbqsInSim = sim.itemIds.filter((id) => IS_PBQ[tinyPack.items.find((i) => i.id === id)!.type]);
+    expect(pbqsInSim).toHaveLength(0);
+    expect(sim.durationSeconds).toBeLessThan(tinyPack.exams[0]!.blueprint.minutes * 60);
+  });
+
+  it("guards NaN priorRating in updateMastery", () => {
+    const res = updateMastery(null, 0.5, 1, true, { priorRating: Number.NaN });
+    expect(Number.isFinite(res.score)).toBe(true);
+    expect(Number.isFinite(res.rating)).toBe(true);
+    expect(Number.isFinite(res.rd)).toBe(true);
+  });
 });

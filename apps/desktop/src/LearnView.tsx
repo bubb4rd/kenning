@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AIConfig, DetectedModelEntry, ProviderId } from "@kenning/ai";
 import {
+  acronymsForObjective,
   createItemVariant,
   findSiblingItem,
   formatTutorDiagnosticContext,
@@ -37,9 +38,12 @@ import {
   SparkleIcon,
   StatusBadge,
   StreakPill,
+  useToast,
   type RetryActions,
 } from "@kenning/ui";
+import { AcronymChipsBar } from "./AcronymChipsBar.tsx";
 import { BrandGlyph } from "./ProviderBrandLogos.tsx";
+import { ReportItemBar } from "./ReportItemBar.tsx";
 import { TutorActionBar } from "./tutor/TutorActionBar.tsx";
 import { useActiveTimer } from "./useActiveTimer.ts";
 import { useRephrase } from "./useRephrase.ts";
@@ -262,6 +266,7 @@ export function LearnView({
   repo,
   onGraded,
   onOpenSettings,
+  onOpenAcronym,
   singleKeyShortcuts = true,
 }: {
   pack: Pack;
@@ -275,9 +280,11 @@ export function LearnView({
   repo: Repository;
   onGraded: () => Promise<void>;
   onOpenSettings?: () => void;
+  onOpenAcronym?: (term: string) => void;
   singleKeyShortcuts?: boolean;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
+  const { pushError } = useToast();
   const masteryByObj = useMemo(() => new Map(masteries.map((m) => [m.objectiveId, m])), [masteries]);
   const drawerDomainIdPrefix = useId();
   const syllabusDrawerId = useId();
@@ -313,7 +320,7 @@ export function LearnView({
   const [readingsOpen, setReadingsOpen] = useState(false);
   const [showAllConcepts, setShowAllConcepts] = useState(false);
 
-  const rephrase = useRephrase(aiConfig, detectedModelsByProvider);
+  const rephrase = useRephrase(aiConfig, detectedModelsByProvider, { onOpenSettings });
   const activeTimer = useActiveTimer();
   const userNavigatedRef = useRef(false);
   const lessonHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -524,17 +531,6 @@ export function LearnView({
 
   const recordItemGrade = async (item: Item, g: Grade, response: AnyResponse, assist?: AttemptAssist) => {
     const elapsedMs = activeTimer.getElapsedMs();
-    await repo.recordResponse({
-      pack,
-      examCode: exam.code,
-      item,
-      mode: "practice",
-      response,
-      grade: g,
-      elapsedMs,
-      hintUsed: assist?.hintOpened,
-      eliminatedCount: assist?.eliminatedCount,
-    });
     setSessionScores((s) => [...s, g.score]);
     setLessonStreak((st) => (g.correct ? st + 1 : 0));
     setGradedCurrent(true);
@@ -546,7 +542,22 @@ export function LearnView({
         return prev.some((m) => m.id === item.id) ? prev : [...prev, item];
       });
     }
-    await onGraded();
+    try {
+      await repo.recordResponse({
+        pack,
+        examCode: exam.code,
+        item,
+        mode: "practice",
+        response,
+        grade: g,
+        elapsedMs,
+        hintUsed: assist?.hintOpened,
+        eliminatedCount: assist?.eliminatedCount,
+      });
+      await onGraded();
+    } catch (err) {
+      pushError(err, { id: "save-progress-error", action: "Saving lesson progress" });
+    }
   };
 
   const finishLesson = () => {
@@ -1126,6 +1137,14 @@ export function LearnView({
                 )}
               </div>
 
+              <AcronymChipsBar
+                pack={pack}
+                examCode={exam.code}
+                explicitAcronyms={acronymsForObjective(exam, objective.id)}
+                heading="Acronyms in this objective"
+                onOpenAcronym={onOpenAcronym}
+              />
+
               {concepts.length > 0 && (
                 <div className="learn-glossary">
                   <span className="learn-glossary-label">Key terms</span>
@@ -1332,6 +1351,17 @@ export function LearnView({
           </section>
         )}
 
+        {stepItem &&
+          !rephrase.isPending(stepItem.id) &&
+          lastAttempt?.itemId === (rephrasedOverride ?? stepItem).id && (
+            <AcronymChipsBar
+              pack={pack}
+              examCode={exam.code}
+              item={rephrasedOverride ?? stepItem}
+              onOpenAcronym={onOpenAcronym}
+            />
+          )}
+
         {stepItem && onOpenSettings && !rephrase.isPending(stepItem.id) && (
           <TutorActionBar
             item={rephrasedOverride ?? stepItem}
@@ -1342,6 +1372,9 @@ export function LearnView({
             surfaceLabel="Learn"
             onOpenSettings={onOpenSettings}
           />
+        )}
+        {stepItem && !rephrase.isPending(stepItem.id) && (
+          <ReportItemBar repo={repo} packId={pack.id} itemId={stepItem.id} />
         )}
 
         {/* Stage 5: Completion Summary */}

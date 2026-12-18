@@ -28,9 +28,11 @@ import {
   StatusBadge,
   Switch,
   TimerIcon,
+  useToast,
 } from "@kenning/ui";
 import type { AIConfig } from "@kenning/ai";
 import { ORIGIN_SHORT } from "./pickerOptions.tsx";
+import { ReportItemBar } from "./ReportItemBar.tsx";
 import { TutorActionBar, TutorExamBar } from "./tutor/TutorActionBar.tsx";
 
 type ReviewScreenFilter = "all" | "flagged" | "unanswered";
@@ -44,7 +46,7 @@ const TIMER_MILESTONES: Array<{ seconds: number; message: string; assertive: boo
   { seconds: 0, message: "Time expired. Submitting exam.", assertive: true },
 ];
 
-const PBQ_WIDGET_SELECTOR = ".k-fw, .k-terminal, .k-ordering, .k-topo, .k-hotspot, .k-config, .k-log";
+const PBQ_WIDGET_SELECTOR = ".k-fw, .k-term, .k-terminal, .k-matching, .k-ordering, .k-topo, .k-hotspot, .k-config, .k-log";
 
 function formatClock(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));
@@ -183,6 +185,7 @@ export function ExamMode({
   aiConfig?: AIConfig;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
+  const { pushError } = useToast();
   const itemsById = useMemo(() => new Map(pack.items.map((i) => [i.id, i])), [pack]);
   const eligibleItems = useMemo(
     () => pack.items.filter((i) => EXAM_ELIGIBLE[i.type] && primaryDomainForItem(exam, i) !== null),
@@ -201,6 +204,7 @@ export function ExamMode({
   const [reviewFilter, setReviewFilter] = useState<ReviewScreenFilter>("all");
   const [confirmDiscardId, setConfirmDiscardId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [modal, setModal] = useState<null | "submit" | "exit">(null);
   const [navFocusIdx, setNavFocusIdx] = useState(0);
@@ -249,10 +253,30 @@ export function ExamMode({
       onActiveExamChangeRef.current?.(false);
       const latest = sessionRef.current;
       if (latest && latest.status === "in_progress") {
-        void repo.saveExamSession(latest);
+        // Leaving a strict exam abandons it rather than creating a paused resumable session.
+        if (latest.strict) {
+          void repo.deleteExamSession(latest.id).catch(() => {});
+        } else {
+          void repo.saveExamSession(latest).catch(() => {});
+        }
       }
     };
   }, [repo]);
+
+  // Guard accidental window close / reload during an active exam simulation.
+  useEffect(() => {
+    if (!isExamActive) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      const latest = sessionRef.current;
+      if (latest && latest.status === "in_progress" && !latest.strict) {
+        void repo.saveExamSession(latest).catch(() => {});
+      }
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isExamActive, repo]);
 
   const openModal = useCallback((kind: "submit" | "exit") => {
     modalTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -260,6 +284,7 @@ export function ExamMode({
   }, []);
 
   const closeModal = useCallback((restoreFocus = true) => {
+    if (submittingRef.current) return;
     setModal(null);
     if (restoreFocus) {
       const trigger = modalTriggerRef.current;
@@ -273,35 +298,34 @@ export function ExamMode({
   const persistSession = async (next: ExamSession) => {
     setActiveSession(next);
     sessionRef.current = next;
-    await repo.saveExamSession(next);
+    try {
+      await repo.saveExamSession(next);
+    } catch (err) {
+      pushError(err, { id: "exam-save-error", action: "Saving exam progress" });
+    }
   };
 
-  // Flush any in-progress timer/time-per-item updates if the learner switches tabs mid-exam.
-  useEffect(() => {
-    return () => {
-      const cur = sessionRef.current;
-      if (cur && cur.status === "in_progress") {
-        void repo.saveExamSession(cur);
-      }
-    };
-  }, [repo]);
-
   const discardSession = async (sessionId: string) => {
-    await repo.deleteExamSession(sessionId);
-    if (sessionRef.current?.id === sessionId) {
-      sessionRef.current = null;
-      setActiveSession(null);
-      setPaused(false);
-      setModal(null);
-      setView("lobby");
+    try {
+      await repo.deleteExamSession(sessionId);
+      if (sessionRef.current?.id === sessionId) {
+        sessionRef.current = null;
+        setActiveSession(null);
+        setPaused(false);
+        setModal(null);
+        setView("lobby");
+      }
+      setConfirmDiscardId(null);
+      await onSessionsChanged();
+    } catch (err) {
+      pushError(err, { id: "exam-discard-error", action: "Discarding exam session" });
     }
-    setConfirmDiscardId(null);
-    await onSessionsChanged();
   };
 
   const finishExam = async (sessionToScore: ExamSession) => {
     if (submittingRef.current || sessionToScore.status === "completed") return;
     submittingRef.current = true;
+    setSubmitting(true);
     try {
       const now = new Date().toISOString();
       const report = scoreExamSession(pack, sessionToScore);
@@ -312,7 +336,9 @@ export function ExamMode({
         updatedAt: now,
         report,
       };
-      await persistSession(completed);
+      setActiveSession(completed);
+      sessionRef.current = completed;
+      await repo.saveExamSession(completed);
 
       // Only record responses that were actually answered so early submission does not poison
       // FSRS review schedules or objective mastery with dozens of synthetic 0% failures.
@@ -339,21 +365,34 @@ export function ExamMode({
       setModal(null);
       setPaused(false);
       setView("report");
+    } catch (err) {
+      pushError(err, { id: "exam-submit-error", action: "Scoring and saving exam" });
     } finally {
       submittingRef.current = false;
+      setSubmitting(false);
     }
   };
 
   const confirmSaveAndExit = async () => {
-    const latest = sessionRef.current;
-    if (latest && latest.status === "in_progress") {
-      await repo.saveExamSession(latest);
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      const latest = sessionRef.current;
+      if (latest && latest.status === "in_progress") {
+        await repo.saveExamSession(latest);
+      }
+      await onSessionsChanged();
+      modalTriggerRef.current = null;
+      setModal(null);
+      setPaused(false);
+      setView("lobby");
+    } catch (err) {
+      pushError(err, { id: "exam-exit-error", action: "Saving exam progress" });
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
-    await onSessionsChanged();
-    modalTriggerRef.current = null;
-    setModal(null);
-    setPaused(false);
-    setView("lobby");
   };
 
   // Reset countdown milestone tracker when a new or resumed session loads.
@@ -400,14 +439,14 @@ export function ExamMode({
       if (nextRemaining === 0) {
         void finishExam(next);
       } else if (ticks % 10 === 0) {
-        void repo.saveExamSession(next);
+        void repo.saveExamSession(next).catch(() => {});
       }
     }, 1000);
     return () => {
       window.clearInterval(id);
       const latest = sessionRef.current;
       if (latest && latest.status === "in_progress") {
-        void repo.saveExamSession(latest);
+        void repo.saveExamSession(latest).catch(() => {});
       }
     };
   }, [view, paused, activeSession?.id, activeSession?.status, repo]);
@@ -427,10 +466,10 @@ export function ExamMode({
 
       // Never hijack keys while focus is inside a PBQ interactive widget or outside the exam workspace.
       if (target?.closest(PBQ_WIDGET_SELECTOR)) return;
-      if (target && target !== document.body && !target.closest(".exam-workspace")) return;
+      if (target && target !== document.body && target.id !== "main" && !target.closest(".exam-workspace")) return;
 
       const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
-      if (key === "Enter" && /^(BUTTON|A|SUMMARY)$/.test(tag)) return;
+      if (/^(BUTTON|A|SUMMARY)$/.test(tag)) return;
       if (!singleKeyRef.current && (key === "N" || key === "P" || key === "M")) return;
 
       const action =
@@ -517,13 +556,11 @@ export function ExamMode({
           ? exam.blueprint.maxQuestions
           : Math.min(Number(effectivePreset), exam.blueprint.maxQuestions);
       const scale = strict ? 1 : Number(timeScale);
+      const actualCount = Math.min(availableCount, maxQuestions);
       const baseSeconds =
-        effectivePreset === "full"
-          ? exam.blueprint.minutes * 60
-          : Math.max(
-              60,
-              Math.round((Math.min(availableCount, maxQuestions) / exam.blueprint.maxQuestions) * exam.blueprint.minutes * 60),
-            );
+        actualCount < exam.blueprint.maxQuestions
+          ? Math.max(60, Math.round((actualCount / exam.blueprint.maxQuestions) * exam.blueprint.minutes * 60))
+          : exam.blueprint.minutes * 60;
       const durationSeconds = scale === 1 ? undefined : Math.round(baseSeconds * scale);
 
       const session = buildExamSimulation(pack, exam.code, {
@@ -547,12 +584,25 @@ export function ExamMode({
   };
 
   const openSession = (session: ExamSession) => {
-    setActiveSession(session);
-    sessionRef.current = session;
+    let nextSession = session;
+    if (session.status === "in_progress" && session.strict) {
+      // Strict clocks continue elapsing on wall-clock time even across reloads.
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - Date.parse(session.updatedAt)) / 1000));
+      const adjustedRemaining = Math.max(0, session.remainingSeconds - (Number.isFinite(elapsedSec) ? elapsedSec : 0));
+      nextSession = { ...session, remainingSeconds: adjustedRemaining, updatedAt: new Date().toISOString() };
+      if (adjustedRemaining === 0) {
+        setActiveSession(nextSession);
+        sessionRef.current = nextSession;
+        void finishExam(nextSession);
+        return;
+      }
+    }
+    setActiveSession(nextSession);
+    sessionRef.current = nextSession;
     setPaused(false);
     setConfirmDiscardId(null);
     setModal(null);
-    setView(session.status === "completed" ? "report" : "exam");
+    setView(nextSession.status === "completed" ? "report" : "exam");
   };
 
   const inProgressSessions = examSessions.filter((s) => s.status === "in_progress");
@@ -747,6 +797,11 @@ export function ExamMode({
           >
             {starting ? "Starting…" : "Start exam simulation"}
           </Button>
+          {availableCount === 0 && (
+            <p className="k-muted-text" style={{ marginTop: 8 }}>
+              No exam-eligible questions match the current source filter. Switch Source to All or add questions in Packs or Author.
+            </p>
+          )}
         </section>
 
         <section className="sheet">
@@ -756,6 +811,7 @@ export function ExamMode({
           {examSessions.length === 0 ? (
             <p className="k-muted-text">None yet. Each finished simulation shows its score by domain here.</p>
           ) : (
+            <div className="k-table-frame">
             <table className="k-table exam-history" aria-labelledby={pastSimHeadingId}>
               <thead>
                 <tr>
@@ -846,6 +902,7 @@ export function ExamMode({
                 })}
               </tbody>
             </table>
+            </div>
           )}
         </section>
       </div>
@@ -880,20 +937,21 @@ export function ExamMode({
                 )
               : undefined
           }
-          renderItemTutor={
-            aiConfig
-              ? ({ item, result, questionNumber }) => (
-                  <TutorActionBar
-                    item={item}
-                    aiConfig={aiConfig}
-                    lastGrade={result.grade}
-                    lastResponse={activeSession.answers[item.id] ?? null}
-                    surfaceLabel={`Exam Report · Q${questionNumber}`}
-                    contextKey={`exam:${activeSession.id}:item:${item.id}`}
-                  />
-                )
-              : undefined
-          }
+          renderItemTutor={({ item, result, questionNumber }) => (
+            <>
+              {aiConfig && (
+                <TutorActionBar
+                  item={item}
+                  aiConfig={aiConfig}
+                  lastGrade={result.grade}
+                  lastResponse={activeSession.answers[item.id] ?? null}
+                  surfaceLabel={`Exam Report · Q${questionNumber}`}
+                  contextKey={`exam:${activeSession.id}:item:${item.id}`}
+                />
+              )}
+              <ReportItemBar repo={repo} packId={pack.id} itemId={item.id} />
+            </>
+          )}
           onBack={() => {
             lobbyFocusTargetRef.current = "past";
             setActiveSession(null);
@@ -922,21 +980,23 @@ export function ExamMode({
   const flaggedCount = activeSession.flaggedIds.length;
 
   const updateAnswer = (itemId: string, response: AnyResponse) => {
+    const base = sessionRef.current ?? activeSession;
     const next: ExamSession = {
-      ...activeSession,
-      answers: { ...activeSession.answers, [itemId]: response },
+      ...base,
+      answers: { ...base.answers, [itemId]: response },
       updatedAt: new Date().toISOString(),
     };
     void persistSession(next);
   };
 
   const toggleFlag = (itemId: string) => {
-    const has = flaggedSet.has(itemId);
+    const base = sessionRef.current ?? activeSession;
+    const has = base.flaggedIds.includes(itemId);
     const nextFlags = has
-      ? activeSession.flaggedIds.filter((x) => x !== itemId)
-      : [...activeSession.flaggedIds, itemId];
+      ? base.flaggedIds.filter((x) => x !== itemId)
+      : [...base.flaggedIds, itemId];
     const next: ExamSession = {
-      ...activeSession,
+      ...base,
       flaggedIds: nextFlags,
       updatedAt: new Date().toISOString(),
     };
@@ -944,9 +1004,10 @@ export function ExamMode({
   };
 
   const goToIndex = (index: number) => {
+    const base = sessionRef.current ?? activeSession;
     const clamped = Math.max(0, Math.min(totalQuestions - 1, index));
     const next: ExamSession = {
-      ...activeSession,
+      ...base,
       currentIndex: clamped,
       updatedAt: new Date().toISOString(),
     };
@@ -1008,7 +1069,7 @@ export function ExamMode({
             icon={paused ? <PlayIcon size={13} /> : <PauseIcon size={13} />}
             onClick={() => {
               setPaused((p) => !p);
-              if (sessionRef.current) void repo.saveExamSession(sessionRef.current);
+              if (sessionRef.current) void repo.saveExamSession(sessionRef.current).catch(() => {});
             }}
           >
             {paused ? "Resume" : "Pause"}
@@ -1067,11 +1128,11 @@ export function ExamMode({
         }
         onClose={() => closeModal(true)}
       >
-        <Button variant="secondary" onClick={() => closeModal(true)}>
+        <Button variant="secondary" disabled={submitting} onClick={() => closeModal(true)}>
           Cancel
         </Button>
-        <Button variant="primary" onClick={() => void finishExam(sessionRef.current ?? activeSession)}>
-          Confirm submit
+        <Button variant="primary" disabled={submitting} onClick={() => void finishExam(sessionRef.current ?? activeSession)}>
+          {submitting ? "Scoring…" : "Confirm submit"}
         </Button>
       </ExamAlertDialog>
 
@@ -1098,21 +1159,21 @@ export function ExamMode({
         }
         onClose={() => closeModal(true)}
       >
-        <Button variant="secondary" onClick={() => closeModal(true)}>
+        <Button variant="secondary" disabled={submitting} onClick={() => closeModal(true)}>
           Continue exam
         </Button>
         {activeSession.strict ? (
           <>
-            <Button variant="danger" onClick={() => void confirmSaveAndExit()}>
+            <Button variant="danger" disabled={submitting} onClick={() => void confirmSaveAndExit()}>
               Exit anyway
             </Button>
-            <Button variant="primary" onClick={() => void finishExam(sessionRef.current ?? activeSession)}>
-              End exam &amp; score
+            <Button variant="primary" disabled={submitting} onClick={() => void finishExam(sessionRef.current ?? activeSession)}>
+              {submitting ? "Scoring…" : "End exam & score"}
             </Button>
           </>
         ) : (
-          <Button variant="primary" onClick={() => void confirmSaveAndExit()}>
-            Save &amp; exit
+          <Button variant="primary" disabled={submitting} onClick={() => void confirmSaveAndExit()}>
+            {submitting ? "Saving…" : "Save & exit"}
           </Button>
         )}
       </ExamAlertDialog>

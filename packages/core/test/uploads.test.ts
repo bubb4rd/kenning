@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
 import {
+  buildPackFromAnkiRows,
   buildPackFromApkg,
   buildPackFromNotes,
   checkPack,
@@ -317,5 +318,50 @@ describe("Personal upload parsers (PDF, DOCX, PPTX, Anki .apkg) and local retrie
     await expect(buildPackFromApkg(modernApkg, { sourceTitle: "Modern.apkg" })).rejects.toThrow(
       /Support older Anki versions/i,
     );
+  });
+
+  it("handles IPv6/MAC clozes, hyphenated IT terms, escaped table pipes, and invalid XML entities safely", () => {
+    const anki = buildPackFromAnkiRows(
+      [
+        {
+          id: "n1",
+          deck: "IPv6 & L2",
+          fields: ["Link-local IPv6 prefix starts with {{c1::fe80::1}} on the host.", ""],
+        },
+        {
+          id: "n2",
+          deck: "IPv6 & L2",
+          fields: ["Example MAC address: {{c1::00:1A:2B:3C:4D:5E::hardware addr}}", ""],
+        },
+        {
+          id: "n3",
+          deck: "Safety",
+          fields: ["Entity test &#99999999;", "Plain answer &#x110000;"],
+        },
+      ],
+      { sourceTitle: "Networking.apkg" },
+    );
+    const shortAnswers = anki.pack.items.filter((i) => i.type === "short_answer");
+    expect(shortAnswers.some((i) => i.accepted.includes("fe80::1"))).toBe(true);
+    expect(shortAnswers.some((i) => i.accepted.includes("00:1A:2B:3C:4D:5E"))).toBe(true);
+
+    const md = [
+      "# Network Security",
+      "- **Man-in-the-Middle:** Intercepting traffic between two parties",
+      "- Wi-Fi: Wireless local area networking using IEEE 802.11",
+      "- SHA-256: Cryptographic hash producing a 256-bit digest",
+      "",
+      "| Port | Service |",
+      "| --- | --- |",
+      "| 443 | HTTPS \\| TLS encrypted web |",
+      "| 636 | LDAPS directory traffic |",
+    ].join("\n");
+    const fromMd = buildPackFromNotes(md, { sourceTitle: "IT-Notes.md" });
+    const cards = fromMd.pack.items.filter((i) => i.type === "flashcard");
+    expect(cards.some((c) => c.front === "Man-in-the-Middle")).toBe(true);
+    expect(cards.some((c) => c.front === "Wi-Fi")).toBe(true);
+    expect(cards.some((c) => c.front === "SHA-256")).toBe(true);
+    expect(cards.some((c) => c.front === "443" && c.back === "HTTPS | TLS encrypted web")).toBe(true);
+    expect(cards.some((c) => c.front === "Port")).toBe(false);
   });
 });

@@ -45,7 +45,7 @@ function shouldIgnoreGlobalEnter(target: EventTarget | null): boolean {
   if (target.tabIndex >= 0) return true;
   if (
     target.closest(
-      'header.toolbar, aside.sidebar, button, a, input, textarea, select, [role="button"], [role="link"], [role="menuitem"], [role="tab"]',
+      'header.toolbar, aside.sidebar, aside.tutor-panel, button, a, input, textarea, select, [role="button"], [role="link"], [role="menuitem"], [role="tab"]',
     )
   ) {
     return true;
@@ -80,17 +80,22 @@ export function TodayView({
 }) {
   const [responses, setResponses] = useState<StoredResponse[]>([]);
   const [loadingResponses, setLoadingResponses] = useState(true);
+  const [responsesError, setResponsesError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setLoadingResponses(true);
+    setResponsesError(false);
     void repo
       .listResponses(pack.id, { examCode: exam.code, limit: 4000 })
       .then((rows) => {
         if (!cancelled) setResponses(rows);
       })
       .catch(() => {
-        if (!cancelled) setResponses([]);
+        if (!cancelled) {
+          setResponses([]);
+          setResponsesError(true);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingResponses(false);
@@ -500,12 +505,14 @@ export function TodayView({
               <span>Peak: {totalAnswers14 > 0 ? activityMax : 0}</span>
               <span>Today</span>
             </div>
-            <p className="today-activity-foot tabular">
+            <p className="today-activity-foot tabular" role={responsesError ? "alert" : undefined}>
               {loadingResponses
                 ? "Loading recent activity…"
-                : weekAnswers === 0
-                  ? "No answers in the last 7 days."
-                  : `${weekAnswers} answer${weekAnswers === 1 ? "" : "s"} in the last 7 days, ${Math.round((weekCorrect / weekAnswers) * 100)}% correct.`}
+                : responsesError
+                  ? "Could not load recent activity from local storage."
+                  : weekAnswers === 0
+                    ? "No answers in the last 7 days."
+                    : `${weekAnswers} answer${weekAnswers === 1 ? "" : "s"} in the last 7 days, ${Math.round((weekCorrect / weekAnswers) * 100)}% correct.`}
             </p>
           </section>
         </div>

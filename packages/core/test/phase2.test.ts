@@ -136,10 +136,20 @@ describe("FSRS scheduler and adaptive selector", () => {
     const lapse = scheduleReview(second, "p", "q1", 1, second.dueAt);
     expect(lapse.lapses).toBe(1);
     expect(lapse.stability).toBeLessThan(second.stability);
+
+    // Repeated initial misses accumulate lapses and preserve them on first Good recall.
+    const miss1 = scheduleReview(null, "p", "q2", 1, t0);
+    const miss2 = scheduleReview(miss1, "p", "q2", 1, miss1.dueAt);
+    const recovered = scheduleReview(miss2, "p", "q2", 3, miss2.dueAt);
+    expect(miss2.lapses).toBe(2);
+    expect(recovered.reps).toBe(1);
+    expect(recovered.lapses).toBe(2);
+    expect(recovered.stability).toBeLessThan(1.5);
   });
 
   it("maps grades to ratings cleanly", () => {
     expect(gradeToRating({ type: "mcq.single", score: 0, correct: false })).toBe(1);
+    expect(gradeToRating({ type: "pbq.config", score: 0.5, correct: false, perField: {} })).toBe(1);
     expect(gradeToRating({ type: "matching", score: 0.75, correct: false, perPair: {} })).toBe(2);
     expect(gradeToRating({ type: "mcq.single", score: 1, correct: true }, 25000)).toBe(3);
     expect(gradeToRating({ type: "mcq.single", score: 1, correct: true }, 5000)).toBe(4);
@@ -677,7 +687,10 @@ SHA-256: Cryptographic hash function
     }
 
     const tfItem = secPack.items.find((i) => i.type === "tf");
-    if (tfItem) expect(canProduceVariant(tfItem)).toBe(false);
+    if (tfItem) {
+      expect(canProduceVariant({ ...tfItem, variantParams: undefined })).toBe(false);
+      if (tfItem.variantParams?.length) expect(canProduceVariant(tfItem)).toBe(true);
+    }
   });
 
   it("finds related sibling questions prioritizing shared concepts and unsolved items", () => {

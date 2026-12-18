@@ -9,6 +9,8 @@ import {
 export interface StorageHandle {
   repo: Repository;
   backend: "sqlite" | "localStorage";
+  /** Present when desktop SQLite failed to open and Kenning fell back to browser storage. */
+  fallbackReason?: string;
 }
 
 function isTauriRuntime(): boolean {
@@ -18,6 +20,7 @@ function isTauriRuntime(): boolean {
 let pendingOpen: Promise<StorageHandle> | null = null;
 
 async function openRepositoryOnce(): Promise<StorageHandle> {
+  let fallbackReason: string | undefined;
   if (isTauriRuntime()) {
     try {
       const { default: Database } = await import("@tauri-apps/plugin-sql");
@@ -36,6 +39,7 @@ async function openRepositoryOnce(): Promise<StorageHandle> {
       }
       return { repo, backend: "sqlite" };
     } catch (err) {
+      fallbackReason = err instanceof Error ? err.message : String(err);
       console.warn("SQLite unavailable, falling back to browser storage:", err);
     }
   }
@@ -48,7 +52,7 @@ async function openRepositoryOnce(): Promise<StorageHandle> {
   }
   const repo = new MemoryRepository({ store: fallbackStore });
   await repo.init();
-  return { repo, backend: "localStorage" };
+  return { repo, backend: "localStorage", fallbackReason };
 }
 
 /**

@@ -1818,12 +1818,82 @@
 }
 
 .tp-error {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   padding: 10px 12px;
   border-radius: var(--radius-md);
   background: var(--sem-rose-soft);
   border: 1px solid var(--sem-rose-border);
-  color: var(--sem-rose);
+  color: var(--ink-primary);
   font-size: var(--type-small);
+}
+
+.tp-error-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sem-rose);
+}
+
+.tp-error-title {
+  font-size: var(--type-small);
+  font-weight: 600;
+}
+
+.tp-error-hint {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--type-micro);
+  line-height: 1.45;
+}
+
+.tp-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.tp-error-btn {
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: var(--type-micro);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tp-error-btn:hover {
+  border-color: var(--border-hover);
+  background: var(--bg-subtle);
+}
+
+.tp-error-details {
+  font-size: var(--type-micro);
+  color: var(--ink-tertiary);
+}
+
+.tp-error-details summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.tp-error-details pre {
+  margin: 6px 0 0;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 120px;
+  overflow-y: auto;
+  color: var(--ink-secondary);
 }
 
 /* ===== Rich Chat Composer with @ Mentions, / Commands & Model Switcher ===== */
@@ -2289,14 +2359,39 @@
   }
 }
 
+@container workspace (max-width: 720px) {
+  .k-report-hero {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+}
+
+.tutor-scrim {
+  display: none;
+}
+
 /* Responsive overlay on narrow windows so the active study sheet stays readable */
 @media (max-width: 1024px) {
+  .tutor-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 29;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: var(--bg-scrim-soft);
+    cursor: pointer;
+    box-shadow: none;
+  }
+
   .tutor-panel {
     position: absolute;
     top: 0;
     right: 0;
     bottom: 0;
-    max-width: calc(100vw - 64px);
+    z-index: 30;
+    max-width: calc(100vw - 48px);
     box-shadow: var(--shadow-modal);
   }
 }

@@ -268,7 +268,8 @@ export function isResponseAnswered(item: Item, response: AnyResponse | undefined
     }
     case "pbq.terminal": {
       const r = response as ResponseFor<"pbq.terminal">;
-      return Object.values(r.answers).some((v) => v.trim() !== "") || r.history.length > 0;
+      if (item.questions.length === 0) return r.history.length > 0;
+      return Object.values(r.answers).some((v) => v.trim() !== "");
     }
     case "pbq.hotspot": {
       const assignments = (response as ResponseFor<"pbq.hotspot">).assignments;
@@ -303,7 +304,11 @@ export function buildExamSimulation(pack: Pack, examCode?: string, options: Buil
     throw new Error(`No exam-eligible items available for ${exam.code}`);
   }
 
-  const targetCount = Math.min(options.maxQuestions ?? exam.blueprint.maxQuestions, eligible.length);
+  const requestedMax =
+    options.maxQuestions !== undefined && Number.isFinite(options.maxQuestions)
+      ? Math.max(1, Math.floor(options.maxQuestions))
+      : exam.blueprint.maxQuestions;
+  const targetCount = Math.min(requestedMax, eligible.length);
   const pbqPool = orderPoolByExposure(
     eligible.filter((i) => IS_PBQ[i.type]),
     exposure,
@@ -371,9 +376,11 @@ export function buildExamSimulation(pack: Pack, examCode?: string, options: Buil
         selectedIds.add(item.id);
       }
     }
-    if (selectedPbqs.length + selectedStd.length < targetCount) {
+    // Only backfill extra PBQs when the caller did not specify an explicit pbqLimit AND standard items are exhausted.
+    const maxAllowedPbqs = options.pbqLimit !== undefined ? pbqCap : Math.max(pbqCap, defaultPbqCap);
+    if (selectedPbqs.length < maxAllowedPbqs && selectedPbqs.length + selectedStd.length < targetCount) {
       for (const item of pbqPool.slice(pbqCap)) {
-        if (selectedPbqs.length + selectedStd.length >= targetCount) break;
+        if (selectedPbqs.length >= maxAllowedPbqs || selectedPbqs.length + selectedStd.length >= targetCount) break;
         if (selectedIds.has(item.id)) continue;
         selectedPbqs.push(item);
         selectedIds.add(item.id);
@@ -385,9 +392,11 @@ export function buildExamSimulation(pack: Pack, examCode?: string, options: Buil
     ? [...selectedPbqs, ...shuffle(selectedStd, rng)]
     : shuffle([...selectedPbqs, ...selectedStd], rng);
 
+  // Scale exam clock proportionally whenever the built exam has fewer questions than the full blueprint
+  // (whether from a shorter preset or from a pack whose pool is smaller than blueprint.maxQuestions).
   const durationSeconds =
     options.durationSeconds ??
-    (options.maxQuestions && options.maxQuestions < exam.blueprint.maxQuestions
+    (ordered.length < exam.blueprint.maxQuestions
       ? Math.max(60, Math.round((ordered.length / exam.blueprint.maxQuestions) * exam.blueprint.minutes * 60))
       : exam.blueprint.minutes * 60);
 

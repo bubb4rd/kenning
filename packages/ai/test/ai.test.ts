@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { Item, Matching, McqSingle, Pack } from "@kenning/core";
 import rawSecPlus from "../../../packs/secplus-701/pack.json";
@@ -1142,5 +1142,31 @@ describe("Provider key detection, disable toggle, and connection verification", 
     expect(checkRephraseOriginality(original, Item.parse({ ...fresh, stem: originalStem }))).toContain(
       "Question stem/prompt is identical to the original item.",
     );
+  });
+
+  it("blocks testProviderConnection in No-AI mode and isolates keychain errors during detect()", async () => {
+    const fetchSpy = vi.fn(async () => new Response("{}", { status: 200 }));
+    const res = await testProviderConnection(
+      "openai-api",
+      { ...DEFAULT_AI_CONFIG, noAiMode: true },
+      {
+        secrets: { getKey: async () => "sk-test" },
+        fetchImpl: fetchSpy as unknown as typeof fetch,
+      },
+    );
+    expect(res.ok).toBe(false);
+    expect(res.detail).toContain("No-AI mode");
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const adapter = createProviderAdapter("anthropic-api", DEFAULT_AI_CONFIG, {
+      secrets: {
+        getKey: async () => {
+          throw new Error("Keychain denied");
+        },
+      },
+    });
+    const status = await adapter.detect();
+    expect(status.available).toBe(false);
+    expect(status.detail).toContain("keychain");
   });
 });

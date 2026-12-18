@@ -30,7 +30,10 @@ import {
   SparkleIcon,
   StatusBadge,
   StreakPill,
+  useToast,
 } from "@kenning/ui";
+import { AcronymChipsBar } from "./AcronymChipsBar.tsx";
+import { ReportItemBar } from "./ReportItemBar.tsx";
 import { TutorActionBar } from "./tutor/TutorActionBar.tsx";
 import { useActiveTimer } from "./useActiveTimer.ts";
 
@@ -85,6 +88,7 @@ export function ReviewView({
   onOpenSettings,
   onReviewed,
   onStartPractice,
+  onOpenAcronym,
   singleKeyShortcuts = true,
 }: {
   pack: Pack;
@@ -96,9 +100,11 @@ export function ReviewView({
   onOpenSettings?: () => void;
   onReviewed: () => Promise<void>;
   onStartPractice: () => void;
+  onOpenAcronym?: (term: string) => void;
   singleKeyShortcuts?: boolean;
 }) {
   const exam = pack.exams.find((e) => e.code === examCode) ?? pack.exams[0]!;
+  const { pushError } = useToast();
   const itemsById = useMemo(() => new Map(pack.items.map((i) => [i.id, i])), [pack]);
 
   const examCards = useMemo(
@@ -177,45 +183,49 @@ export function ReviewView({
     setGradedCurrent(true);
     setLastAttempt({ itemId: currentItem.id, grade: g, response });
     const elapsedMs = activeTimer.getElapsedMs();
-    const stored = await repo.recordResponse({
-      pack,
-      examCode: exam.code,
-      item: currentItem,
-      mode: "review",
-      response,
-      grade: g,
-      elapsedMs,
-      hintUsed: assist?.hintOpened,
-      eliminatedCount: assist?.eliminatedCount,
-    });
-    const userMedianMs = learnerProfile?.userTypeMediansMs[currentItem.type];
-    const rating = gradeToRating(g, elapsedMs, response, {
-      itemType: currentItem.type,
-      userTypeMedianMs: userMedianMs,
-      assist,
-    });
-    const isSlip = detectProbableSlip(currentCard, g, elapsedMs, currentItem.type, userMedianMs, 0, {
-      item: currentItem,
-      response,
-      assist,
-    });
-    const updatedCard = scheduleReview(currentCard, pack.id, currentItem.id, rating, stored.createdAt, { isSlip });
-    const noticeText = formatScheduledNotice(updatedCard, rating);
+    try {
+      const stored = await repo.recordResponse({
+        pack,
+        examCode: exam.code,
+        item: currentItem,
+        mode: "review",
+        response,
+        grade: g,
+        elapsedMs,
+        hintUsed: assist?.hintOpened,
+        eliminatedCount: assist?.eliminatedCount,
+      });
+      const userMedianMs = learnerProfile?.userTypeMediansMs[currentItem.type];
+      const rating = gradeToRating(g, elapsedMs, response, {
+        itemType: currentItem.type,
+        userTypeMedianMs: userMedianMs,
+        assist,
+      });
+      const isSlip = detectProbableSlip(currentCard, g, elapsedMs, currentItem.type, userMedianMs, 0, {
+        item: currentItem,
+        response,
+        assist,
+      });
+      const updatedCard = scheduleReview(currentCard, pack.id, currentItem.id, rating, stored.createdAt, { isSlip });
+      const noticeText = formatScheduledNotice(updatedCard, rating);
 
-    setLastScheduled({
-      itemId: currentItem.id,
-      rating,
-      dueAt: updatedCard.dueAt,
-      text: noticeText,
-    });
-    setStatusAnnouncement(noticeText);
+      setLastScheduled({
+        itemId: currentItem.id,
+        rating,
+        dueAt: updatedCard.dueAt,
+        text: noticeText,
+      });
+      setStatusAnnouncement(noticeText);
+      await onReviewed();
+    } catch (err) {
+      pushError(err, { id: "save-progress-error", action: "Saving review progress" });
+    }
     setGradedCurrent(true);
     setReviewedCount((n) => n + 1);
     if (g.correct) {
       setCorrectCount((n) => n + 1);
     }
     setReviewStreak((st) => (g.correct ? st + 1 : 0));
-    await onReviewed();
   };
 
   const goNext = () => {
@@ -319,6 +329,14 @@ export function ReviewView({
             onNext={goNext}
             nextLabel={dueCards.length > 0 ? "Next card" : "Finish"}
           />
+          {lastAttempt?.itemId === renderedItem.id && (
+            <AcronymChipsBar
+              pack={pack}
+              examCode={exam.code}
+              item={renderedItem}
+              onOpenAcronym={onOpenAcronym}
+            />
+          )}
           {aiConfig && onOpenSettings && (
             <TutorActionBar
               item={renderedItem}
@@ -330,6 +348,7 @@ export function ReviewView({
               onOpenSettings={onOpenSettings}
             />
           )}
+          <ReportItemBar repo={repo} packId={pack.id} itemId={currentItem!.id} />
         </section>
       ) : examCards.length === 0 ? (
         <section className="sheet review-empty">
@@ -397,6 +416,7 @@ export function ReviewView({
               </div>
             ))}
           </div>
+          <div className="k-table-frame">
           <table className="k-table review-table" aria-labelledby={comingUpHeadingId}>
             <thead>
               <tr>
@@ -446,6 +466,7 @@ export function ReviewView({
               })}
             </tbody>
           </table>
+          </div>
         </section>
       )}
     </div>
