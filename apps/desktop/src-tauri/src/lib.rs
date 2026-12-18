@@ -1641,6 +1641,152 @@ fn set_window_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<f64, Stri
     Ok(clamped)
 }
 
+#[cfg(any(all(debug_assertions, not(target_os = "macos")), test))]
+const MAX_DEV_ICON_EDGE: u32 = 1024;
+#[cfg(any(all(debug_assertions, target_os = "macos"), test))]
+const MAX_DEV_ICON_PNG_BYTES: usize = 4 * 1024 * 1024;
+
+#[cfg(any(all(debug_assertions, not(target_os = "macos")), test))]
+fn validate_dev_icon_rgba(rgba: &[u8], width: u32, height: u32) -> Result<(), String> {
+    if width == 0 || height == 0 || width > MAX_DEV_ICON_EDGE || height > MAX_DEV_ICON_EDGE {
+        return Err(format!(
+            "Icon dimensions must be between 1x1 and {MAX_DEV_ICON_EDGE}x{MAX_DEV_ICON_EDGE}."
+        ));
+    }
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| "Icon dimensions overflowed.".to_string())?;
+    if rgba.len() != expected {
+        return Err(format!(
+            "Icon RGBA buffer length ({}) does not match {}x{} ({expected} bytes).",
+            rgba.len(),
+            width,
+            height
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(any(all(debug_assertions, target_os = "macos"), test))]
+fn validate_dev_icon_png(png_bytes: &[u8]) -> Result<(), String> {
+    const PNG_SIG: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
+    if png_bytes.len() < PNG_SIG.len() || png_bytes.len() > MAX_DEV_ICON_PNG_BYTES {
+        return Err("Icon PNG payload is empty or exceeds size limit.".to_string());
+    }
+    if !png_bytes.starts_with(&PNG_SIG) {
+        return Err("Icon payload is not a valid PNG image.".to_string());
+    }
+    Ok(())
+}
+
+#[cfg(any(debug_assertions, test))]
+fn sanitize_dev_window_title(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(80)
+        .collect();
+    if cleaned.is_empty() {
+        "Kenning".to_string()
+    } else {
+        cleaned
+    }
+}
+
+#[cfg(all(debug_assertions, target_os = "macos"))]
+fn apply_macos_dock_icon(app: &tauri::AppHandle, png_bytes: Option<Vec<u8>>) -> Result<(), String> {
+    use objc2::AnyThread;
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::{MainThreadMarker, NSData};
+
+    let (tx, rx) = mpsc::channel::<Result<(), String>>();
+    app.run_on_main_thread(move || {
+        let res = (|| -> Result<(), String> {
+            let mtm = MainThreadMarker::new()
+                .ok_or_else(|| "Dock icon update must run on the main thread.".to_string())?;
+            let ns_app = NSApplication::sharedApplication(mtm);
+            match png_bytes {
+                Some(bytes) => {
+                    let data = NSData::with_bytes(&bytes);
+                    let image = NSImage::initWithData(NSImage::alloc(), &data)
+                        .ok_or_else(|| "macOS could not decode icon PNG data.".to_string())?;
+                    unsafe {
+                        ns_app.setApplicationIconImage(Some(&image));
+                    }
+                }
+                None => unsafe {
+                    ns_app.setApplicationIconImage(None);
+                },
+            }
+            Ok(())
+        })();
+        let _ = tx.send(res);
+    })
+    .map_err(|e| format!("Could not dispatch Dock icon update: {e}"))?;
+
+    rx.recv_timeout(Duration::from_secs(3))
+        .map_err(|_| "Timed out updating macOS Dock icon.".to_string())?
+}
+
+#[cfg(debug_assertions)]
+#[tauri::command]
+fn set_dev_app_icon(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    rgba: Option<Vec<u8>>,
+    width: Option<u32>,
+    height: Option<u32>,
+    png_bytes: Option<Vec<u8>>,
+    reset: Option<bool>,
+) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (&window, &rgba, width, height);
+        if reset.unwrap_or(false) && png_bytes.is_none() {
+            return apply_macos_dock_icon(&app, None);
+        }
+        let bytes = png_bytes.ok_or_else(|| "PNG bytes are required to set the macOS Dock icon.".to_string())?;
+        validate_dev_icon_png(&bytes)?;
+        apply_macos_dock_icon(&app, Some(bytes))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (&app, &png_bytes);
+        if reset.unwrap_or(false) && rgba.is_none() {
+            if let Some(default_icon) = app.default_window_icon() {
+                window
+                    .set_icon(default_icon.clone())
+                    .map_err(|e| format!("Could not restore default window icon: {e}"))?;
+            }
+            return Ok(());
+        }
+        let pixels = rgba.ok_or_else(|| "RGBA icon pixels are required.".to_string())?;
+        let w = width.ok_or_else(|| "Icon width is required.".to_string())?;
+        let h = height.ok_or_else(|| "Icon height is required.".to_string())?;
+        validate_dev_icon_rgba(&pixels, w, h)?;
+        let image = tauri::image::Image::new_owned(pixels, w, h);
+        window
+            .set_icon(image)
+            .map_err(|e| format!("Could not update window icon: {e}"))?;
+        Ok(())
+    }
+}
+
+#[cfg(debug_assertions)]
+#[tauri::command]
+fn set_dev_window_title(window: tauri::WebviewWindow, title: String) -> Result<String, String> {
+    let sanitized = sanitize_dev_window_title(&title);
+    window
+        .set_title(&sanitized)
+        .map_err(|e| format!("Could not update window title: {e}"))?;
+    Ok(sanitized)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut context = tauri::generate_context!();
@@ -1655,21 +1801,40 @@ pub fn run() {
             main.decorations = false;
         }
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_sql::Builder::default().build())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![
-            store_api_key,
-            get_api_key,
-            delete_api_key,
-            detect_cli_bridge,
-            run_cli_bridge,
-            detect_acp_agent,
-            run_acp_agent,
-            local_ai_fetch,
-            set_window_zoom
-        ])
+        .plugin(tauri_plugin_updater::Builder::new().build());
+
+    #[cfg(debug_assertions)]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        store_api_key,
+        get_api_key,
+        delete_api_key,
+        detect_cli_bridge,
+        run_cli_bridge,
+        detect_acp_agent,
+        run_acp_agent,
+        local_ai_fetch,
+        set_window_zoom,
+        set_dev_app_icon,
+        set_dev_window_title
+    ]);
+
+    #[cfg(not(debug_assertions))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        store_api_key,
+        get_api_key,
+        delete_api_key,
+        detect_cli_bridge,
+        run_cli_bridge,
+        detect_acp_agent,
+        run_acp_agent,
+        local_ai_fetch,
+        set_window_zoom
+    ]);
+
+    builder
         .run(context)
         .expect("error while running Kenning");
 }
@@ -2023,6 +2188,22 @@ ERROR: {\"type\":\"error\",\"error\":{\"message\":\"Invalid schema for response_
         assert_eq!(clamp_window_zoom(4.0), MAX_WINDOW_ZOOM);
         assert_eq!(clamp_window_zoom(f64::NAN), 1.0);
         assert_eq!(clamp_window_zoom(f64::INFINITY), 1.0);
+    }
+
+    #[test]
+    fn validates_dev_icon_payloads_and_sanitizes_titles() {
+        assert!(validate_dev_icon_rgba(&vec![0u8; 4 * 4 * 4], 4, 4).is_ok());
+        assert!(validate_dev_icon_rgba(&[], 0, 4).is_err());
+        assert!(validate_dev_icon_rgba(&vec![0u8; 16], 4, 4).is_err());
+        assert!(validate_dev_icon_rgba(&vec![0u8; 4], 2048, 2048).is_err());
+
+        let valid_png = [137u8, 80, 78, 71, 13, 10, 26, 10, 0, 0];
+        assert!(validate_dev_icon_png(&valid_png).is_ok());
+        assert!(validate_dev_icon_png(b"not a png").is_err());
+        assert!(validate_dev_icon_png(&[]).is_err());
+
+        assert_eq!(sanitize_dev_window_title("  Kenning [DEV]\n\t "), "Kenning [DEV]");
+        assert_eq!(sanitize_dev_window_title("   "), "Kenning");
     }
 }
 

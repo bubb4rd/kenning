@@ -13,6 +13,7 @@ import {
   type ProviderKind,
   type ProviderStatus,
 } from "@kenning/ai";
+import type { Pack } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
 import {
   AlertCircleIcon,
@@ -71,8 +72,15 @@ import {
   relaunchApp,
   type UpdateCheckResult,
 } from "./updater.ts";
+import { DevSettingsPanel, type DevDiagnosticsInfo } from "./DevSettingsPanel.tsx";
+import {
+  buildSimulatedUpdateResult,
+  DEFAULT_DEV_SETTINGS,
+  type DevPersistScope,
+  type DevSettingsState,
+} from "./devSettings.ts";
 
-type SettingsTabId = "ai" | "privacy" | "study" | "updates";
+type SettingsTabId = "ai" | "privacy" | "study" | "updates" | "dev";
 type CatalogFilter = "all" | ProviderKind;
 
 interface ProviderModelItem {
@@ -274,6 +282,14 @@ export function SettingsView({
   repo = null,
   onStudyDataChanged,
   onDetectedModels,
+  devMode = import.meta.env.DEV,
+  devSettings,
+  devPersistScope = "global",
+  onUpdateDevSettings,
+  onResetAllDevSettings,
+  devIconSyncStatus = null,
+  activePack = null,
+  devDiagnostics,
 }: {
   config: AIConfig;
   onChange: (next: AIConfig) => void;
@@ -287,6 +303,14 @@ export function SettingsView({
   repo?: Repository | null;
   onStudyDataChanged?: () => Promise<void>;
   onDetectedModels?: (updates: Partial<Record<ProviderId, DetectedModelEntry[]>>) => void;
+  devMode?: boolean;
+  devSettings?: DevSettingsState;
+  devPersistScope?: DevPersistScope;
+  onUpdateDevSettings?: (next: DevSettingsState, nextScope?: DevPersistScope) => void;
+  onResetAllDevSettings?: () => void;
+  devIconSyncStatus?: { tone: "ok" | "warn" | "muted"; text: string } | null;
+  activePack?: Pack | null;
+  devDiagnostics?: DevDiagnosticsInfo;
 }) {
   const noAiId = useId();
   const noAiLabelId = useId();
@@ -332,7 +356,28 @@ export function SettingsView({
   const [dataBusy, setDataBusy] = useState(false);
   const [dataFeedback, setDataFeedback] = useState<InlineFeedback | null>(null);
   const [confirmResetProgress, setConfirmResetProgress] = useState(false);
+  const [fallbackDevSettings, setFallbackDevSettings] = useState<DevSettingsState>(DEFAULT_DEV_SETTINGS);
+  const [fallbackDevScope, setFallbackDevScope] = useState<DevPersistScope>("global");
   const backupInputRef = useRef<HTMLInputElement | null>(null);
+
+  const effectiveDevSettings = devSettings ?? fallbackDevSettings;
+  const effectiveDevScope = devSettings ? devPersistScope : fallbackDevScope;
+  const handleUpdateDevSettings = (next: DevSettingsState, nextScope?: DevPersistScope) => {
+    if (onUpdateDevSettings) {
+      onUpdateDevSettings(next, nextScope);
+    } else {
+      setFallbackDevSettings(next);
+      if (nextScope) setFallbackDevScope(nextScope);
+    }
+  };
+  const handleResetAllDevSettings = () => {
+    if (onResetAllDevSettings) {
+      onResetAllDevSettings();
+    } else {
+      setFallbackDevSettings(DEFAULT_DEV_SETTINGS);
+      setFallbackDevScope("global");
+    }
+  };
 
   const configRef = useRef(config);
   configRef.current = config;
@@ -846,6 +891,13 @@ export function SettingsView({
     setCheckingUpdate(true);
     setInstalledVersion(null);
     try {
+      if (devMode && effectiveDevSettings.simulatedUpdate !== "off") {
+        const simulated = buildSimulatedUpdateResult(effectiveDevSettings.simulatedUpdate, appVersion);
+        if (simulated) {
+          setUpdateState(simulated);
+          return;
+        }
+      }
       const res = await checkForAppUpdate();
       setUpdateState(res);
     } finally {
@@ -1060,6 +1112,7 @@ export function SettingsView({
     { id: "privacy", label: "Privacy & data" },
     { id: "study", label: "Study & keyboard" },
     { id: "updates", label: "App & updates" },
+    ...(devMode ? [{ id: "dev" as const, label: "Developer" }] : []),
   ];
 
   const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
@@ -2400,6 +2453,31 @@ export function SettingsView({
             </section>
           )}
         </div>
+      )}
+
+      {/* ===== Tab 5 (Dev Only): Developer ===== */}
+      {devMode && activeTab === "dev" && (
+        <DevSettingsPanel
+          panelId={`${tabBaseId}-panel-dev`}
+          labelledBy={`${tabBaseId}-tab-dev`}
+          devSettings={effectiveDevSettings}
+          persistScope={effectiveDevScope}
+          onUpdateDevSettings={handleUpdateDevSettings}
+          onResetAllDevSettings={handleResetAllDevSettings}
+          iconSyncStatus={devIconSyncStatus}
+          config={config}
+          onConfigChange={onChange}
+          theme={theme}
+          resolvedTheme={resolvedTheme}
+          onThemeChange={onThemeChange}
+          uiScale={uiScale}
+          onUiScaleChange={onUiScaleChange}
+          repo={repo}
+          activePack={activePack}
+          onStudyDataChanged={onStudyDataChanged}
+          onClearDetectedModelsCache={() => setCachedDetected({})}
+          diagnostics={devDiagnostics}
+        />
       )}
     </div>
   );
