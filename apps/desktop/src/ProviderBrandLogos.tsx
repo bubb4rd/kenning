@@ -243,18 +243,9 @@ export function BrandGlyph({
   }
 }
 
-export function ProviderLogoTile({
-  providerId,
-  dark = false,
-}: {
-  providerId: ProviderId;
-  dark?: boolean;
-}) {
+export function ProviderLogoTile({ providerId }: { providerId: ProviderId }) {
   const brand = PROVIDER_TO_BRAND[providerId];
-  const size = brand === "acp" ? (dark ? 26 : 24) : brand === "ollama" ? (dark ? 21 : 20) : dark ? 20 : 19;
-  if (dark) {
-    return <BrandGlyph brand={brand} size={size} dark />;
-  }
+  const size = brand === "acp" ? 24 : brand === "ollama" ? 20 : 19;
   return (
     <span className="st-p-logo" data-brand={brand}>
       <BrandGlyph brand={brand} size={size} />
@@ -278,49 +269,5 @@ export function MiniBrandChip({ providerId, title }: { providerId: ProviderId; t
     <span className="st-mini-brand-chip" data-brand={brand} title={title}>
       <BrandGlyph brand={brand} size={size} />
     </span>
-  );
-}
-
-export function RouteFlowDiagram({
-  mode,
-  targetLabel,
-  midLabel,
-}: {
-  mode: "offline" | "local" | "cloud";
-  targetLabel: string;
-  midLabel: string;
-}) {
-  const isPrivate = mode === "offline" || mode === "local";
-  const accent = isPrivate ? "#34D399" : "#C4B5FD";
-  const accentFill = isPrivate ? "rgba(16,185,129,0.16)" : "rgba(167,139,250,0.18)";
-  const dash = mode === "offline" ? "3 3" : undefined;
-
-  return (
-    <svg
-      width="312"
-      height="32"
-      viewBox="0 0 312 32"
-      fill="none"
-      role="img"
-      aria-label={`Data flow from This Mac via ${midLabel} to ${targetLabel}`}
-      style={{ maxWidth: "100%", height: "auto" }}
-    >
-      <rect x="0.5" y="2.5" width="78" height="27" rx="6" fill="#222220" stroke="#3B3B37" />
-      <text x="39" y="19.5" textAnchor="middle" fill="#FFFFFF" fontFamily="Switzer, sans-serif" fontSize="11.5" fontWeight="500">
-        This Mac
-      </text>
-      <line x1="79" y1="16" x2="106" y2="16" stroke="#6E6E68" strokeWidth="1.4" strokeDasharray={dash} />
-      <path d="M102 12.5L106.5 16L102 19.5" stroke="#6E6E68" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-      <rect x="109.5" y="2.5" width="76" height="27" rx="6" fill="#222220" stroke="#3B3B37" />
-      <text x="147.5" y="19.5" textAnchor="middle" fill="#D4D4CE" fontFamily="Azeret Mono, monospace" fontSize="10.5">
-        {midLabel}
-      </text>
-      <line x1="186" y1="16" x2="213" y2="16" stroke={accent} strokeWidth="1.4" strokeDasharray={dash} />
-      <path d="M209 12.5L213.5 16L209 19.5" stroke={accent} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-      <rect x="216.5" y="2.5" width="95" height="27" rx="6" fill={accentFill} stroke={accent} strokeOpacity="0.45" />
-      <text x="264" y="19.5" textAnchor="middle" fill={accent} fontFamily="Switzer, sans-serif" fontSize="11.5" fontWeight="600">
-        {targetLabel}
-      </text>
-    </svg>
   );
 }

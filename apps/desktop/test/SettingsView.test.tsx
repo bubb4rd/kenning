@@ -221,7 +221,44 @@ describe("SettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Turn off No-AI" }));
     expect(latest.noAiMode).toBe(false);
     expect(latest.activeProviderId).toBe("anthropic-api");
-    expect(screen.getByText(/Routing through Anthropic/i)).toBeTruthy();
+    const header = within(screen.getByRole("region", { name: "Active AI routing" }));
+    expect(header.getByRole("heading", { name: "Anthropic" })).toBeTruthy();
+    expect(header.getByText("Session")).toBeTruthy();
+  });
+
+  it("shows the Codex sandbox status and keeps the model visible but disabled while paused", async () => {
+    const user = userEvent.setup();
+    render(
+      <Harness
+        initialConfig={{
+          ...DEFAULT_AI_CONFIG,
+          activeProviderId: "codex-cli",
+          bridgeOptIn: { "codex-cli": true },
+          models: { "codex-cli": "gpt-5.2-codex" },
+        }}
+      />,
+    );
+
+    const header = within(screen.getByRole("region", { name: "Active AI routing" }));
+    expect(header.getByRole("heading", { name: "OpenAI Codex CLI" })).toBeTruthy();
+    expect(header.getByText("Sandboxed")).toBeTruthy();
+    expect(header.queryByRole("img", { name: /Data flow/ })).toBeNull();
+    const toggle = header.getByRole("switch", { name: "No-AI mode" });
+    const picker = header.getByRole("combobox") as HTMLButtonElement;
+    expect(picker.textContent).toContain("GPT-5.2 Codex");
+    toggle.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(picker);
+
+    await user.click(toggle);
+    expect(header.queryByText("Sandboxed")).toBeNull();
+    expect(picker.disabled).toBe(true);
+    expect(picker.textContent).toContain("GPT-5.2 Codex");
+
+    await user.click(toggle);
+    expect(header.getByText("Sandboxed")).toBeTruthy();
+    expect(picker.disabled).toBe(false);
+    expect(picker.textContent).toContain("GPT-5.2 Codex");
   });
 
   it("switches across providers via the hero grouped custom Select and supports custom model IDs", async () => {
@@ -414,7 +451,7 @@ describe("SettingsView", () => {
     expect(screen.getByText(/daylight archival paper palette/i)).toBeTruthy();
   });
 
-  it("shows Tailscale routing copy when Ollama uses a Tailscale host and skips detection in No-AI mode", async () => {
+  it("shows a Tailscale status when Ollama uses a Tailscale host and skips detection in No-AI mode", async () => {
     const user = userEvent.setup();
     render(
       <Harness
@@ -428,8 +465,10 @@ describe("SettingsView", () => {
       />,
     );
 
-    expect(screen.getByText(/Runs on your Tailscale host/i)).toBeTruthy();
-    expect(screen.getByText("Tailscale")).toBeTruthy();
+    const header = within(screen.getByRole("region", { name: "Active AI routing" }));
+    expect(header.getByRole("heading", { name: "Ollama" })).toBeTruthy();
+    expect(header.getByText("Tailscale")).toBeTruthy();
+    expect(header.queryByText("Sandboxed")).toBeNull();
 
     // Turning on No-AI mode blocks live testing and shows the No-AI notice.
     await user.click(screen.getByRole("switch", { name: /No-AI mode/i }));

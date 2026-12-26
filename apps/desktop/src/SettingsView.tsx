@@ -27,6 +27,7 @@ import {
   Markdown,
   MonitorIcon,
   MoonIcon,
+  PauseIcon,
   PlusIcon,
   RefreshIcon,
   SearchIcon,
@@ -58,7 +59,6 @@ import {
   ModelBrandChip,
   PROVIDER_TO_BRAND,
   ProviderLogoTile,
-  RouteFlowDiagram,
 } from "./ProviderBrandLogos.tsx";
 import type { ResolvedTheme, ThemePreference } from "./theme.ts";
 import {
@@ -600,6 +600,7 @@ export function SettingsView({
   };
 
   const handleHeroSwitch = (composite: string) => {
+    if (config.noAiMode) return;
     const idx = composite.indexOf("::");
     if (idx === -1) return;
     const providerId = composite.slice(0, idx) as ProviderId;
@@ -1003,65 +1004,31 @@ export function SettingsView({
     }
   };
 
-  const activeLocalHostScope = (() => {
-    if (!activeEntry || activeEntry.kind !== "local") return null;
+  const heroTitle = config.noAiMode
+    ? "No-AI mode is active"
+    : activeEntry?.shortName ?? "No AI data leaves this computer";
+
+  const routeLabel = (() => {
+    if (!activeEntry) return null;
+    if (activeEntry.kind === "api_key") return storageShort;
+    if (activeEntry.kind !== "local") return "Sandboxed";
+
     const raw = (config.baseUrls[activeEntry.id] || activeEntry.defaultBaseUrl || "").trim();
     try {
       const host = new URL(raw).hostname.toLowerCase();
       if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]" || host.endsWith(".localhost")) {
-        return "localhost" as const;
+        return "localhost";
       }
       if (host.endsWith(".ts.net") || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) || host.startsWith("fd7a:115c:a1e0:") || host.startsWith("[fd7a:115c:a1e0:")) {
-        return "tailscale" as const;
+        return "Tailscale";
       }
-      return "lan" as const;
+      return "Local network";
     } catch {
-      return "localhost" as const;
+      return "localhost";
     }
   })();
 
-  // Hero state derived values
-  const heroTitle = config.noAiMode
-    ? "No-AI mode is active"
-    : activeEntry
-      ? `Routing through ${activeEntry.shortName}`
-      : "No AI data leaves this computer";
-
-  const heroSub = config.noAiMode
-    ? "All AI network and CLI calls are blocked. Saved keys and switches stay intact."
-    : !activeEntry
-      ? "No AI provider connected. Pick one below when you want the tutor or AI grading."
-      : activeEntry.kind === "local"
-        ? activeLocalHostScope === "tailscale"
-          ? "Runs on your Tailscale host. Prompts stay inside your tailnet and never go to a cloud AI vendor."
-          : activeLocalHostScope === "lan"
-            ? "Runs on your local network host. Prompts stay off third-party cloud APIs."
-            : "Runs locally on this computer. Prompts and answers stay on your machine."
-        : activeEntry.kind === "api_key"
-          ? `Tutor questions and explanations go to ${activeEntry.vendor} via your own key.`
-          : "Tutor questions run via your signed-in tool in an empty folder under your own plan.";
-
-  const routeMode: "offline" | "local" | "cloud" =
-    config.noAiMode || !activeEntry ? "offline" : activeEntry.kind === "local" ? "local" : "cloud";
-  const routeMid =
-    config.noAiMode
-      ? "Blocked"
-      : !activeEntry
-        ? "Offline"
-        : activeEntry.kind === "local"
-          ? activeLocalHostScope === "tailscale"
-            ? "Tailscale"
-            : activeLocalHostScope === "lan"
-              ? "Local network"
-              : "localhost"
-          : activeEntry.kind === "api_key"
-            ? storageShort
-            : "Sandboxed";
-  const routeTarget = config.noAiMode || !activeEntry ? "Offline only" : activeEntry.shortName;
-
-  // Cross-provider grouped switcher options (Group 3)
   const heroSwitcherGroups = useMemo(() => {
-    if (config.noAiMode) return [];
     return enabledConfiguredProviders
       .map((entry) => {
         const models = getProviderModels(entry, config, statuses[entry.id], cachedDetected[entry.id]);
@@ -1072,15 +1039,19 @@ export function SettingsView({
       .filter((g) => g.models.length > 0);
   }, [config, enabledConfiguredProviders, statuses, cachedDetected]);
 
-  const heroSelectValue = activeEntry
-    ? `${activeEntry.id}::${getSelectedModelId(
-        activeEntry,
+  // Keep the saved model visible while No-AI mode pauses routing.
+  const selectedGroup = heroSwitcherGroups.find(({ entry }) => entry.id === config.activeProviderId);
+  const selectedModelId = selectedGroup
+    ? getSelectedModelId(
+        selectedGroup.entry,
         config,
-        getProviderModels(activeEntry, config, statuses[activeEntry.id], cachedDetected[activeEntry.id]),
-        statuses[activeEntry.id],
-        cachedDetected[activeEntry.id],
-      )}`
-    : "";
+        selectedGroup.models,
+        statuses[selectedGroup.entry.id],
+        cachedDetected[selectedGroup.entry.id],
+      )
+    : null;
+  const heroSelectValue = selectedGroup ? `${selectedGroup.entry.id}::${selectedModelId}` : "";
+  const heroSelectedBrand = selectedGroup?.models.find((model) => model.id === selectedModelId)?.brand;
 
   const heroSelectOptions = useMemo<Array<SelectGroup<string>>>(() => {
     return heroSwitcherGroups.map(({ entry, models }) => ({
@@ -1100,13 +1071,6 @@ export function SettingsView({
     () => heroSwitcherGroups.reduce((sum, g) => sum + g.models.length, 0),
     [heroSwitcherGroups],
   );
-
-  const heroSelectedBrand = useMemo(() => {
-    if (!activeEntry) return null;
-    const models = getProviderModels(activeEntry, config, statuses[activeEntry.id], cachedDetected[activeEntry.id]);
-    const selectedId = getSelectedModelId(activeEntry, config, models, statuses[activeEntry.id], cachedDetected[activeEntry.id]);
-    return models.find((m) => m.id === selectedId)?.brand ?? inferModelBrand(selectedId, activeEntry.id);
-  }, [activeEntry, config, statuses, cachedDetected]);
 
   const tabs: Array<{ id: SettingsTabId; label: string; count?: number }> = [
     { id: "ai", label: "AI & providers", count: enabledConfiguredProviders.length },
@@ -1730,12 +1694,7 @@ export function SettingsView({
   return (
     <div className="stack-page st-settings">
       <header className="screen-head">
-        <div>
-          <h1 className="screen-title">Settings</h1>
-          <p className="screen-sub">
-            The tutor and AI grading are optional. Practice, exams, review, and notes packs all run offline.
-          </p>
-        </div>
+        <h1 className="screen-title">Settings</h1>
         {activeTab === "ai" && (
           <Button
             variant="secondary"
@@ -1798,45 +1757,44 @@ export function SettingsView({
           className="st-panel"
         >
           <section className="st-dark-hero" aria-label="Active AI routing">
-            <div className="st-hero-top">
-              <div className="st-hero-identity">
-                <span
-                  className={`st-hero-logo-wrap ${routeMode === "offline" ? "is-private" : ""}`}
-                  aria-hidden="true"
-                >
-                  {activeEntry ? (
-                    <ProviderLogoTile providerId={activeEntry.id} dark />
-                  ) : config.noAiMode ? (
-                    <ShieldCheckIcon size={20} />
-                  ) : (
-                    <WifiOffIcon size={20} />
-                  )}
-                </span>
-                <div className="st-hero-copy">
-                  <h2 className="st-hero-title">{heroTitle}</h2>
-                  <p className="st-hero-sub">{heroSub}</p>
-                </div>
+            <div className="st-hero-identity">
+              <span className="st-hero-logo" aria-hidden="true">
+                {activeEntry ? (
+                  <BrandGlyph brand={PROVIDER_TO_BRAND[activeEntry.id]} size={34} dark />
+                ) : config.noAiMode ? (
+                  <PauseIcon size={34} />
+                ) : (
+                  <WifiOffIcon size={34} />
+                )}
+              </span>
+              <div className="st-hero-copy" aria-live="polite">
+                <h2 className="st-hero-title">{heroTitle}</h2>
+                {routeLabel && (
+                  <span className="st-hero-status">
+                    <ShieldCheckIcon size={15} />
+                    {routeLabel}
+                  </span>
+                )}
               </div>
+            </div>
 
+            <div className="st-hero-controls">
               <label className="st-hero-noai" htmlFor={noAiId}>
+                <span id={noAiLabelId}>No-AI mode</span>
                 <Switch
                   id={noAiId}
                   checked={config.noAiMode}
                   onChange={toggleNoAi}
                   aria-labelledby={noAiLabelId}
                 />
-                <span id={noAiLabelId}>No-AI mode</span>
               </label>
-            </div>
-
-            <div className="st-route-strip">
-              <RouteFlowDiagram mode={routeMode} midLabel={routeMid} targetLabel={routeTarget} />
               {heroSelectOptions.length > 0 && (
                 <Select
                   aria-label="Quick switch active provider and model"
                   size="sm"
                   searchable={heroModelCount > 8}
                   className="st-hero-model-select"
+                  disabled={config.noAiMode}
                   value={heroSelectValue}
                   placeholder="Choose active model…"
                   options={heroSelectOptions}
@@ -1846,7 +1804,7 @@ export function SettingsView({
                       <span className="k-select-value">
                         {heroSelectedBrand && (
                           <span className="k-select-lead">
-                            <BrandGlyph brand={heroSelectedBrand} size={14} dark />
+                            <BrandGlyph brand={heroSelectedBrand} size={15} dark />
                           </span>
                         )}
                         <span className="k-select-text">
