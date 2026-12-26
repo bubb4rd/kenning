@@ -112,4 +112,47 @@ describe("AcronymsView", () => {
     pinBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(screen.getByText(/Revealed\. Scheduled for quick review\./)).toBeTruthy();
   });
+
+  it("keeps the answered card visible while reviewing outcome and advances through distinct acronyms without ping-ponging", async () => {
+    const user = userEvent.setup();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(secPack);
+
+    function Harness() {
+      const [cards, setCards] = React.useState<Awaited<ReturnType<typeof repo.listReviewSchedule>>>([]);
+      return (
+        <AcronymsView
+          pack={secPack}
+          examCode="SY0-701"
+          reviewCards={cards}
+          repo={repo}
+          onCardsChanged={async () => {
+            setCards(await repo.listReviewSchedule(secPack.id));
+          }}
+        />
+      );
+    }
+
+    render(<Harness />);
+
+    const seenTerms: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const termEl = document.querySelector(".acr-hero-term");
+      const term = termEl?.textContent?.trim() ?? "";
+      expect(term.length).toBeGreaterThan(0);
+      seenTerms.push(term);
+
+      const entry = secPack.exams[0]!.acronyms!.find((a) => a.term === term)!;
+      const input = screen.getByLabelText("Acronym expansion");
+      await user.type(input, entry.expansion);
+      await user.click(screen.getByRole("button", { name: "Check answer" }));
+
+      // The outcome panel must still belong to the same term that was just answered
+      expect(document.querySelector(".acr-answer-term")?.textContent?.trim()).toBe(term);
+
+      await user.click(screen.getByRole("button", { name: /Next acronym/i }));
+    }
+
+    expect(new Set(seenTerms).size).toBe(4);
+  });
 });

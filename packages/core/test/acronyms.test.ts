@@ -87,7 +87,7 @@ describe("Acronym Trainer engine", () => {
     expect(new Set(choices)).toEqual(new Set(["SIEM", "SOAR", "EDR", "XDR"]));
   });
 
-  it("namespaces FSRS acronym review cards and prioritizes pinned -> due -> learning -> unseen", () => {
+  it("namespaces FSRS acronym review cards and prioritizes pinned+due -> pinned+unseen -> due -> unseen", () => {
     const now = "2026-12-17T12:00:00.000Z";
     const siemId = acronymReviewItemId("SY0-701", "SIEM");
     const soarId = acronymReviewItemId("SY0-701", "SOAR");
@@ -118,7 +118,7 @@ describe("Acronym Trainer engine", () => {
     const nextDue = selectNextAcronym(SAMPLE_ACRONYMS, cards, { examCode: "SY0-701", now, seed: 1 });
     expect(nextDue?.term).toBe("SOAR");
 
-    // Pinned unseen EDR beats due SOAR
+    // Pinned unseen EDR beats non-pinned due SOAR
     const nextPinned = selectNextAcronym(SAMPLE_ACRONYMS, cards, {
       examCode: "SY0-701",
       pinnedTerms: new Set(["EDR"]),
@@ -126,6 +126,91 @@ describe("Acronym Trainer engine", () => {
       seed: 1,
     });
     expect(nextPinned?.term).toBe("EDR");
+
+    // Pinned due SOAR beats pinned unseen EDR
+    const nextPinnedDue = selectNextAcronym(SAMPLE_ACRONYMS, cards, {
+      examCode: "SY0-701",
+      pinnedTerms: new Set(["EDR", "SOAR"]),
+      now,
+      seed: 1,
+    });
+    expect(nextPinnedDue?.term).toBe("SOAR");
+  });
+
+  it("respects FSRS dueAt instead of ping-ponging between two learning cards", () => {
+    const start = "2026-12-17T12:00:00.000Z";
+    const siemId = acronymReviewItemId("SY0-701", "SIEM");
+    const soarId = acronymReviewItemId("SY0-701", "SOAR");
+
+    // Two freshly answered cards (Hard/Partial & Good) are in "learning" with future dueAt
+    const siemLearning = scheduleReview(null, "sec", siemId, 2, start);
+    const soarLearning = scheduleReview(null, "sec", soarId, 3, start);
+    expect(classifyAcronymStatus(siemLearning, start)).toBe("learning");
+    expect(classifyAcronymStatus(soarLearning, start)).toBe("learning");
+
+    const cards = new Map<string, ReviewCard>([
+      [siemId, siemLearning],
+      [soarId, soarLearning],
+    ]);
+
+    // Even if both learning cards are pinned, unseen cards win until dueAt arrives
+    const picked = selectNextAcronym(SAMPLE_ACRONYMS, cards, {
+      examCode: "SY0-701",
+      pinnedTerms: new Set(["SIEM", "SOAR"]),
+      excludeTerm: "SOAR",
+      recentTerms: ["SIEM", "SOAR"],
+      now: start,
+      seed: 2,
+    });
+    expect(picked).not.toBeNull();
+    expect(["SIEM", "SOAR"]).not.toContain(picked!.term);
+
+    // A first-time miss (rating 1 -> reps 0, lapses 1, due in 10m) is learning before dueAt and due after 10m
+    const edrId = acronymReviewItemId("SY0-701", "EDR");
+    const missedNew = scheduleReview(null, "sec", edrId, 1, start);
+    expect(classifyAcronymStatus(missedNew, start)).toBe("learning");
+    const after11Min = "2026-12-17T12:11:00.000Z";
+    expect(classifyAcronymStatus(missedNew, after11Min)).toBe("due");
+
+    cards.set(edrId, missedNew);
+    const dueRecheck = selectNextAcronym(SAMPLE_ACRONYMS, cards, {
+      examCode: "SY0-701",
+      excludeTerm: "SOAR",
+      now: after11Min,
+      seed: 3,
+    });
+    expect(dueRecheck?.term).toBe("EDR");
+  });
+
+  it("uses session cooldown to rotate through not-yet-due cards instead of looping on two learning terms", () => {
+    const start = "2026-12-17T12:00:00.000Z";
+    const cards = new Map<string, ReviewCard>();
+    // 2 learning cards + 3 mastered cards, none due yet
+    cards.set(acronymReviewItemId("SY0-701", "SIEM"), scheduleReview(null, "sec", acronymReviewItemId("SY0-701", "SIEM"), 2, start));
+    cards.set(acronymReviewItemId("SY0-701", "SOAR"), scheduleReview(null, "sec", acronymReviewItemId("SY0-701", "SOAR"), 2, start));
+    for (const term of ["EDR", "XDR", "CI/CD"]) {
+      const id = acronymReviewItemId("SY0-701", term);
+      const twice = scheduleReview(scheduleReview(null, "sec", id, 4, start), "sec", id, 4, start);
+      cards.set(id, twice);
+    }
+
+    const seen: string[] = [];
+    let current: string | null = null;
+    for (let step = 0; step < 5; step++) {
+      const pick = selectNextAcronym(SAMPLE_ACRONYMS, cards, {
+        examCode: "SY0-701",
+        excludeTerm: current,
+        recentTerms: seen,
+        now: start,
+        seed: step + 1,
+      });
+      expect(pick).not.toBeNull();
+      seen.push(pick!.term);
+      current = pick!.term;
+    }
+
+    // All 5 terms should be visited once before repeating any of them
+    expect(new Set(seen).size).toBe(5);
   });
 
   it("extracts recognized acronyms from study text and role keywords for offline self-check", () => {
