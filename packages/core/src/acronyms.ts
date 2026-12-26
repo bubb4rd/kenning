@@ -1,5 +1,8 @@
-import { isReviewDue, type ReviewCard } from "./fsrs.ts";
+import { cardRetrievability, isReviewDue, type ReviewCard } from "./fsrs.ts";
 import type { AcronymEntry, Exam } from "./pack.ts";
+
+const MS_PER_HOUR = 3_600_000;
+const MS_PER_DAY = 86_400_000;
 
 /** Namespace prefix storing acronym FSRS cards inside the existing review_cards table. */
 export const ACRONYM_CARD_PREFIX = "acr:";
@@ -18,10 +21,17 @@ export function classifyAcronymStatus(
   card: ReviewCard | null | undefined,
   now: string = new Date().toISOString(),
 ): AcronymMasteryStatus {
-  if (!card || card.reps === 0) return "unseen";
+  if (!card || (card.reps === 0 && card.lapses === 0)) return "unseen";
   if (isReviewDue(card, now)) return "due";
   if (card.reps >= 2 && card.stability >= 6) return "mastered";
   return "learning";
+}
+
+function isRelearningAcronymCard(card: ReviewCard): boolean {
+  if (card.reps === 0 && card.lapses > 0) return true;
+  const dueMs = Date.parse(card.dueAt);
+  const updMs = Date.parse(card.updatedAt);
+  return Number.isFinite(dueMs) && Number.isFinite(updMs) && dueMs > updMs && dueMs - updMs <= MS_PER_HOUR;
 }
 
 const STOP_WORDS = new Set([
@@ -303,13 +313,23 @@ export interface SelectAcronymOptions {
   objectiveId?: string | null;
   pinnedTerms?: ReadonlySet<string>;
   excludeTerm?: string | null;
+  /** Recently seen terms in this session (oldest -> newest) used for cooldown anti-repeat. */
+  recentTerms?: readonly string[];
   now?: string;
   seed?: number;
 }
 
 /**
  * Adaptive FSRS-backed selector for the Acronym Trainer.
- * Priority: pinned+due/unseen -> due FSRS cards -> weak/learning -> unseen -> oldest reviewed.
+ * Respects FSRS `dueAt` scheduling so not-yet-due learning cards wait until due instead of
+ * cutting ahead of unseen terms or ping-ponging between two cards:
+ *   1. Pinned & due FSRS cards (relearning / lowest retrievability first)
+ *   2. Pinned & unseen cards
+ *   3. Due FSRS cards (relearning / lowest retrievability / lowest stability first)
+ *   4. Unseen cards
+ *   5. Not-yet-due learning cards outside the session cooldown window
+ *   6. Not-yet-due mastered cards outside the session cooldown window (oldest reviewed first)
+ *   7. Session cooldown fallback (oldest-seen in session first when pool is small)
  */
 export function selectNextAcronym(
   acronyms: readonly AcronymEntry[],
@@ -317,6 +337,8 @@ export function selectNextAcronym(
   options: SelectAcronymOptions,
 ): AcronymEntry | null {
   const now = options.now ?? new Date().toISOString();
+  const parsedNow = Date.parse(now);
+  const nowMs = Number.isFinite(parsedNow) ? parsedNow : Date.now();
   const rng = makeRng(options.seed ?? 42);
 
   let pool = [...acronyms];
@@ -327,37 +349,67 @@ export function selectNextAcronym(
   }
   if (pool.length === 0) return null;
 
+  const excludeKey = options.excludeTerm?.trim().toLowerCase() ?? null;
   const nonImmediate =
-    options.excludeTerm && pool.length > 1
-      ? pool.filter((a) => a.term.toLowerCase() !== options.excludeTerm!.toLowerCase())
+    excludeKey && pool.length > 1
+      ? pool.filter((a) => a.term.toLowerCase() !== excludeKey)
       : pool;
 
+  // Build deduplicated recent history (most recent first) for cooldown anti-repeat on not-yet-due cards.
+  const rawRecent = [...(options.recentTerms ?? [])];
+  if (excludeKey) rawRecent.push(excludeKey);
+  const distinctRecent: string[] = [];
+  const recentIndexByKey = new Map<string, number>();
+  for (let i = rawRecent.length - 1; i >= 0; i--) {
+    const key = rawRecent[i]!.trim().toLowerCase();
+    if (!key || recentIndexByKey.has(key)) continue;
+    recentIndexByKey.set(key, distinctRecent.length);
+    distinctRecent.push(key);
+  }
+  const cooldownCap = Math.min(8, Math.max(0, pool.length - 1));
+  const cooldownKeys = new Set(distinctRecent.slice(0, cooldownCap));
+
   const scored = nonImmediate.map((entry) => {
+    const termKey = entry.term.toLowerCase();
     const cardId = acronymReviewItemId(options.examCode, entry.term);
     const card = cardsByItemId.get(cardId);
     const status = classifyAcronymStatus(card, now);
     const pinned = Boolean(options.pinnedTerms?.has(entry.term.toUpperCase()));
+    const inCooldown = cooldownKeys.has(termKey);
 
     let priority = 0;
-    if (pinned && (status === "due" || status === "unseen" || status === "learning")) {
+    if (status === "due") {
+      const retr = card ? cardRetrievability(card, now) : 0.5;
+      const relearningBoost = card && isRelearningAcronymCard(card) ? 6 : 0;
+      const stabilityBoost = card ? Math.max(0, 4 - Math.min(4, card.stability)) : 2;
+      const dueUrgency = relearningBoost + (1 - retr) * 6 + stabilityBoost;
+      priority = (pinned ? 110 : 80) + dueUrgency;
+    } else if (pinned && status === "unseen") {
       priority = 100;
-    } else if (status === "due") {
-      const overdueBoost = card ? Math.max(0, 10 - card.stability) : 5;
-      priority = 80 + overdueBoost;
-    } else if (status === "learning") {
-      priority = 60 + Math.max(0, 6 - (card?.stability ?? 0));
     } else if (status === "unseen") {
-      priority = 40;
+      priority = 60;
+    } else if (inCooldown) {
+      // Recently seen not-yet-due card: defer behind any non-cooldown card; break ties oldest-first.
+      const recencyPos = recentIndexByKey.get(termKey) ?? 0;
+      priority = ((recencyPos + 1) / Math.max(1, distinctRecent.length)) * 8;
+    } else if (status === "learning") {
+      // Extra-practice fallback (nothing due or unseen): prefer soonest dueAt, weaker stability, and pinned.
+      const pinBoost = pinned ? 4 : 0;
+      const weakBoost = Math.max(0, 6 - Math.min(6, card?.stability ?? 0));
+      const dueMs = card ? Date.parse(card.dueAt) : Number.NaN;
+      const hoursUntilDue = Number.isFinite(dueMs) ? Math.max(0, (dueMs - nowMs) / MS_PER_HOUR) : 24;
+      const soonBoost = Math.max(0, 6 - Math.min(6, hoursUntilDue / 12));
+      priority = 30 + pinBoost + weakBoost + soonBoost;
     } else {
-      // Mastered: prefer oldest updatedAt for light maintenance
-      const ageDays = card?.updatedAt
-        ? Math.max(0, (Date.parse(now) - Date.parse(card.updatedAt)) / 86_400_000)
-        : 0;
-      priority = 10 + Math.min(20, ageDays);
+      // Mastered maintenance fallback: prefer oldest updatedAt (plus a small pinned nudge).
+      const pinBoost = pinned ? 4 : 0;
+      const updMs = card?.updatedAt ? Date.parse(card.updatedAt) : Number.NaN;
+      const ageDays = Number.isFinite(updMs) ? Math.max(0, (nowMs - updMs) / MS_PER_DAY) : 0;
+      priority = 10 + pinBoost + Math.min(12, ageDays);
     }
 
     // Small deterministic tie-breaker jitter so unseen/equal items vary naturally
-    priority += rng() * 0.9;
+    priority += rng() * (inCooldown && status !== "due" && status !== "unseen" ? 0.05 : 0.9);
     return { entry, priority };
   });
 
