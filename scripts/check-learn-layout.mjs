@@ -34,7 +34,6 @@ try {
       return route.fulfill({ path: resolve("apps/desktop/dist", u.pathname.slice(1) || "index.html") });
     });
     await page.goto("https://kenning.test/#learn");
-    await page.locator(".lv-toggle").click();
     if (native)
       await page.evaluate(() => {
         // Test the real dialog and native layout handoff without giving the fixture IPC.
@@ -48,7 +47,7 @@ try {
       });
     await page.locator(".lv-select").first().click();
     assert.equal(loads, 0);
-    await page.getByText("Load from YouTube").click();
+    await page.getByText("Load once").click();
     await page.waitForSelector(native ? ".lv-native-slot" : ".lv iframe");
     for (const mode of ["native-estimate", "root"])
       for (const [w, h] of sizes)

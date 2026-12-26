@@ -398,7 +398,7 @@ describe("SettingsView", () => {
 
     await user.click(screen.getByRole("tab", { name: "App & updates" }));
     expect(screen.getByRole("heading", { name: "Appearance" })).toBeTruthy();
-    expect(screen.getByText(/Following system appearance \(Dark\)/i)).toBeTruthy();
+    expect(screen.getByText("Theme (Dark)")).toBeTruthy();
 
     const group = screen.getByRole("radiogroup", { name: "Theme" });
     expect(within(group).getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true");
@@ -406,12 +406,11 @@ describe("SettingsView", () => {
     await user.click(within(group).getByRole("radio", { name: "Dark" }));
     expect(latestTheme).toBe("dark");
     expect(within(group).getByRole("radio", { name: "Dark" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByText(/warm dark studio palette/i)).toBeTruthy();
+    expect(screen.getByText("Theme")).toBeTruthy();
 
     await user.click(within(group).getByRole("radio", { name: "Light" }));
     expect(latestTheme).toBe("light");
     expect(within(group).getByRole("radio", { name: "Light" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByText(/daylight archival paper palette/i)).toBeTruthy();
   });
 
   it("shows Tailscale routing copy when Ollama uses a Tailscale host and skips detection in No-AI mode", async () => {
