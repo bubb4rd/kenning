@@ -30,7 +30,9 @@
   <a href="#faq">FAQ</a>
 </p>
 
-<p align="center"><img src="docs/assets/practice.png" alt="Kenning's Practice screen on a Security+ firewall PBQ: the scenario asks for HTTPS from anywhere and SSH only from the admin subnet to a DMZ web server, two allow rules are filled in, and the question queue sits on the right"></p>
+<p align="center"><img src="docs/assets/pbq-drill.jpg" alt="Kenning's Drill screen on a Security+ firewall rules PBQ: the scenario asks for HTTPS from anywhere and SSH only from the admin subnet to a DMZ web server, with live variant rotation enabled"></p>
+
+<p align="center"><a href="https://bohubbard.xyz/work/kenning"><strong>Watch the launch film &amp; walkthrough →</strong></a> · <a href="https://bohubbard.xyz/media/kenning/launch.mp4">Direct video (MP4)</a></p>
 
 Flashcards teach recall. Certification exams test application: pick the right control for a scenario, write firewall rules, read a log, put incident response in order. Kenning drills those formats directly. Every choice explains why it is right or wrong, practice adapts to how well you know each objective and how much it weighs on the exam, and everything runs locally on your machine with no account.
 
@@ -99,26 +101,18 @@ While answering, <kbd>A</kbd>–<kbd>H</kbd> or <kbd>1</kbd>–<kbd>8</kbd> pick
 
 <table>
   <tr>
-    <td colspan="2"><img src="docs/assets/today.png" alt="Today screen showing the next step, clear 70 due review cards, with the weakest objective and a simulation queued after it, beside an estimated score against the pass mark and two weeks of daily answers"></td>
+    <td colspan="2"><img src="docs/assets/today.jpg" alt="Today screen showing 70 due review cards, the weakest objective and next exam simulation queued after it, a 617/900 readiness estimate against the 750 pass mark, two weeks of daily answers, and learning patterns"></td>
   </tr>
   <tr>
-    <td colspan="2"><b>Today.</b> The next thing to study, your estimated score, and the last two weeks.</td>
+    <td colspan="2"><b>Today.</b> The next thing to study, your readiness estimate, two weeks of activity, and learning patterns.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/assets/mastery.png" alt="Mastery screen showing an estimated exam score gauge against the pass mark, domain mastery bars against a target line, and the weakest domain highlighted to fix first"></td>
-    <td width="50%"><img src="docs/assets/learn.png" alt="Learn screen showing exam objectives grouped by domain with mastery bars on the left and a focused objective lesson on the right"></td>
+    <td width="50%"><img src="docs/assets/mastery.jpg" alt="Mastery screen showing a 617/900 estimated score distribution against the 750 pass mark, exam-weighted domain columns, and Security Operations highlighted to fix first"></td>
+    <td width="50%"><img src="docs/assets/learn.jpg" alt="Learn screen on Security+ 4.1 Securing computing resources showing the Read, Recall, and Apply flow, an expandable Professor Messer video lesson, and structured study notes"></td>
   </tr>
   <tr>
-    <td><b>Mastery.</b> One estimated score, and the domain costing you the most points.</td>
-    <td><b>Learn.</b> Every objective and how well you know it, one lesson at a time.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/assets/review.png" alt="Review screen showing a spaced-repetition progress bar, plain-language card history, and a scenario-based multiple-choice question"></td>
-    <td><img src="docs/assets/exam.png" alt="Exam simulation screen showing length, source filter, strict mode toggle, and past simulations scored against the pass line"></td>
-  </tr>
-  <tr>
-    <td><b>Review.</b> Today's FSRS queue with progress and plain-language card history.</td>
-    <td><b>Exam.</b> Timed simulations, PBQs first, each scored against the pass line.</td>
+    <td><b>Mastery.</b> Exam-weighted domain columns and the weakest domain costing you the most points.</td>
+    <td><b>Learn.</b> Read, Recall, and Apply per objective, with optional Professor Messer video lessons.</td>
   </tr>
 </table>
 
@@ -186,8 +180,6 @@ Written lessons, practice, PBQs, timed simulations, review, mastery and document
 - **Credentials stay protected**: desktop builds keep API keys in your OS keychain (macOS Keychain or Windows Credential Manager), never in a plaintext file.
 - **Sandboxed CLI & ACP bridges**: opt-in bridges launch in an empty temporary folder with their tools turned off. Kenning never reads your login.
 - **No account, no telemetry**: your progress lives in a local SQLite database on your machine.
-
-<p align="center"><img src="docs/assets/privacy.png" width="760" alt="AI & privacy screen showing Nothing leaves this computer, a No-AI mode switch, and local Ollama and LM Studio provider settings"></p>
 
 ## Build from source
 
