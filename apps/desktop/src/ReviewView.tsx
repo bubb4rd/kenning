@@ -238,7 +238,7 @@ export function ReviewView({
   if (summary && progress?.complete) {
     return (
       <div className="stack-page session-recap">
-        <h2 ref={completeHeadingRef} tabIndex={-1} className="screen-title">Review summary</h2>
+        <h1 ref={completeHeadingRef} tabIndex={-1} className="screen-title">Review summary</h1>
         <div className="recap-grid">
           <section className="sheet">
             <div className="today-hero with-goal">

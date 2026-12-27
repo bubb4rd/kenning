@@ -3,21 +3,26 @@ import type { StoredResponse } from "@kenning/storage";
 import type { AnswerMoment } from "@kenning/ui";
 import { dayKey } from "./studyPlan.ts";
 
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 export function calendarStats(days: ReadonlySet<string>, today: string) {
-  const ordered = [...days].filter((day) => day <= today).sort();
+  const ordered = [...days].filter((day) => DAY_RE.test(day) && day <= today).sort();
   let longest = 0;
   let run = 0;
-  let last = 0;
+  let last = Number.NaN;
   // Compare calendar ordinals, independent of DST and the length of a local day.
   const ordinal = (day: string) => Date.parse(day) / 86400000;
   for (const day of ordered) {
     const index = ordinal(day);
+    if (!Number.isInteger(index)) continue;
     run = index === last + 1 ? run + 1 : 1;
     longest = Math.max(longest, run);
     last = index;
   }
-  const streak = ordinal(today) - last <= 1 ? run : 0;
-  return { longest, streak, from: last - streak + 1 };
+  const todayOrdinal = ordinal(today);
+  const streak =
+    Number.isInteger(last) && Number.isInteger(todayOrdinal) && todayOrdinal - last <= 1 ? run : 0;
+  return { longest, streak, from: streak > 0 ? last - streak + 1 : Number.POSITIVE_INFINITY };
 }
 
 export function dailyGoal(reviewed: readonly string[], due: readonly string[], limit = 5) {

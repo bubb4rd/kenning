@@ -3,7 +3,10 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_AI_CONFIG, type AIConfig, type ProviderId, type ProviderStatus } from "@kenning/ai";
+import { MemoryRepository, type Repository } from "@kenning/storage";
 import { SettingsView } from "../src/SettingsView.tsx";
+import { getVideoMode } from "../src/LessonVideos.tsx";
+import { readBest, rememberTarget, reviewTarget, saveBest } from "../src/milestones.ts";
 import type { DevPersistScope, DevSettingsState } from "../src/devSettings.ts";
 import type { ResolvedTheme, ThemePreference } from "../src/theme.ts";
 
@@ -74,6 +77,7 @@ function Harness({
   onLatestTheme,
   devMode,
   onLatestDev,
+  repo,
 }: {
   initialConfig: AIConfig;
   onLatestConfig?: (cfg: AIConfig) => void;
@@ -82,6 +86,7 @@ function Harness({
   onLatestTheme?: (next: ThemePreference) => void;
   devMode?: boolean;
   onLatestDev?: (next: DevSettingsState, scope?: DevPersistScope) => void;
+  repo?: Repository;
 }) {
   const [cfg, setCfg] = useState<AIConfig>(initialConfig);
   const [shortcuts, setShortcuts] = useState(true);
@@ -102,6 +107,7 @@ function Harness({
         setTheme(next);
         onLatestTheme?.(next);
       }}
+      repo={repo}
       devMode={devMode}
       onUpdateDevSettings={onLatestDev}
     />
@@ -109,6 +115,7 @@ function Harness({
 }
 
 beforeEach(() => {
+  localStorage.clear();
   mocks.keys.clear();
   mocks.detectOverrides.clear();
   mocks.saveDetectedModelsCache.mockReset();
@@ -528,5 +535,32 @@ describe("SettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Check for updates" }));
     expect(await screen.findByText(/Kenning v99\.0\.0-dev available/i)).toBeTruthy();
     expect(mocks.checkForAppUpdate).not.toHaveBeenCalled();
+  });
+
+  it("exposes 3-way online video controls in Privacy & data and clears milestones on study progress reset", async () => {
+    const user = userEvent.setup();
+    const repo = new MemoryRepository();
+    const resetSpy = vi.spyOn(repo, "resetStudyProgress");
+    saveBest("secplus:SY0-701", 8);
+    rememberTarget("secplus:SY0-701", "2026-12-26", 3);
+
+    render(<Harness initialConfig={{ ...DEFAULT_AI_CONFIG }} repo={repo} />);
+
+    // Privacy & data hosts the 3-way Online lesson videos control alongside trimmed privacy rows.
+    await user.click(screen.getByRole("tab", { name: "Privacy & data" }));
+    const videoGroup = screen.getByRole("radiogroup", { name: "Online lesson videos" });
+    expect(within(videoGroup).getByRole("radio", { name: "Ask first" }).getAttribute("aria-checked")).toBe("true");
+    await user.click(within(videoGroup).getByRole("radio", { name: "Load on click" }));
+    expect(getVideoMode()).toBe("click");
+
+    // Resetting study progress in App & updates resets both repo state and local milestone storage.
+    await user.click(screen.getByRole("tab", { name: "App & updates" }));
+    await user.click(screen.getByRole("button", { name: "Reset progress" }));
+    await user.click(screen.getByRole("button", { name: "Confirm reset" }));
+    await waitFor(() => {
+      expect(resetSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(readBest("secplus:SY0-701")).toBe(0);
+    expect(reviewTarget("secplus:SY0-701", "2026-12-26")).toBe(5);
   });
 });

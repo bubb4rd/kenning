@@ -25,7 +25,12 @@ describe("desktop milestones", () => {
   it("keeps yesterday’s streak until the end of today, including across DST", () => {
     const days = new Set(["2026-03-07", "2026-03-08", "2026-03-09"]);
     expect(calendarStats(days, "2026-03-10").streak).toBe(3);
-    expect(calendarStats(days, "2026-03-11")).toMatchObject({ streak: 0, longest: 3 });
+    expect(calendarStats(days, "2026-03-11")).toMatchObject({ streak: 0, longest: 3, from: Number.POSITIVE_INFINITY });
+    expect(calendarStats(new Set(), "2026-03-11")).toEqual({ streak: 0, longest: 0, from: Number.POSITIVE_INFINITY });
+    expect(calendarStats(new Set(["", "bad-date", "2026-03-09", "2026-03-10"]), "2026-03-10")).toMatchObject({
+      streak: 2,
+      longest: 2,
+    });
   });
   it("keeps the short goal when more cards come due, until the next local day", () => {
     const day = "2026-12-26";

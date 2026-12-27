@@ -112,7 +112,7 @@ export function StreakCalendar({ progress }: { progress: StudyProgress }) {
           const date = new Date(month.getFullYear(), month.getMonth(), i + 1);
           const key = dayKey(date);
           const active = days.has(key);
-          const current = active && Date.parse(key) / 86400000 >= from && key <= today;
+          const current = active && streak > 0 && Date.parse(key) / 86400000 >= from && key <= today;
           const label = date.toLocaleDateString(undefined, { dateStyle: "long" });
           return (
             <span

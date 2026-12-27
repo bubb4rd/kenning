@@ -36,7 +36,7 @@ export function PracticeRecap({
   const correct = count - missed.length;
   const run = session.progress;
   const initial = selected === null ? null : attempts[selected];
-  const percent = Math.round((correct / count) * 100);
+  const percent = count > 0 ? Math.round((correct / count) * 100) : 0;
 
   return (
     <div className="stack-page session-recap">

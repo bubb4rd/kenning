@@ -158,4 +158,13 @@ describe("lesson videos", () => {
     await screen.findByText("Video history cleared.");
     expect(await p.repo.listVideoMarks("a", "core-1")).toEqual([]);
   });
+
+  it("shows video setting errors next to Online lesson videos even without a repository", async () => {
+    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    render(<VideoSettings />);
+    fireEvent.click(screen.getByRole("radio", { name: "Load on click" }));
+    expect(await screen.findByText("Could not save the video setting.")).toBeTruthy();
+  });
 });

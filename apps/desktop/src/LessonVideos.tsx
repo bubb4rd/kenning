@@ -44,7 +44,8 @@ function videosEnabled() {
 export function VideoSettings({ repo }: { repo?: Repository | null }) {
   const [mode, setMode] = useState<VideoMode>(getVideoMode);
   const [confirm, setConfirm] = useState(false);
-  const [message, setMessage] = useState("");
+  const [modeMessage, setModeMessage] = useState("");
+  const [historyMessage, setHistoryMessage] = useState("");
   const id = useId();
 
   useEffect(() => {
@@ -58,7 +59,9 @@ export function VideoSettings({ repo }: { repo?: Repository | null }) {
   }, []);
 
   const visitPolicy = (link: keyof typeof policyLinks) =>
-    openLink(link).catch(() => setMessage("Could not open your browser. Please try again."));
+    openLink(link)
+      .then(() => setModeMessage(""))
+      .catch(() => setModeMessage("Could not open your browser. Please try again."));
 
   return (
     <>
@@ -77,6 +80,11 @@ export function VideoSettings({ repo }: { repo?: Repository | null }) {
               Privacy
             </button>
           </p>
+          {modeMessage && (
+            <p className="st-kv-desc" role="status">
+              {modeMessage}
+            </p>
+          )}
         </div>
         <div className="lv-mode-control">
           <Segmented<VideoMode>
@@ -86,9 +94,9 @@ export function VideoSettings({ repo }: { repo?: Repository | null }) {
             onChange={(next) => {
               if (setVideoMode(next)) {
                 setMode(next);
-                setMessage("");
+                setModeMessage("");
               } else {
-                setMessage("Could not save the video setting.");
+                setModeMessage("Could not save the video setting.");
               }
             }}
             options={[
@@ -103,9 +111,9 @@ export function VideoSettings({ repo }: { repo?: Repository | null }) {
         <div className="st-kv-row">
           <div>
             <div className="st-kv-title">Video history</div>
-            {message && (
+            {historyMessage && (
               <p className="st-kv-desc" role="status">
-                {message}
+                {historyMessage}
               </p>
             )}
           </div>
@@ -121,9 +129,9 @@ export function VideoSettings({ repo }: { repo?: Repository | null }) {
                 if (!confirm) return setConfirm(true);
                 try {
                   await repo.clearVideoMarks();
-                  setMessage("Video history cleared.");
+                  setHistoryMessage("Video history cleared.");
                 } catch {
-                  setMessage("Could not clear video history.");
+                  setHistoryMessage("Could not clear video history.");
                 }
                 setConfirm(false);
               }}
