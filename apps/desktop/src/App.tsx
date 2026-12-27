@@ -1713,14 +1713,12 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 title="Switch or manage packs"
                 onClick={() => requestTab("library")}
               >
-                <Emblem kind={packEmblem} size="sm" />
                 <span className="crumb-text">{pack.title}</span>
               </button>
               <span className="crumb-sep" aria-hidden="true">
                 /
               </span>
               <span key={tab} className="crumb crumb-screen" aria-current="page">
-                <currentNav.Icon size={14} />
                 <span className="crumb-text">{currentNav.label}</span>
               </span>
             </nav>
