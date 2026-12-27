@@ -44,6 +44,13 @@ export interface RecordResponseInput {
   createdAt?: string;
 }
 
+export interface StudyActivity {
+  /** Local calendar dates with recorded answers, across all certifications. */
+  days: string[];
+  /** Distinct underlying cards reviewed today in the selected exam. */
+  reviewed: string[];
+}
+
 export interface StoredResponse {
   id: string;
   packId: string;
@@ -110,6 +117,7 @@ export interface Repository {
   listPacks(): Promise<PackSummary[]>;
 
   recordResponse(input: RecordResponseInput): Promise<StoredResponse>;
+  studyActivity(packId: string, examCode: string, today: string): Promise<StudyActivity>;
   listResponses(
     packId: string,
     opts?: { examCode?: string; itemId?: string; mode?: string; limit?: number },

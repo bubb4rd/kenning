@@ -305,6 +305,21 @@ export class MemoryRepository implements Repository {
     return structuredClone(stored);
   }
 
+  async studyActivity(packId: string, examCode: string, today: string) {
+    const days = new Set<string>();
+    const reviewed = new Set<string>();
+    for (const r of this.state.responses) {
+      const date = new Date(r.createdAt);
+      if (!Number.isFinite(date.getTime())) continue;
+      const day = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      days.add(day);
+      if (r.mode === "review" && r.packId === packId && r.examCode === examCode && day === today) {
+        reviewed.add(r.itemId);
+      }
+    }
+    return { days: [...days], reviewed: [...reviewed] };
+  }
+
   async listResponses(
     packId: string,
     opts: { examCode?: string; itemId?: string; mode?: string; limit?: number } = {},
