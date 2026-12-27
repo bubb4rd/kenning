@@ -573,6 +573,21 @@ export class SqliteRepository implements Repository {
     });
   }
 
+  async studyActivity(packId: string, examCode: string, today: string) {
+    // Keep answer payloads in SQLite. Older days need only a single row each.
+    const rows = await this.db.select<{ day: string; reviewed: string | null }>(
+      `SELECT DISTINCT date(created_at, 'localtime') AS day,
+        CASE WHEN mode = 'review' AND pack_id = $1 AND exam_code = $2
+          AND date(created_at, 'localtime') = $3 THEN item_id END AS reviewed
+       FROM response`,
+      [packId, examCode, today],
+    );
+    return {
+      days: [...new Set(rows.map(r => r.day).filter(Boolean))],
+      reviewed: rows.flatMap(r => r.reviewed ? [r.reviewed] : []),
+    };
+  }
+
   async listResponses(
     packId: string,
     opts: { examCode?: string; itemId?: string; mode?: string; limit?: number } = {},

@@ -1,3 +1,7 @@
+import { PracticeRecap } from "./PracticeRecap.tsx";
+import { advanceRun, readBest, saveBest, type RunProgress } from "./milestones.ts";
+import type { StoredResponse } from "@kenning/storage";
+import type { AnswerMoment } from "@kenning/ui";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AIConfig, DetectedModelEntry, ModelBrandId, ProviderId } from "@kenning/ai";
 import {
@@ -44,7 +48,6 @@ import {
 import type { ItemReportInput, Repository } from "@kenning/storage";
 import {
   Button,
-  CelebrationBurst,
   CheckIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -152,6 +155,7 @@ export interface PracticeLaunchIntent {
 }
 
 export interface PracticeSessionAttempt {
+  moment?: AnswerMoment;
   /** Exact rendered variant or AI rewrite that was graded. */
   item: Item;
   grade: Grade;
@@ -171,6 +175,8 @@ export interface PracticeActiveSession {
   entries: PracticeQueueEntry[];
   currentIndex: number;
   sessionResults: Record<string, Grade>;
+  firstAttempts?: Record<string, PracticeSessionAttempt>;
+  progress?: RunProgress;
   /** Full latest attempt (rendered item, user response, and grade) per base item answered in this session. */
   sessionAttempts?: Record<string, PracticeSessionAttempt>;
   /** Base item IDs skipped via forward navigation without answering in this session; cleared once answered. */
@@ -336,6 +342,8 @@ export function PracticeView({
   launchIntent = null,
   onConsumeLaunchIntent,
   initialSession = null,
+  history = [],
+  onDone,
   onSessionChange,
 }: {
   pack: Pack;
@@ -356,6 +364,8 @@ export function PracticeView({
   singleKeyShortcuts?: boolean;
   launchIntent?: PracticeLaunchIntent | null;
   onConsumeLaunchIntent?: () => void;
+  history?: readonly StoredResponse[];
+  onDone?: () => void;
   initialSession?: PracticeActiveSession | null;
   onSessionChange?: (session: PracticeActiveSession | null) => void;
 }) {
@@ -420,7 +430,7 @@ export function PracticeView({
   });
 
   const [session, setSessionState] = useState<PracticeActiveSession | null>(initialSession);
-  const [view, setView] = useState<"setup" | "session">(() =>
+  const [view, setView] = useState<"setup" | "session" | "recap">(() =>
     initialSession && initialSession.entries.length > 0 ? "session" : "setup",
   );
   const [showQueue, setShowQueue] = useState<boolean>(loadQueueVisiblePref);
@@ -456,7 +466,6 @@ export function PracticeView({
   const [lastAttempt, setLastAttempt] = useState<{ itemId: string; grade: Grade; response: AnyResponse } | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
   const [adaptiveReason, setAdaptiveReason] = useState<string | null>(null);
-  const [burstKey, setBurstKey] = useState(0);
   const [autoFocusStem, setAutoFocusStem] = useState(false);
 
   // Report issue UI state
@@ -675,6 +684,8 @@ export function PracticeView({
         entries,
         currentIndex: startIndex,
         sessionResults: {},
+        firstAttempts: {},
+        progress: { streak: 0, longest: 0, recovered: 0, previousBest: readBest(scopeKey) },
         sessionAttempts: {},
         skippedIds: [],
         draftResponses: {},
@@ -706,6 +717,7 @@ export function PracticeView({
       mergedGrades,
       reviewSchedule,
       setSession,
+      scopeKey,
       resetRephrase,
       resetTimer,
     ],
@@ -954,7 +966,13 @@ export function PracticeView({
     const resolvedRephrasedBrand = resolvedItem.provenance.rephrased
       ? (rephrase.rewriteBrandFor(activeBaseItem.id) ?? savedSlotAttempt?.rephrasedBrand ?? null)
       : null;
+    const repeat = Boolean(session.sessionResults[activeBaseItem.id]);
+    const run = advanceRun(
+      session.progress ?? { streak: session.streak, longest: session.streak, previousBest: readBest(scopeKey), recovered: 0 },
+      g.correct, repeat, assist, history.find(r => r.itemId === activeBaseItem.id),
+    );
     const nextAttempt: PracticeSessionAttempt = {
+      moment: run.moment,
       item: resolvedItem,
       grade: g,
       response,
@@ -965,9 +983,7 @@ export function PracticeView({
     setIsRetrying(false);
     setLastAttempt({ itemId: resolvedItem.id, grade: g, response });
 
-    const nextStreak = g.correct ? session.streak + 1 : 0;
     const nextSessionResults = { ...session.sessionResults, [activeBaseItem.id]: g };
-    const allAnswered = session.entries.every((e) => Boolean(nextSessionResults[e.item.id]));
 
     let nextRetestQueue = session.retestQueue
       .filter((entry) => !(g.correct && entry.itemId === activeBaseItem.id))
@@ -977,7 +993,7 @@ export function PracticeView({
 
     // Auto-schedule missed questions for a shuffled re-test a couple questions later when enabled.
     if (
-      !g.correct &&
+      !g.correct && !repeat &&
       session.config.autoRetestMisses &&
       session.entries.length > 1 &&
       !nextRetestQueue.some((e) => e.itemId === activeBaseItem.id)
@@ -990,14 +1006,6 @@ export function PracticeView({
           seed: Date.now() + nextRetestQueue.length * 97 + 41,
         },
       ];
-    }
-
-    if (
-      (allAnswered && nextRetestQueue.length === 0 && session.entries.length > 1) ||
-      nextStreak === 3 ||
-      (nextStreak >= 5 && nextStreak % 5 === 0)
-    ) {
-      setBurstKey((k) => k + 1);
     }
 
     const objectiveId =
@@ -1046,11 +1054,13 @@ export function PracticeView({
       return {
         ...prev,
         sessionResults: nextSessionResults,
+        firstAttempts: repeat ? prev.firstAttempts : { ...prev.firstAttempts, [activeBaseItem.id]: nextAttempt },
+        progress: run,
         sessionAttempts: { ...(prev.sessionAttempts ?? {}), [activeBaseItem.id]: nextAttempt },
         skippedIds: nextSkippedIds,
         draftResponses: nextDraftResponses,
         overrideCard: prev.overrideCard ? { ...prev.overrideCard, attempt: nextAttempt } : null,
-        streak: nextStreak,
+        streak: run.streak,
         retestQueue: nextRetestQueue,
         recentPractice: [...prev.recentPractice.slice(-49), { id: activeBaseItem.id, type: activeBaseItem.type }],
         dualTrack: nextDualTrack,
@@ -1071,6 +1081,7 @@ export function PracticeView({
           hintUsed: assist?.hintOpened,
           eliminatedCount: assist?.eliminatedCount,
         });
+        if (run.streak > run.previousBest) saveBest(scopeKey, run.streak);
         await onGraded();
       } catch (err) {
         pushError(err, { id: "save-progress-error", action: "Saving practice progress" });
@@ -2044,9 +2055,6 @@ export function PracticeView({
     (e, idx) =>
       !session.sessionResults[e.item.id] && (Boolean(session.overrideCard) || idx !== session.currentIndex),
   ).length;
-  const missedInSession = session.entries
-    .filter((e) => session.sessionResults[e.item.id] && !session.sessionResults[e.item.id]!.correct)
-    .map((e) => e.item);
   const progressPct = session.entries.length > 0 ? answeredCount / session.entries.length : 0;
   const currentAttempt = isRetrying
     ? null
@@ -2092,26 +2100,31 @@ export function PracticeView({
         ? `${session.config.objectiveIds.length} subtopics`
         : "all topics";
 
-  const retryMissedSession = () => {
-    if (missedInSession.length === 0) return;
-    const missedObjs = [
-      ...new Set(
-        missedInSession
-          .flatMap((i) => i.objectives)
-          .map((r) => normalizeObjectiveId(exam, r))
-          .filter((x): x is string => x !== null),
-      ),
-    ];
-    startSessionWithConfig({
-      ...session.config,
-      objectiveIds: missedObjs,
-      order: "shuffle",
-      statusFilter: "missed",
-      limit: null,
-      memoryCurveballs: false,
-      shuffleVariants: true,
-    });
-  };
+  if (view === "recap") {
+    navKeyActionsRef.current = null;
+    return (
+      <PracticeRecap
+        session={session}
+        examCode={exam.code}
+        onDone={() => {
+          setView("setup");
+          setSession(null);
+          onDone?.();
+        }}
+        onSetup={() => setView("setup")}
+        onShuffle={() => startSessionWithConfig({
+          ...session.config, order: session.config.order === "in_order" ? "shuffle" : session.config.order,
+          shuffleVariants: true,
+        })}
+        onRetry={(ids) => {
+          const queue = ids.map((itemId, i) => ({ itemId, seed: Date.now() + i, dueAfter: 0 }));
+          setSession(prev => prev ? { ...prev, retestQueue: queue } : prev);
+          openRetestItem(queue[0]!);
+          setView("session");
+        }}
+      />
+    );
+  }
 
   return (
     <div className="practice-screen">
@@ -2252,14 +2265,6 @@ export function PracticeView({
 
       <div className={`practice-layout ${showQueue ? "" : "is-queue-hidden"}`}>
         <div className="practice-main stage-celebrate-host">
-          <CelebrationBurst
-            active={burstKey > 0}
-            triggerKey={burstKey}
-            tone="mixed"
-            count={26}
-            spread={1.05}
-          />
-
           {activeBaseItem && renderedItem ? (
             <>
               {showQuestionNav && !isRephrasingCurrent && (
@@ -2338,6 +2343,8 @@ export function PracticeView({
                 response={savedSlotAttempt?.response ?? restoredDraftResponse}
                 onResponseChange={handleDraftChange}
                 grade={savedSlotAttempt?.grade ?? null}
+                illustrated
+                moment={session.overrideCard?.attempt?.moment ?? session.sessionAttempts?.[activeBaseItem.id]?.moment}
                 streak={session.streak}
                 retryActions={retryActions}
                 onGraded={(g, r, assist, gradedItem) => void handleGraded(g, r, assist, gradedItem)}
@@ -2346,67 +2353,11 @@ export function PracticeView({
                   setIsRetrying(true);
                   setLastAttempt(null);
                 }}
-                hotkeys={singleKeyShortcuts && !sessionComplete}
+                hotkeys={singleKeyShortcuts}
                 autoFocusStem={autoFocusStem}
-                onNext={
-                  !sessionComplete && (session.entries.length > 1 || dueRetests.length > 0 || session.retestQueue.length > 0)
-                    ? goNextQuestion
-                    : undefined
-                }
-                nextLabel={dueRetests.length > 0 ? "Re-test a miss" : "Next question"}
+                onNext={sessionComplete ? () => setView("recap") : goNextQuestion}
+                nextLabel={sessionComplete ? "See recap" : dueRetests.length > 0 ? "Re-test a miss" : "Next question"}
               />
-
-              {sessionComplete && (
-                <section className="sheet sheet-celebrate practice-complete-card" aria-label="Session complete">
-                  <div className="practice-complete-body">
-                    <div className="practice-complete-lead">
-                      <MasteryRing
-                        value={session.entries.length > 0 ? correctCount / session.entries.length : 0}
-                        size={52}
-                        stroke={4.5}
-                        tone={correctCount / session.entries.length >= 0.8 ? "emerald" : "cobalt"}
-                        ariaLabel={`${correctCount} of ${session.entries.length} right`}
-                      />
-                      <div>
-                        <span className="practice-complete-label">
-                          <SparkleIcon size={13} />
-                          <span>Session complete</span>
-                        </span>
-                        <h2 className="practice-complete-title tabular">
-                          {correctCount} of {session.entries.length} right (
-                          {Math.round((correctCount / session.entries.length) * 100)}%)
-                        </h2>
-                        <p className="k-muted-text">
-                          Keep momentum going with a fresh shuffled round or adjust your topics.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="practice-complete-actions">
-                      {missedInSession.length > 0 && (
-                        <Button variant="primary" onClick={retryMissedSession}>
-                          Retry missed ({missedInSession.length})
-                        </Button>
-                      )}
-                      <Button
-                        variant={missedInSession.length > 0 ? "secondary" : "primary"}
-                        icon={<RefreshIcon size={14} />}
-                        onClick={() =>
-                          startSessionWithConfig({
-                            ...session.config,
-                            order: session.config.order === "in_order" ? "shuffle" : session.config.order,
-                            shuffleVariants: true,
-                          })
-                        }
-                      >
-                        New shuffled round
-                      </Button>
-                      <Button variant="secondary" icon={<SlidersIcon size={14} />} onClick={() => setView("setup")}>
-                        Change topics
-                      </Button>
-                    </div>
-                  </div>
-                </section>
-              )}
 
               {!isRephrasingCurrent && (
                 <>

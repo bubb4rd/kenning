@@ -1,3 +1,4 @@
+import { GoalRing, StreakCalendar, type StudyProgress } from "./StudyProgress.tsx";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   computeReadiness,
@@ -15,13 +16,12 @@ import {
   CardsIcon,
   ChevronRightIcon,
   ClipboardCheckIcon,
-  FlameIcon,
   TargetIcon,
   TimerIcon,
   Tooltip,
 } from "@kenning/ui";
 import { LearningPatternsStrip } from "./LearningPatternsStrip.tsx";
-import { countItemsByObjective, findFixFirst, recentActivity, studyStreak } from "./studyPlan.ts";
+import { countItemsByObjective, findFixFirst, recentActivity } from "./studyPlan.ts";
 
 type Destination = "learn" | "practice" | "review" | "exam" | "mastery";
 
@@ -60,6 +60,7 @@ export function TodayView({
   learnerProfile = null,
   sessions,
   dueCount,
+  progress,
   solvedCount,
   questionCount,
   repo,
@@ -72,6 +73,7 @@ export function TodayView({
   learnerProfile?: LearnerProfile | null;
   sessions: ExamSession[];
   dueCount: number;
+  progress: StudyProgress;
   solvedCount: number;
   questionCount: number;
   repo: Repository;
@@ -117,7 +119,7 @@ export function TodayView({
   );
 
   const activity = useMemo(() => recentActivity(responses, ACTIVITY_DAYS), [responses]);
-  const streak = useMemo(() => studyStreak(recentActivity(responses, 120)), [responses]);
+  const remaining = progress.target - progress.count;
   const week = activity.slice(-7);
   const weekAnswers = week.reduce((s, d) => s + d.answers, 0);
   const weekCorrect = week.reduce((s, d) => s + d.correct, 0);
@@ -185,14 +187,14 @@ export function TodayView({
       });
     }
     if (dueCount > 0) {
-      const minutes = Math.max(1, Math.round((dueCount * secondsPerAnswer) / 60));
+      const minutes = Math.max(1, Math.round(((remaining || dueCount) * secondsPerAnswer) / 60));
       list.push({
         id: "review",
         Icon: CardsIcon,
         mode: "Review",
-        title: `Clear ${dueCount} due card${dueCount === 1 ? "" : "s"}`,
-        detail: `Questions you missed come back first, then the ones about to fade. About ${minutes} min.`,
-        cta: "Start review",
+        title: progress.complete ? "Goal complete" : `${remaining} review${remaining === 1 ? "" : "s"} to go`,
+        detail: progress.complete ? `You reviewed ${progress.target} cards. ${dueCount} more due.` : `About ${minutes} min to reach your goal. ${dueCount} due.`,
+        cta: progress.count ? "Continue review" : "Start review",
         run: () => onNavigate("review"),
       });
     }
@@ -288,6 +290,8 @@ export function TodayView({
     inProgressSim,
     dueCount,
     secondsPerAnswer,
+    progress,
+    remaining,
     totalAttempts,
     exam,
     fixFirst,
@@ -322,6 +326,8 @@ export function TodayView({
   const coverage = exam.objectives.length > 0 ? startedObjectives / exam.objectives.length : 0;
 
   const today = new Date();
+  const cleared = progress.complete && dueCount === 0 && !inProgressSim;
+  const showGoal = hero.id === "review" || cleared;
   const dateLine = today.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 
   return (
@@ -337,11 +343,12 @@ export function TodayView({
 
       <div className="today-grid">
         <section className="sheet today-plan" aria-labelledby="today-next-title">
-          <div className="today-hero">
+          <div className={showGoal ? "today-hero with-goal" : "today-hero"}>
+            {showGoal && <><strong>Daily goal</strong><GoalRing progress={progress}/></>}
             <h2 className="today-hero-title" id="today-next-title">
-              {hero.title}
+              {cleared ? "Goal complete" : hero.title}
             </h2>
-            <p className="today-hero-detail tabular">{hero.detail}</p>
+            <p className="today-hero-detail tabular">{cleared ? "All caught up. " + hero.title : hero.detail}</p>
             {/* tells-ok: fake-shortcut Enter starts this step via the keydown listener above */}
             <Button
               variant="primary"
@@ -380,7 +387,50 @@ export function TodayView({
             </div>
           )}
         </section>
-
+          <section className="sheet today-activity" aria-labelledby="today-activity-title">
+            <h2 className="sheet-title" id="today-activity-title">Last two weeks</h2>
+            <div className="today-bars" role="group" aria-label={activityChartSummary}>
+              {activity.map((d, idx) => {
+                const isToday = idx === activity.length - 1;
+                const fullDate = d.date.toLocaleDateString(undefined, {
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                });
+                const tooltipText = `${fullDate}: ${d.answers} answer${d.answers === 1 ? "" : "s"}`;
+                return (
+                  <Tooltip key={d.key} content={tooltipText} placement="top">
+                    <button
+                      type="button"
+                      className={`today-bar today-bar-btn ${isToday ? "is-today" : ""} ${d.answers === 0 ? "is-empty" : ""}`}
+                      aria-label={isToday ? `Today, ${fullDate}` : fullDate}
+                    >
+                      <span className="today-bar-col" aria-hidden="true">
+                        <span style={{ height: `${(d.answers / activityMax) * 100}%` }} />
+                      </span>
+                      <span className="today-bar-label" aria-hidden="true">
+                        {d.date.toLocaleDateString(undefined, { weekday: "narrow" })}
+                      </span>
+                    </button>
+                  </Tooltip>
+                );
+              })}
+            </div>
+            <div className="today-bars-meta tabular">
+              <span>14 days ago</span>
+              <span>Peak: {totalAnswers14 > 0 ? activityMax : 0}</span>
+              <span>Today</span>
+            </div>
+            <p className="today-activity-foot tabular" role={responsesError ? "alert" : undefined}>
+              {loadingResponses
+                ? "Loading recent activity…"
+                : responsesError
+                  ? "Could not load recent activity from local storage."
+                  : weekAnswers === 0
+                    ? "No answers in the last 7 days."
+                    : `${weekAnswers} answer${weekAnswers === 1 ? "" : "s"} in the last 7 days, ${Math.round((weekCorrect / weekAnswers) * 100)}% correct.`}
+            </p>
+          </section>
         <div className="today-side">
           <section className="today-ready" aria-labelledby="today-ready-title">
             <h2 className="today-ready-title" id="today-ready-title">
@@ -461,60 +511,7 @@ export function TodayView({
             </button>
           </section>
 
-          <section className="sheet today-activity" aria-labelledby="today-activity-title">
-            <div className="today-activity-head">
-              <h2 className="sheet-title" id="today-activity-title">
-                Last two weeks
-              </h2>
-              {streak > 1 && (
-                <span className="today-streak tabular">
-                  <FlameIcon size={13} />
-                  <span>{streak} days running</span>
-                </span>
-              )}
-            </div>
-            <div className="today-bars" role="group" aria-label={activityChartSummary}>
-              {activity.map((d, idx) => {
-                const isToday = idx === activity.length - 1;
-                const fullDate = d.date.toLocaleDateString(undefined, {
-                  weekday: "short",
-                  month: "short",
-                  day: "numeric",
-                });
-                const tooltipText = `${fullDate}: ${d.answers} answer${d.answers === 1 ? "" : "s"}`;
-                return (
-                  <Tooltip key={d.key} content={tooltipText} placement="top">
-                    <button
-                      type="button"
-                      className={`today-bar today-bar-btn ${isToday ? "is-today" : ""} ${d.answers === 0 ? "is-empty" : ""}`}
-                      aria-label={isToday ? `Today, ${fullDate}` : fullDate}
-                    >
-                      <span className="today-bar-col" aria-hidden="true">
-                        <span style={{ height: `${(d.answers / activityMax) * 100}%` }} />
-                      </span>
-                      <span className="today-bar-label" aria-hidden="true">
-                        {d.date.toLocaleDateString(undefined, { weekday: "narrow" })}
-                      </span>
-                    </button>
-                  </Tooltip>
-                );
-              })}
-            </div>
-            <div className="today-bars-meta tabular">
-              <span>14 days ago</span>
-              <span>Peak: {totalAnswers14 > 0 ? activityMax : 0}</span>
-              <span>Today</span>
-            </div>
-            <p className="today-activity-foot tabular" role={responsesError ? "alert" : undefined}>
-              {loadingResponses
-                ? "Loading recent activity…"
-                : responsesError
-                  ? "Could not load recent activity from local storage."
-                  : weekAnswers === 0
-                    ? "No answers in the last 7 days."
-                    : `${weekAnswers} answer${weekAnswers === 1 ? "" : "s"} in the last 7 days, ${Math.round((weekCorrect / weekAnswers) * 100)}% correct.`}
-            </p>
-          </section>
+          <StreakCalendar progress={progress} />
         </div>
       </div>
 

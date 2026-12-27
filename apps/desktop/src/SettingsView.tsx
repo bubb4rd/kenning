@@ -1,3 +1,4 @@
+import { clearMilestones } from "./milestones.ts";
 import { VideoSettings } from "./LessonVideos.tsx";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
@@ -988,6 +989,7 @@ export function SettingsView({
     setDataFeedback(null);
     try {
       await repo.resetStudyProgress();
+      clearMilestones();
       setConfirmResetProgress(false);
       await onStudyDataChanged?.();
       setDataFeedback({

@@ -1,3 +1,4 @@
+import { clearMilestones } from "./milestones.ts";
 import { useId, useState } from "react";
 import type { AIConfig } from "@kenning/ai";
 import type { Pack } from "@kenning/core";
@@ -162,6 +163,7 @@ export function DevSettingsPanel({
     setActionFeedback(null);
     try {
       await repo.resetStudyProgress();
+      clearMilestones();
       await onStudyDataChanged?.();
       setConfirmResetData(false);
       setActionFeedback({ tone: "ok", text: "Cleared local study progress and review schedules." });

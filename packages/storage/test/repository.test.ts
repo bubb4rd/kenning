@@ -98,6 +98,25 @@ function runRepositoryContract(name: string, factory: () => Promise<Repository>)
       expect(summaries[0]).toMatchObject({ id: pack.id, itemCount: pack.items.length });
     });
 
+    it("groups study days across exams but counts a repeated review only once for its exam", async () => {
+      const repo = await factory();
+      await repo.init();
+      await repo.upsertPack(pack);
+      const item = pack.items.find(i => i.type === "mcq.single")!;
+      if (item.type !== "mcq.single") throw new Error("unreachable");
+      const response = { choice: item.answer };
+      const attempt = { pack, examCode: "SY0-701", item, response, grade: grade(item, response), elapsedMs: 1000 };
+      const createdAt = new Date(2026, 11, 20, 12).toISOString();
+      await repo.recordResponse({ ...attempt, mode: "practice", createdAt: new Date(2026, 11, 19, 12).toISOString() });
+      await repo.recordResponse({ ...attempt, mode: "review", createdAt });
+      await repo.recordResponse({ ...attempt, mode: "review", createdAt });
+      const result = await repo.studyActivity(pack.id, "SY0-701", "2026-12-20");
+      expect(result.days.sort()).toEqual(["2026-12-19", "2026-12-20"]);
+      expect(result.reviewed).toEqual([item.id]);
+      expect((await repo.studyActivity(pack.id, "other", "2026-12-20")).reviewed).toEqual([]);
+      expect((await repo.studyActivity(pack.id, "SY0-701", "2026-12-19")).reviewed).toEqual([]);
+    });
+
     it("records responses, returns latest grades, and updates objective mastery", async () => {
       const repo = await factory();
       await repo.init();

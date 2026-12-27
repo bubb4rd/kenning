@@ -1,3 +1,4 @@
+export type { AnswerMoment } from "./AnswerArt.tsx";
 export { ItemView, type ItemViewMode, type ItemViewProps, type RetryActions } from "./ItemView.tsx";
 export { RephraseStage, type RephraseStageProps } from "./RephraseStage.tsx";
 export { FirewallEditor, EMPTY_RULE } from "./FirewallEditor.tsx";
