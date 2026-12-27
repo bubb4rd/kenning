@@ -42,8 +42,16 @@ export function NativeLessonPlayer({ video, close, external, failed }: Props) {
         dirty = true;
         return;
       }
+      const d = dialog.getBoundingClientRect();
       const r = region.getBoundingClientRect();
-      if (r.width < 480 || r.height < 270 || r.bottom > innerHeight || r.right > innerWidth) {
+      if (
+        r.width < 480 ||
+        r.height < 270 ||
+        r.bottom > innerHeight ||
+        r.right > innerWidth ||
+        d.bottom > innerHeight ||
+        d.right > innerWidth
+      ) {
         if (++invalidFrames <= 3) schedule();
         else failure.current();
         return;

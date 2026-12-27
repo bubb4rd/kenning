@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { FlameIcon } from "./Icons.tsx";
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
@@ -58,6 +57,7 @@ export function CelebrationBurst({
   }, [active, triggerKey]);
 
   const particles = useMemo<ParticleSpec[]>(() => {
+    if (!visible) return [];
     const colors = PALETTES[tone];
     const seedOffset = typeof triggerKey === "number" ? triggerKey : String(triggerKey ?? "0").length * 13;
     return Array.from({ length: count }, (_, i) => {
@@ -84,7 +84,7 @@ export function CelebrationBurst({
         color: colors[(i + seedOffset) % colors.length]!,
       };
     });
-  }, [count, spread, tone, triggerKey]);
+  }, [visible, count, spread, tone, triggerKey]);
 
   if (!visible) return null;
 
@@ -111,10 +111,7 @@ export function CelebrationBurst({
   );
 }
 
-/**
- * Tactile streak indicator that springs on every increment, shifts tone at
- * milestones, and brings in a subtle flame pulse once a learner is on fire (5+).
- */
+/** Correct-answer runs use lightning. The flame denotes consecutive study days. */
 export function StreakPill({
   streak,
   label = "in a row",
@@ -123,19 +120,14 @@ export function StreakPill({
   label?: string;
 }) {
   const visible = streak >= 2;
-  const isHot = streak >= 5;
-  const tier = streak >= 10 ? "is-blazing" : isHot ? "is-hot" : streak >= 3 ? "is-warm" : "is-active";
-  const statusTag = streak >= 10 ? "Unstoppable" : isHot ? "On fire" : null;
-  const titleText = statusTag ? `${streak} correct ${label} (${statusTag.toLowerCase()})` : `${streak} correct ${label}`;
   return (
     <span className="k-streak-host" aria-live="polite" aria-atomic="true">
       {visible && (
-        <span key={streak} className={`k-streak-pill ${tier}`} title={titleText}>
-          <FlameIcon size={13} className="k-streak-flame" />
+        <span key={streak} className="k-streak-pill" title={`${streak} correct ${label}`}>
+          <svg aria-hidden="true" width="15" height="16" viewBox="0 0 16 18"><path fill="currentColor" d="M8 0 1 11H7L5 18 15 7H9L12 0Z"/></svg>
           <span className="k-streak-count tabular">
             <strong>{streak}</strong> {label}
           </span>
-          {statusTag && <span className="k-streak-tag">{statusTag}</span>}
         </span>
       )}
     </span>

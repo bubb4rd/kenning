@@ -338,10 +338,15 @@ describe("PracticeView", () => {
     await user.click(screen.getByRole("radio", { name: /DHCP/i }));
     await user.click(screen.getByRole("button", { name: /Check/i }));
 
-    // Queue is cleared and Session complete card is shown with 2 of 2 right.
+    // The retry is acknowledged without rewriting the first-attempt score.
     expect(screen.queryByText("1 queued")).toBeNull();
-    expect(screen.getByText("Session complete")).toBeTruthy();
-    expect(screen.getByText(/2 of 2 right \(100%\)/i)).toBeTruthy();
+    expect(screen.getByText("Correct on retry")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /See recap/i }));
+    expect(screen.getByText("1 of 2")).toBeTruthy();
+    expect(screen.getByText("50%")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Practice 1 miss" }));
+    expect(screen.getByText("Re-test, shuffled")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /DHCP/i })).toBeTruthy();
   });
 
   it("shows the Session complete summary card after answering all questions cleanly", async () => {
@@ -378,8 +383,10 @@ describe("PracticeView", () => {
     await user.click(screen.getByRole("radio", { name: /RAM contents/i }));
     await user.click(screen.getByRole("button", { name: /Check/i }));
 
-    expect(screen.getByText("Session complete")).toBeTruthy();
-    expect(screen.getByText(/2 of 2 right \(100%\)/i)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /See recap/i }));
+    expect(screen.getByText("Session recap")).toBeTruthy();
+    expect(screen.getByText("2 of 2")).toBeTruthy();
+    expect(screen.getByText("100%")).toBeTruthy();
     expect(screen.getByRole("button", { name: "New shuffled round" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Change topics" })).toBeTruthy();
   });
@@ -595,7 +602,7 @@ describe("PracticeView", () => {
     // Canceling returns to the graded question, restores footer actions, and ignores any late resolution.
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Reading the core concept…")).toBeNull();
-    expect(screen.getByText("Not quite · 0%")).toBeTruthy();
+    expect(screen.getByText("Not quite")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Report an issue with this item/i })).toBeTruthy();
     resolveRewrite({});
   });
@@ -667,7 +674,7 @@ describe("PracticeView", () => {
     expect(await screen.findByText(/active intrusion on a finance server/i)).toBeTruthy();
     expect(screen.queryByRole("radio", { name: /Format the disk immediately/i })).toBeNull();
     expect(screen.getByRole("radio", { name: /Capture RAM and disk images/i })).toBeTruthy();
-    expect(screen.queryByText("Not quite · 0%")).toBeNull();
+    expect(screen.queryByText("Not quite")).toBeNull();
 
     // Relabeled inside the question card header (no duplicate top-bar pill).
     expect(screen.getAllByText(/AI Rephrased/i)).toHaveLength(1);
@@ -900,7 +907,7 @@ describe("PracticeView", () => {
     await user.click(screen.getByRole("button", { name: /Next question/i }));
     await user.click(screen.getByRole("radio", { name: /DNS/i }));
     await user.click(screen.getByRole("button", { name: /Check answer/i }));
-    expect(screen.getByText("Not quite · 0%")).toBeTruthy();
+    expect(screen.getByText("Not quite")).toBeTruthy();
 
     // 3. Move to unanswered Q1.1b.
     await user.click(screen.getByRole("button", { name: /Next question/i }));
@@ -919,18 +926,18 @@ describe("PracticeView", () => {
     expect(container.querySelector(".k-feedback.k-correct")).toBeTruthy();
     expect(screen.getByText("UPS bridges the switchover until the generator picks up load.")).toBeTruthy();
 
-    // 5. Flip back to Q1.1a (missed) — wrong pick, "Your pick" badge, and "Not quite · 0%" are restored.
+    // 5. Flip back to Q1.1a (missed) — wrong pick, "Your pick" badge, and "Not quite" are restored.
     await user.click(within(queue).getByRole("button", { name: /Q1\.1a/i }));
     expect((screen.getByRole("radio", { name: /DNS/i }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole("radio", { name: /DHCP/i }) as HTMLInputElement).checked).toBe(false);
     expect(screen.getByText("Your pick")).toBeTruthy();
-    expect(screen.getByText("Not quite · 0%")).toBeTruthy();
+    expect(screen.getByText("Not quite")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Check answer/i })).toBeNull();
 
     // 6. Clicking Retry on an answered question opens a fresh unanswered attempt, and submitting updates it.
     await user.click(screen.getByRole("button", { name: /Retry/i }));
     expect(screen.getByRole("button", { name: /Check answer/i })).toBeTruthy();
-    expect(screen.queryByText("Not quite · 0%")).toBeNull();
+    expect(screen.queryByText("Not quite")).toBeNull();
     await user.click(screen.getByRole("radio", { name: /DHCP/i }));
     await user.click(screen.getByRole("button", { name: /Check answer/i }));
     expect(container.querySelector(".k-feedback.k-correct")).toBeTruthy();

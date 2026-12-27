@@ -1,3 +1,4 @@
+import { clearMilestones } from "./milestones.ts";
 import { VideoSettings } from "./LessonVideos.tsx";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
@@ -319,10 +320,8 @@ export function SettingsView({
   const privacyNoAiLabelId = useId();
   const shortcutsId = useId();
   const shortcutsLabelId = useId();
-  const shortcutsDescId = useId();
   const localPbqId = useId();
   const localPbqLabelId = useId();
-  const localPbqDescId = useId();
   const tabBaseId = useId();
 
   const [activeTab, setActiveTab] = useState<SettingsTabId>("ai");
@@ -988,6 +987,7 @@ export function SettingsView({
     setDataFeedback(null);
     try {
       await repo.resetStudyProgress();
+      clearMilestones();
       setConfirmResetProgress(false);
       await onStudyDataChanged?.();
       setDataFeedback({
@@ -1822,12 +1822,7 @@ export function SettingsView({
           {configuredProviders.length > 0 && (
             <section className="sheet">
               <div className="st-sheet-head">
-                <div>
-                  <h2 className="sheet-title">Your providers</h2>
-                  <p className="st-sheet-sub">
-                    Expand a row to manage keys and models, or toggle a switch to pause it without deleting keys.
-                  </p>
-                </div>
+                <h2 className="sheet-title">Your providers</h2>
               </div>
 
               {config.noAiMode && (
@@ -1865,11 +1860,6 @@ export function SettingsView({
                       ? `Connect an AI provider (${unconfiguredProviders.length})`
                       : `Add another provider (${unconfiguredProviders.length})`}
                   </h2>
-                  <p className="st-sheet-sub">
-                    {configuredProviders.length === 0
-                      ? "Pick a cloud API key, a local server on this machine, or a signed-in CLI."
-                      : "Cloud APIs, local Ollama or LM Studio servers, and signed-in CLIs."}
-                  </p>
                 </div>
 
                 {configuredProviders.length > 0 && (
@@ -1958,12 +1948,7 @@ export function SettingsView({
         >
           <section className="sheet">
             <div className="st-sheet-head">
-              <div>
-                <h2 className="sheet-title">Privacy &amp; data boundaries</h2>
-                <p className="st-sheet-sub">
-                  Kenning stores study packs and progress locally. AI calls happen only when you enable a provider.
-                </p>
-              </div>
+              <h2 className="sheet-title">Privacy &amp; data boundaries</h2>
             </div>
 
             <div className="st-kv-list">
@@ -1973,13 +1958,8 @@ export function SettingsView({
                   <span className="st-kv-icon is-emerald" aria-hidden="true">
                     <ShieldCheckIcon size={16} />
                   </span>
-                  <div>
-                    <div id={privacyNoAiLabelId} className="st-kv-title">
-                      Global No-AI lock
-                    </div>
-                    <p className="st-kv-desc">
-                      Blocks every AI network request and CLI bridge across the app without deleting saved keys or settings.
-                    </p>
+                  <div id={privacyNoAiLabelId} className="st-kv-title">
+                    Global No-AI lock
                   </div>
                 </div>
                 <Switch
@@ -1995,14 +1975,7 @@ export function SettingsView({
                   <span className="st-kv-icon" aria-hidden="true">
                     <KeyIcon />
                   </span>
-                  <div>
-                    <div className="st-kv-title">API key storage</div>
-                    <p className="st-kv-desc">
-                      {isTauriRuntime()
-                        ? `Keys are written directly to ${keychainName} and never stored in plain-text app config.`
-                        : `Browser preview keeps keys in session memory only. The desktop app writes them to ${keychainName}.`}
-                    </p>
-                  </div>
+                  <div className="st-kv-title">API key storage</div>
                 </div>
                 <StatusBadge
                   status={isTauriRuntime() ? "correct" : "info"}
@@ -2015,12 +1988,7 @@ export function SettingsView({
                   <span className="st-kv-icon" aria-hidden="true">
                     <TerminalIcon size={16} />
                   </span>
-                  <div>
-                    <div className="st-kv-title">Sandboxed CLI &amp; ACP bridges</div>
-                    <p className="st-kv-desc">
-                      Optional Claude Code, Codex, and ACP bridges run inside an empty temp folder with file and shell tools turned off. Kenning never reads your login tokens.
-                    </p>
-                  </div>
+                  <div className="st-kv-title">Sandboxed CLI &amp; ACP bridges</div>
                 </div>
                 <StatusBadge status="correct" label="Isolated" />
               </div>
@@ -2030,13 +1998,8 @@ export function SettingsView({
                   <span className="st-kv-icon" aria-hidden="true">
                     <AlertCircleIcon size={16} />
                   </span>
-                  <div>
-                    <div id={localPbqLabelId} className="st-kv-title">
-                      Let local models write PBQs
-                    </div>
-                    <p id={localPbqDescId} className="st-kv-desc">
-                      Off by default because small local models often struggle with structured firewall and topology simulations.
-                    </p>
+                  <div id={localPbqLabelId} className="st-kv-title">
+                    Let local models write PBQs
                   </div>
                 </div>
                 <Switch
@@ -2044,7 +2007,6 @@ export function SettingsView({
                   checked={config.allowLocalPbq}
                   onChange={(v) => onChange({ ...config, allowLocalPbq: v })}
                   aria-labelledby={localPbqLabelId}
-                  aria-describedby={localPbqDescId}
                 />
               </div>
             </div>
@@ -2062,40 +2024,24 @@ export function SettingsView({
         >
           <section className="sheet">
             <div className="st-sheet-head">
-              <div>
-                <h2 className="sheet-title">Keyboard &amp; accessibility</h2>
-                <p className="st-sheet-sub">
-                  Control single-key study shortcuts across Practice, Learn, Drill, Review, and Exam modes.
-                </p>
-              </div>
+              <h2 className="sheet-title">Keyboard &amp; accessibility</h2>
             </div>
 
             <div className="st-kv-list">
               <div className="st-kv-row">
-                <div className="st-kv-left">
-                  <div>
-                    <div id={shortcutsLabelId} className="st-kv-title">
-                      Single-key study shortcuts
-                    </div>
-                    <p id={shortcutsDescId} className="st-kv-desc">
-                      Allow A through H, 1 through 9, T/F, and N/P/M to pick answers and move between questions. Turn off for speech input or assistive-technology compatibility.
-                    </p>
-                  </div>
+                <div id={shortcutsLabelId} className="st-kv-title">
+                  Single-key study shortcuts
                 </div>
                 <Switch
                   id={shortcutsId}
                   checked={singleKeyShortcuts}
                   onChange={(v) => onSingleKeyShortcutsChange?.(v)}
                   aria-labelledby={shortcutsLabelId}
-                  aria-describedby={shortcutsDescId}
                 />
               </div>
 
               <div className="st-kv-row">
-                <div>
-                  <div className="st-kv-title">Answer choices</div>
-                  <p className="st-kv-desc">Select multiple-choice options or True / False answers.</p>
-                </div>
+                <div className="st-kv-title">Answer choices</div>
                 <span className="st-kbd-group">
                   <Kbd>A</Kbd>
                   <span className="k-muted-text">to</span>
@@ -2107,10 +2053,7 @@ export function SettingsView({
               </div>
 
               <div className="st-kv-row">
-                <div>
-                  <div className="st-kv-title">Navigate &amp; flag</div>
-                  <p className="st-kv-desc">Move to the next or previous question, or mark the current one for review.</p>
-                </div>
+                <div className="st-kv-title">Navigate &amp; flag</div>
                 <span className="st-kbd-group">
                   <Kbd>N</Kbd>
                   <Kbd>P</Kbd>
@@ -2119,20 +2062,14 @@ export function SettingsView({
               </div>
 
               <div className="st-kv-row">
-                <div>
-                  <div className="st-kv-title">Command palette</div>
-                  <p className="st-kv-desc">Jump to any pack, objective, screen, or toggle No-AI mode.</p>
-                </div>
+                <div className="st-kv-title">Command palette</div>
                 <span className="st-kbd-group">
                   <Kbd>{`${MOD_GLYPH}K`}</Kbd>
                 </span>
               </div>
 
               <div className="st-kv-row">
-                <div>
-                  <div className="st-kv-title">Interface zoom</div>
-                  <p className="st-kv-desc">Scale interface text and layout up, down, or back to 100%.</p>
-                </div>
+                <div className="st-kv-title">Interface zoom</div>
                 <span className="st-kbd-group">
                   <Kbd>{`${MOD_GLYPH}+`}</Kbd>
                   <Kbd>{`${MOD_GLYPH}-`}</Kbd>
@@ -2141,10 +2078,7 @@ export function SettingsView({
               </div>
 
               <div className="st-kv-row">
-                <div>
-                  <div className="st-kv-title">AI Tutor &amp; sidebar</div>
-                  <p className="st-kv-desc">Toggle the AI Tutor panel or collapse the navigation rail.</p>
-                </div>
+                <div className="st-kv-title">AI Tutor &amp; sidebar</div>
                 <span className="st-kbd-group">
                   <Kbd>{`${MOD_GLYPH}J`}</Kbd>
                   <Kbd>{`${MOD_GLYPH}\\`}</Kbd>
@@ -2165,25 +2099,13 @@ export function SettingsView({
         >
           <section className="sheet">
             <div className="st-sheet-head">
-              <div>
-                <h2 className="sheet-title">Appearance</h2>
-                <p className="st-sheet-sub">
-                  Choose how Kenning looks. System follows your macOS or Windows appearance automatically.
-                </p>
-              </div>
+              <h2 className="sheet-title">Appearance</h2>
             </div>
 
             <div className="st-kv-list">
               <div className="st-kv-row st-theme-row">
-                <div>
-                  <div className="st-kv-title">Theme</div>
-                  <p className="st-kv-desc">
-                    {theme === "system"
-                      ? `Following system appearance (${resolvedTheme === "dark" ? "Dark" : "Light"}).`
-                      : theme === "dark"
-                        ? "Always use the warm dark studio palette."
-                        : "Always use the daylight archival paper palette."}
-                  </p>
+                <div className="st-kv-title">
+                  Theme{theme === "system" ? ` (${resolvedTheme === "dark" ? "Dark" : "Light"})` : ""}
                 </div>
                 <div className="st-theme-control">
                   <Segmented<ThemePreference>
@@ -2201,12 +2123,7 @@ export function SettingsView({
               </div>
 
               <div className="st-kv-row st-theme-row">
-                <div>
-                  <div className="st-kv-title">Interface size</div>
-                  <p className="st-kv-desc">
-                    Adjust text and layout size across all screens. Use {`${MOD_GLYPH}+`}, {`${MOD_GLYPH}-`}, or {`${MOD_GLYPH}0`} anytime.
-                  </p>
-                </div>
+                <div className="st-kv-title">Interface size</div>
                 <div className="st-theme-control">
                   <Segmented<string>
                     label="Interface size"
@@ -2224,9 +2141,7 @@ export function SettingsView({
             <div className="st-sheet-head">
               <div>
                 <h2 className="sheet-title">App &amp; updates</h2>
-                <p className="st-sheet-sub">
-                  Kenning v{appVersion}. Update checks are manual only, nothing phones home in the background.
-                </p>
+                <p className="st-sheet-sub">v{appVersion}</p>
               </div>
               <Button
                 variant="secondary"
@@ -2304,22 +2219,12 @@ export function SettingsView({
           {repo && (
             <section className="sheet">
               <div className="st-sheet-head">
-                <div>
-                  <h2 className="sheet-title">Study data</h2>
-                  <p className="st-sheet-sub">
-                    Back up or restore your local study history, mastery, FSRS reviews, and exam simulations, or reset progress cleanly.
-                  </p>
-                </div>
+                <h2 className="sheet-title">Study data</h2>
               </div>
 
               <div className="st-kv-list">
                 <div className="st-kv-row">
-                  <div>
-                    <div className="st-kv-title">Backup &amp; restore</div>
-                    <p className="st-kv-desc">
-                      Export everything as a local JSON snapshot or merge a previous backup into this database.
-                    </p>
-                  </div>
+                  <div className="st-kv-title">Backup &amp; restore</div>
                   <div className="form-actions">
                     <Button
                       variant="secondary"
@@ -2354,12 +2259,7 @@ export function SettingsView({
                 </div>
 
                 <div className="st-kv-row">
-                  <div>
-                    <div className="st-kv-title">Reset study progress</div>
-                    <p className="st-kv-desc">
-                      Clears mastery, review schedules, answers, and exam history while keeping all installed packs intact.
-                    </p>
-                  </div>
+                  <div className="st-kv-title">Reset study progress</div>
                   <div className="form-actions">
                     {confirmResetProgress ? (
                       <>

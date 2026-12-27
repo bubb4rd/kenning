@@ -1,3 +1,4 @@
+import { AnswerArt, answerHeadline, type AnswerMoment } from "./AnswerArt.tsx";
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   canProduceVariant,
@@ -84,6 +85,8 @@ export interface ItemViewProps {
   onRetry?: () => void;
   /** Optional current study streak for celebratory correct callouts. */
   streak?: number;
+  illustrated?: boolean;
+  moment?: AnswerMoment;
   /** Enable progressive hint toggle in practice mode (never shown in exam/review). */
   showHint?: boolean;
   /** Allow retrying the item in practice mode feedback (defaults to true). */
@@ -100,6 +103,7 @@ export interface ItemViewProps {
   /** Shown in the feedback once graded (and bound to Enter when hotkeys are on). */
   onNext?: () => void;
   nextLabel?: string;
+  nextPending?: boolean;
 }
 
 /** Lets the answer footer show its key hint only when the keyboard flow is live. */
@@ -124,6 +128,7 @@ type BodyProps<T extends Item["type"]> = {
   onChange: (r: ResponseFor<T>) => void;
   grade: Extract<Grade, { type: T }> | null;
   submit: (r: ResponseFor<T>) => void;
+  illustrated?: boolean;
   eliminatedIds?: ReadonlySet<string>;
   announce: (message: string) => void;
 };
@@ -157,6 +162,8 @@ export function ItemView({
   onGraded,
   onRetry,
   streak = 0,
+  illustrated = false,
+  moment,
   showHint = true,
   allowRetry = true,
   autoFocusStem = false,
@@ -164,6 +171,7 @@ export function ItemView({
   hotkeys = false,
   onNext,
   nextLabel = "Next question",
+  nextPending = false,
 }: ItemViewProps) {
   const articleRef = useRef<HTMLElement>(null);
   const feedbackRef = useRef<HTMLElement>(null);
@@ -334,6 +342,12 @@ export function ItemView({
         : "k-incorrect"
     : "";
 
+  const choiceNotes = illustrated && activeGrade && (activeItem.type === "mcq.single" || activeItem.type === "mcq.multi")
+    ? activeItem.choices.filter(c => c.why)
+    : [];
+  const pickedReason = activeGrade && !activeGrade.correct && activeItem.type === "mcq.single"
+    ? choiceNotes.find(c => c.id === (activeResponse as ResponseFor<"mcq.single"> | undefined)?.choice)?.why
+    : undefined;
   const hasSmartRetryBar = Boolean(
     mode === "practice" &&
       activeGrade &&
@@ -362,14 +376,17 @@ export function ItemView({
   useEffect(() => {
     if (!isGraded || !justSubmitted || isRephrasing) return;
     feedbackRef.current?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
-    if (!keysLive) return;
+  }, [isGraded, justSubmitted, isRephrasing]);
+
+  useEffect(() => {
+    if (!keysLive || nextPending || !isGraded || !justSubmitted || isRephrasing) return;
     // Grading disables the answer controls; move focus to the next action so the keyboard keeps working.
     const next = feedbackRef.current?.querySelector<HTMLButtonElement>(".k-next-btn");
     if (next) next.focus({ preventScroll: true });
     else if (document.activeElement instanceof HTMLElement && articleRef.current?.contains(document.activeElement)) {
       document.activeElement.blur();
     }
-  }, [isGraded, justSubmitted, isRephrasing, keysLive]);
+  }, [isGraded, justSubmitted, isRephrasing, keysLive, nextPending]);
 
   // The Rephrase button (or Cancel) unmounts when the stage swaps in or out; keep focus on the question
   // instead of dropping it to <body>. Layout effect, so it runs before the graded effect may move it to Next.
@@ -415,9 +432,9 @@ export function ItemView({
       const graded = root.querySelector(".k-feedback") !== null;
 
       if (e.key === "Enter") {
-        if (onControl || !inItemScope) return;
+        if (e.repeat || onControl || !inItemScope) return;
         if (graded) {
-          if (!onNext) return;
+          if (!onNext || nextPending) return;
           e.preventDefault();
           onNext();
           return;
@@ -472,10 +489,11 @@ export function ItemView({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [keysLive, onNext]);
+  }, [keysLive, nextPending, onNext]);
 
   const itemStateClass = [
     "k-item",
+    illustrated ? "k-illustrated" : "",
     attempt > 0 ? "k-item-retry" : "k-item-enter",
     isRephrasing ? "is-rephrasing" : "",
     !isRephrasing && activeGrade?.correct ? "is-graded-right" : "",
@@ -495,6 +513,7 @@ export function ItemView({
         key={`article-${attempt}`}
         tabIndex={-1}
         className={itemStateClass}
+        data-restored={illustrated && activeGrade && !justSubmitted ? true : undefined}
         aria-labelledby={isRephrasing ? undefined : `item-${activeItem.id}-type`}
         aria-label={isRephrasing ? "Rephrasing question" : undefined}
         aria-busy={isRephrasing || undefined}
@@ -595,6 +614,7 @@ export function ItemView({
           onChange={handleChange}
           grade={activeGrade}
           submit={handleSubmit}
+          illustrated={illustrated}
           eliminatedIds={eliminatedSet}
           announce={announce}
         />
@@ -603,27 +623,35 @@ export function ItemView({
           <section
             ref={feedbackRef}
             key={`fb-${activeItem.id}-${attempt}`}
-            className={`k-feedback ${feedbackToneClass}`}
+            className={`k-feedback ${feedbackToneClass} ${illustrated ? "k-art-panel" : ""}`}
+            data-moment={illustrated && activeGrade.correct ? moment?.kind : undefined}
+            data-live={justSubmitted || undefined}
           >
+            {illustrated && <AnswerArt
+              kind={isPartial ? "partial" : !activeGrade.correct ? "miss" : moment?.kind ?? "correct"}
+              streak={moment?.streak ?? 0}
+              animate={justSubmitted}
+              concepts={activeItem.concepts}
+            />}
             <div className="k-feedback-head">
               <span className="k-feedback-title">
-                {activeGrade.correct ? (
+                {!illustrated && (activeGrade.correct ? (
                   <CheckCircleIcon size={17} className="k-icon-draw" />
                 ) : isPartial ? (
                   <AlertCircleIcon size={17} className="k-icon-warn" />
                 ) : (
                   <XCircleIcon size={17} className="k-icon-wrong" />
-                )}
+                ))}
                 <span>
                   {activeGrade.correct
-                    ? "Correct"
+                    ? answerHeadline(moment)
                     : isPartial
                       ? `Partial credit · ${Math.round(activeGrade.score * 100)}%`
                       : unansweredInReview
                         ? "Unanswered · 0%"
-                        : `Not quite · ${Math.round(activeGrade.score * 100)}%`}
+                        : illustrated ? "Not quite" : `Not quite · ${Math.round(activeGrade.score * 100)}%`}
                 </span>
-                {activeGrade.correct && mode === "practice" && justSubmitted && (() => {
+                {!illustrated && activeGrade.correct && mode === "practice" && justSubmitted && (() => {
                   const callout = correctCallout(streak, attempt, activeItem.id);
                   return (
                     <span
@@ -652,8 +680,9 @@ export function ItemView({
                   {onNext && (
                     <button
                       type="button"
-                      className={`k-btn k-btn-sm k-next-btn ${activeGrade.correct || !hasSmartRetryBar ? "k-btn-primary" : "k-btn-secondary"}`}
+                      className={`k-btn k-btn-sm k-next-btn ${illustrated || activeGrade.correct || !hasSmartRetryBar ? "k-btn-primary" : "k-btn-secondary"}`}
                       aria-keyshortcuts={keysLive ? "Enter" : undefined}
+                      disabled={nextPending}
                       onClick={onNext}
                     >
                       <span>{nextLabel}</span>
@@ -670,14 +699,27 @@ export function ItemView({
                 </span>
               )}
             </div>
-            <p className="k-feedback-copy">{inlineCode(activeItem.explanation)}</p>
+            <p className="k-feedback-copy">
+              {moment?.kind === "record" && <strong>{moment.streak} correct in a row, up from {moment.previousBest}. </strong>}
+              {moment?.kind === "run" && moment.streak === moment.previousBest && <strong>You tied your best. </strong>}
+              {inlineCode(pickedReason || activeItem.explanation)}
+            </p>
+            {choiceNotes.length > 0 && (
+              <details className="k-answer-notes">
+                <summary>Why each choice</summary>
+                {pickedReason && <p>{inlineCode(activeItem.explanation)}</p>}
+                {choiceNotes.map(c => (
+                  <p key={c.id}><strong>{inlineCode(c.text)}</strong> {inlineCode(c.why!)}</p>
+                ))}
+              </details>
+            )}
             {hasSmartRetryBar && (
               <div className="k-retry-bar" role="group" aria-label="Next step after a miss">
                 <div className="k-retry-bar-actions">
                   {retryActions?.onTrySibling && (
                     <button
                       type="button"
-                      className="k-btn k-btn-primary k-btn-sm"
+                      className="k-btn k-btn-secondary k-btn-sm"
                       title={retryActions.siblingReason}
                       onClick={retryActions.onTrySibling}
                     >
@@ -764,6 +806,7 @@ function Body({
   grade,
   submit,
   eliminatedIds,
+  illustrated,
   announce,
 }: {
   item: Item;
@@ -772,6 +815,7 @@ function Body({
   onChange: (r: AnyResponse) => void;
   grade: Grade | null;
   submit: (r: AnyResponse) => void;
+  illustrated?: boolean;
   eliminatedIds?: ReadonlySet<string>;
   announce: (message: string) => void;
 }) {
@@ -785,6 +829,7 @@ function Body({
           onChange={onChange}
           grade={grade as BodyProps<"mcq.single">["grade"]}
           submit={submit}
+          illustrated={illustrated}
           eliminatedIds={eliminatedIds}
           announce={announce}
         />
@@ -798,6 +843,7 @@ function Body({
           onChange={onChange}
           grade={grade as BodyProps<"mcq.multi">["grade"]}
           submit={submit}
+          illustrated={illustrated}
           eliminatedIds={eliminatedIds}
           announce={announce}
         />
@@ -972,7 +1018,7 @@ function CheckFooter({ disabled, onClick, hint }: { disabled: boolean; onClick: 
 
 const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
-function McqSingleBody({ item, mode, value, onChange, grade, submit, eliminatedIds }: BodyProps<"mcq.single">) {
+function McqSingleBody({ item, mode, value, onChange, grade, submit, eliminatedIds, illustrated }: BodyProps<"mcq.single">) {
   const choice = value?.choice ?? null;
   const locked = mode === "review" || !!grade;
   return (
@@ -996,14 +1042,14 @@ function McqSingleBody({ item, mode, value, onChange, grade, submit, eliminatedI
                 onChange={() => onChange({ choice: c.id })}
               />
               <span className="k-choice-key tabular" aria-hidden="true">
-                {grade && isAnswer ? <CheckIcon size={13} /> : keyLabel}
+                {grade && isAnswer && !illustrated ? <CheckIcon size={13} /> : keyLabel}
               </span>
               <span className="k-choice-body">
                 <span className="k-choice-text">{inlineCode(c.text)}</span>
-                {grade && c.why && <small className="k-why">{inlineCode(c.why)}</small>}
+                {grade && !illustrated && c.why && <small className="k-why">{inlineCode(c.why)}</small>}
               </span>
-              {grade && isAnswer && <span className="k-choice-verdict is-right">Correct</span>}
-              {grade && isPicked && !isAnswer && <span className="k-choice-verdict is-wrong">Your pick</span>}
+              {grade && isAnswer && <span className="k-choice-verdict is-right">{illustrated ? <><CheckCircleIcon size={18}/><span className="k-sr">Correct</span></> : "Correct"}</span>}
+              {grade && isPicked && !isAnswer && <span className="k-choice-verdict is-wrong">{illustrated ? <><XCircleIcon size={18}/><span className="k-sr">Your pick</span></> : "Your pick"}</span>}
               {isEliminated && <span className="k-choice-verdict is-elim">Ruled out</span>}
             </label>
           );
@@ -1016,7 +1062,7 @@ function McqSingleBody({ item, mode, value, onChange, grade, submit, eliminatedI
   );
 }
 
-function McqMultiBody({ item, mode, value, onChange, grade, submit, eliminatedIds }: BodyProps<"mcq.multi">) {
+function McqMultiBody({ item, mode, value, onChange, grade, submit, eliminatedIds, illustrated }: BodyProps<"mcq.multi">) {
   const picked = value?.choices ?? [];
   const locked = mode === "review" || !!grade;
   const toggle = (id: string) => {
@@ -1047,7 +1093,7 @@ function McqMultiBody({ item, mode, value, onChange, grade, submit, eliminatedId
               </span>
               <span className="k-choice-body">
                 <span className="k-choice-text">{inlineCode(c.text)}</span>
-                {grade && c.why && <small className="k-why">{inlineCode(c.why)}</small>}
+                {grade && !illustrated && c.why && <small className="k-why">{inlineCode(c.why)}</small>}
               </span>
               {grade && isAnswer && isPicked && <span className="k-choice-verdict is-right">Correct</span>}
               {grade && isAnswer && !isPicked && <span className="k-choice-verdict is-right">Missed</span>}

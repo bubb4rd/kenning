@@ -1,16 +1,16 @@
+import { advanceRun, rememberTarget } from "./milestones.ts";
+import { GoalRing, StreakCalendar, type StudyProgress } from "./StudyProgress.tsx";
+import type { StoredResponse } from "@kenning/storage";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AIConfig } from "@kenning/ai";
 import {
   canProduceVariant,
   createItemVariant,
-  detectProbableSlip,
   formatTutorDiagnosticContext,
-  gradeToRating,
   isReviewDue,
   itemPrompt,
   orderDueReviewCards,
   primaryDomainForItem,
-  scheduleReview,
   TYPE_LABEL,
   type AnyResponse,
   type AttemptAssist,
@@ -18,7 +18,6 @@ import {
   type LearnerProfile,
   type Pack,
   type ReviewCard,
-  type ReviewRating,
 } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
 import {
@@ -47,20 +46,6 @@ function formatDue(iso: string): string {
   return `In ${Math.round(hrs / 24)}d`;
 }
 
-function formatScheduledNotice(card: ReviewCard, rating: ReviewRating): string {
-  const due = formatDue(card.dueAt).toLowerCase();
-  if (rating === 1) return `Missed · returns ${due}`;
-  if (rating === 2) return `Partial · next due ${due}`;
-  return `Scheduled · next due ${due}`;
-}
-
-function describeCard(card: ReviewCard): string {
-  const seen = card.reps + card.lapses;
-  const missed = card.lapses === 0 ? "never missed" : `missed ${card.lapses === 1 ? "once" : `${card.lapses} times`}`;
-  const gap = card.stability < 1 ? "remembered for under a day" : `remembered for about ${Math.round(card.stability)} days`;
-  return `Seen ${seen === 1 ? "once" : `${seen} times`}, ${missed}, ${gap}`;
-}
-
 /** Cards due on each of the next 7 days; day 0 also holds everything overdue. */
 function weekForecast(cards: ReviewCard[]): Array<{ label: string; count: number }> {
   const start = new Date();
@@ -87,6 +72,9 @@ export function ReviewView({
   aiConfig,
   onOpenSettings,
   onReviewed,
+  progress,
+  history = [],
+  onDone,
   onStartPractice,
   onOpenAcronym,
   singleKeyShortcuts = true,
@@ -99,6 +87,9 @@ export function ReviewView({
   aiConfig?: AIConfig;
   onOpenSettings?: () => void;
   onReviewed: () => Promise<void>;
+  progress?: StudyProgress;
+  history?: readonly StoredResponse[];
+  onDone?: () => void;
   onStartPractice: () => void;
   onOpenAcronym?: (term: string) => void;
   singleKeyShortcuts?: boolean;
@@ -123,14 +114,12 @@ export function ReviewView({
   const [hasAdvanced, setHasAdvanced] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
-  const [reviewStreak, setReviewStreak] = useState(0);
-  const [lastScheduled, setLastScheduled] = useState<{
-    itemId: string;
-    rating: ReviewRating;
-    dueAt: string;
-    text: string;
-  } | null>(null);
-  const [statusAnnouncement, setStatusAnnouncement] = useState("");
+  const [run, setRun] = useState<ReturnType<typeof advanceRun>>();
+  const seen = useRef(new Set<string>());
+  const [saving, setSaving] = useState(false);
+  const [summary, setSummary] = useState(false);
+  const [goalPending, setGoalPending] = useState(false);
+  const showGoal = goalPending && progress?.complete;
   const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
   const completeHeadingRef = useRef<HTMLHeadingElement>(null);
   const comingUpHeadingId = useId();
@@ -183,8 +172,13 @@ export function ReviewView({
     setGradedCurrent(true);
     setLastAttempt({ itemId: currentItem.id, grade: g, response });
     const elapsedMs = activeTimer.getElapsedMs();
+    const next = advanceRun(run ?? { streak: 0, longest: 0, recovered: 0, previousBest: 0 },
+      g.correct, seen.current.has(currentItem.id), assist, history.find(r => r.itemId === currentItem.id));
+    setRun(next);
+    seen.current.add(currentItem.id);
+    setSaving(true);
     try {
-      const stored = await repo.recordResponse({
+      await repo.recordResponse({
         pack,
         examCode: exam.code,
         item: currentItem,
@@ -195,37 +189,21 @@ export function ReviewView({
         hintUsed: assist?.hintOpened,
         eliminatedCount: assist?.eliminatedCount,
       });
-      const userMedianMs = learnerProfile?.userTypeMediansMs[currentItem.type];
-      const rating = gradeToRating(g, elapsedMs, response, {
-        itemType: currentItem.type,
-        userTypeMedianMs: userMedianMs,
-        assist,
-      });
-      const isSlip = detectProbableSlip(currentCard, g, elapsedMs, currentItem.type, userMedianMs, 0, {
-        item: currentItem,
-        response,
-        assist,
-      });
-      const updatedCard = scheduleReview(currentCard, pack.id, currentItem.id, rating, stored.createdAt, { isSlip });
-      const noticeText = formatScheduledNotice(updatedCard, rating);
-
-      setLastScheduled({
-        itemId: currentItem.id,
-        rating,
-        dueAt: updatedCard.dueAt,
-        text: noticeText,
-      });
-      setStatusAnnouncement(noticeText);
+      if (progress && !progress.count && progress.target) {
+        rememberTarget(`${pack.id}:${exam.code}`, progress.today, progress.target);
+      }
       await onReviewed();
+      setGoalPending(!progress?.complete);
     } catch (err) {
       pushError(err, { id: "save-progress-error", action: "Saving review progress" });
+      return;
+    } finally {
+      setSaving(false);
     }
-    setGradedCurrent(true);
     setReviewedCount((n) => n + 1);
     if (g.correct) {
       setCorrectCount((n) => n + 1);
     }
-    setReviewStreak((st) => (g.correct ? st + 1 : 0));
   };
 
   const goNext = () => {
@@ -233,7 +211,8 @@ export function ReviewView({
     setActiveItemId(next?.itemId ?? null);
     setGradedCurrent(false);
     setLastAttempt(null);
-    setLastScheduled(null);
+    setGoalPending(false);
+    setSummary(false);
     setHasAdvanced(true);
     activeTimer.reset();
   };
@@ -251,17 +230,39 @@ export function ReviewView({
   const allClearedThisSession = sessionFinished && correctCount > 0 && missedCount === 0;
 
   useEffect(() => {
-    if (sessionFinished) {
+    if (sessionFinished || summary) {
       completeHeadingRef.current?.focus();
     }
-  }, [sessionFinished]);
+  }, [sessionFinished, summary]);
+
+  if (summary && progress?.complete) {
+    return (
+      <div className="stack-page session-recap">
+        <h1 ref={completeHeadingRef} tabIndex={-1} className="screen-title">Review summary</h1>
+        <div className="recap-grid">
+          <section className="sheet">
+            <div className="today-hero with-goal">
+              <strong>Daily goal</strong>
+              <h2 className="today-hero-title">Goal complete</h2>
+              <p>You reviewed {progress.count} {progress.count === 1 ? "card" : "cards"} today.</p>
+              <GoalRing progress={progress}/>
+            </div>
+            <h2 className="sheet-title">This session</h2>
+            <p>{correctCount} of {reviewedCount} correct. {dueCards.length} still due.</p>
+            {!!run?.recovered && <p>You recovered {run.recovered} earlier {run.recovered === 1 ? "miss" : "misses"}.</p>}
+          </section>
+          <StreakCalendar progress={progress}/>
+        </div>
+        <div className="practice-complete-actions">
+          <Button variant="primary" onClick={onDone ?? goNext}>Done for today</Button>
+          {!!dueCards.length && <Button variant="secondary" onClick={goNext}>Continue review</Button>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="stack-page">
-      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {statusAnnouncement}
-      </div>
-
       <header className="screen-head">
         <div>
           <h1 className="screen-title">Review</h1>
@@ -274,14 +275,14 @@ export function ReviewView({
           </p>
         </div>
         <div className="head-actions">
-          <StreakPill streak={reviewStreak} />
+          <StreakPill streak={run?.streak ?? 0} />
         </div>
       </header>
 
       {sessionTotal > 0 && (
         <div className="review-progress">
           <div
-            className="review-progress-track"
+            className="review-progress-track study-review-track"
             role="progressbar"
             aria-label="Cards reviewed this session"
             aria-valuemin={0}
@@ -290,7 +291,7 @@ export function ReviewView({
           >
             <span
               className={dueCards.length === 0 && reviewedCount > 0 ? "is-complete" : undefined}
-              style={{ width: `${(reviewedCount / sessionTotal) * 100}%` }}
+              style={{ transform: `scaleX(${reviewedCount / sessionTotal})` }}
             />
           </div>
           <span className="tabular">
@@ -301,33 +302,21 @@ export function ReviewView({
 
       {renderedItem && currentCard ? (
         <section className="stage-active">
-          <div className="stage-line">
-            <span>{describeCard(currentCard)}</span>
-            {isVariantRequeue && (
-              <StatusBadge
-                status="learning"
-                label="Variant"
-                title="Missed applied questions come back with shuffled choices or new values"
-              />
-            )}
-            {gradedCurrent && lastScheduled && lastScheduled.itemId === currentItem?.id && (
-              <span
-                className={`review-sched-pill tabular ${lastScheduled.rating === 1 ? "is-missed" : "is-scheduled"}`}
-              >
-                {lastScheduled.text}
-              </span>
-            )}
-          </div>
+          {isVariantRequeue && <StatusBadge status="learning" label="Variant"
+            title="Missed applied questions come back with shuffled choices or new values"/>}
           <ItemView
             key={`${renderedItem.id}-${presented?.reps ?? 0}-${presented?.lapses ?? 0}`}
             item={renderedItem}
-            streak={reviewStreak}
+            streak={run?.streak ?? 0}
+            illustrated
+            moment={run?.moment}
             allowRetry={false}
             autoFocusStem={hasAdvanced}
             onGraded={(g, r, assist) => void handleGraded(g, r, assist)}
             hotkeys={singleKeyShortcuts}
-            onNext={goNext}
-            nextLabel={dueCards.length > 0 ? "Next card" : "Finish"}
+            nextPending={saving}
+            onNext={showGoal ? () => setSummary(true) : goNext}
+            nextLabel={showGoal ? "See summary" : dueCards.length > 0 ? "Next card" : "Finish"}
           />
           {lastAttempt?.itemId === renderedItem.id && (
             <AcronymChipsBar
@@ -383,8 +372,7 @@ export function ReviewView({
           <p className="k-muted-text tabular">
             {sessionFinished && missedCount > 0 ? (
               <>
-                Session finished — {correctCount} of {reviewedCount} recalled. {missedCount} missed card
-                {missedCount === 1 ? "" : "s"} return{missedCount === 1 ? "s" : ""} in 10 min.
+                Session finished — {correctCount} of {reviewedCount} recalled. {missedCount} missed.
               </>
             ) : (
               <>

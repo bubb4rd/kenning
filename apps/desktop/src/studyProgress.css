@@ -1,0 +1,392 @@
+.study-status,
+.study-status span,
+.calendar-nav,
+.streak-calendar h2,
+.streak-calendar footer,
+.recap-highlights > div,
+.recap-miss,
+.recap-answers {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.study-status {
+  border: 1px solid var(--border-hairline);
+  border-radius: 9px;
+  background: var(--bg-surface);
+  color: var(--sem-amber);
+  padding: 7px 10px;
+  white-space: nowrap;
+  font-weight: 600;
+  cursor: pointer;
+}
+.study-status:hover {
+  background: var(--bg-hover);
+}
+.study-status > span {
+  border-left: 1px solid var(--border-strong);
+  padding-left: 10px;
+  color: var(--accent-violet-text);
+}
+.goal-ring {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 124px;
+  aspect-ratio: 1;
+}
+.goal-ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.goal-ring circle {
+  stroke: var(--accent-violet-border);
+  stroke-width: 8;
+  stroke-linecap: round;
+  fill: none;
+}
+.goal-ring circle.filled {
+  stroke: var(--accent-violet-band);
+}
+.goal-ring circle.filled:nth-child(1) {
+  stroke: var(--accent-violet-text);
+}
+.goal-ring > span {
+  text-align: center;
+  color: var(--ink-secondary);
+  font-size: 0.8rem;
+}
+.goal-ring strong {
+  display: block;
+  font-size: 1.4rem;
+  color: var(--ink-primary);
+  letter-spacing: -0.03em;
+}
+.study-status .goal-ring.mini {
+  width: 18px;
+}
+.goal-ring.mini circle {
+  stroke-width: 13;
+}
+.today-grid {
+  align-items: start;
+}
+.today-grid > .today-side {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.today-plan {
+  container-type: inline-size;
+}
+.today-hero.with-goal {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  background: linear-gradient(125deg, var(--accent-violet-soft), var(--accent-violet-ring));
+}
+.today-hero.with-goal > strong {
+  color: var(--accent-violet-text);
+}
+.today-hero.with-goal > .goal-ring {
+  grid-area: 1/2/5/3;
+}
+.today-hero.with-goal > .today-hero-cta {
+  justify-self: start;
+}
+.today-hero.with-goal .today-hero-title {
+  font-size: 1.85rem;
+}
+.streak-calendar {
+  padding: 20px;
+}
+.streak-calendar h2 {
+  margin: 0;
+}
+.streak-calendar h2 svg,
+.streak-calendar h2 small {
+  color: var(--sem-amber);
+}
+.streak-calendar h2 small {
+  margin-left: auto;
+  font-size: 0.75rem;
+}
+.streak-calendar p,
+.streak-calendar footer,
+.recap-highlights p {
+  color: var(--ink-secondary);
+  font-size: 0.84rem;
+  margin: 8px 0;
+}
+.calendar-nav {
+  margin: 14px 0 6px;
+}
+.calendar-nav strong {
+  margin-right: auto;
+}
+.calendar-nav button {
+  padding: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+}
+.calendar-nav button:disabled {
+  opacity: 0.4;
+}
+.calendar-nav button:enabled:hover {
+  background: var(--bg-hover);
+  cursor: pointer;
+}
+.calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 4px;
+  text-align: center;
+}
+.calendar-days > * {
+  display: grid;
+  place-items: center;
+  min-height: 26px;
+  color: var(--ink-tertiary);
+}
+.calendar-days span {
+  font-size: 0.84rem;
+}
+.calendar-days .studied,
+.calendar-days .current {
+  color: var(--sem-amber);
+  border-radius: 13px;
+  background: var(--sem-amber-soft);
+}
+.calendar-days .current {
+  background: var(--sem-amber-border);
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+.calendar-days .current:has(+ .current):not(:nth-child(7n)) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.calendar-days .current + .current:not(:nth-child(7n + 1)) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.calendar-days [aria-current="date"] {
+  outline: 1px solid var(--sem-amber);
+  outline-offset: -1px;
+  border-radius: 13px;
+}
+.calendar-days .current[aria-current="date"] {
+  background: var(--sem-amber);
+  color: var(--ink-on-primary);
+}
+.streak-calendar footer {
+  border-top: 1px solid var(--border-hairline);
+  margin: 16px 0 0;
+  padding-top: 14px;
+  font-size: 0.75rem;
+}
+.streak-calendar footer b {
+  color: var(--sem-amber);
+}
+.streak-calendar footer span {
+  margin-left: auto;
+}
+.recap-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.recap-grid > * {
+  min-width: 0;
+}
+.session-recap .today-hero {
+  border-radius: var(--radius-lg);
+  margin-bottom: 22px;
+}
+.recap-score {
+  background: linear-gradient(120deg, var(--sem-emerald-soft), var(--bg-surface));
+  border-color: var(--sem-emerald-border);
+}
+.recap-score h2 {
+  font-size: 2.3rem;
+  letter-spacing: -0.04em;
+  margin: 0 0 4px;
+}
+.recap-score strong {
+  color: var(--sem-emerald);
+  font-size: 2rem;
+}
+.recap-answers {
+  margin-top: 22px;
+  flex-wrap: wrap;
+  max-height: 205px;
+  overflow: auto;
+}
+.recap-answers button {
+  padding: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--sem-emerald-border);
+  background: var(--sem-emerald-soft);
+  color: var(--sem-emerald);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.recap-answers .miss {
+  color: var(--sem-rose);
+  background: var(--sem-rose-soft);
+  border-color: var(--sem-rose-border);
+}
+.recap-answers button:hover,
+.recap-answers button[aria-pressed="true"] {
+  border-color: currentColor;
+}
+.recap-miss,
+.recap-highlights > div {
+  width: 100%;
+  padding: 15px 0;
+  gap: 14px;
+  text-align: left;
+}
+.recap-highlights > div {
+  color: var(--sem-amber);
+}
+.recap-highlights > div + div {
+  color: var(--sem-emerald);
+}
+.recap-miss + .recap-miss,
+.recap-highlights > div + div {
+  border-top: 1px solid var(--border-hairline);
+}
+.recap-miss {
+  cursor: pointer;
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+}
+.recap-miss:hover {
+  color: var(--accent-violet-text);
+}
+.recap-miss b {
+  padding: 10px;
+  background: var(--sem-rose-soft);
+  color: var(--sem-rose);
+  border-radius: 10px;
+}
+.recap-miss span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.recap-inspect {
+  scroll-margin-top: 16px;
+}
+@container workspace (max-width: 780px) {
+  .today-grid > .today-side {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .recap-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width: 420px) {
+  .today-hero.with-goal {
+    padding: 18px;
+  }
+  .today-hero.with-goal > .goal-ring {
+    width: 84px;
+  }
+  .goal-ring strong {
+    font-size: 1rem;
+  }
+}
+@media (max-width: 960px) {
+  .study-status {
+    font-size: 0.78rem;
+    gap: 5px;
+    padding: 7px;
+  }
+}
+.review-progress-track.study-review-track span {
+  transform-origin: left;
+  transition: transform 260ms var(--ease-snappy), background-color var(--dur-base) ease-out;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .goal-ring circle {
+    transition: stroke 260ms ease-out;
+  }
+  .goal-ring .filled {
+    animation: draw-goal 360ms ease-out both;
+  }
+  .session-recap,
+  .calendar-days,
+  .recap-inspect {
+    animation: study-in 200ms ease-out both;
+  }
+  .session-recap .recap-grid {
+    animation: study-in 240ms 45ms ease-out both;
+  }
+  .recap-answers button {
+    transition: transform 140ms ease-out;
+  }
+  .recap-answers button:hover {
+    transform: translateY(-1px);
+  }
+}
+@keyframes draw-goal {
+  from {
+    stroke-dashoffset: var(--segment);
+    opacity: 0;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+@keyframes study-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@container workspace (max-width: 760px) {
+  .practice-layout:not(.is-queue-hidden) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-recap,
+  .session-recap *,
+  .practice-screen *,
+  .study-status *,
+  .goal-ring *,
+  .calendar-days,
+  .study-review-track span {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.session-recap .screen-title {
+  scroll-margin-top: 26px;
+}
+.session-recap .screen-title:focus {
+  outline: none;
+}
+.study-status > svg,
+.streak-calendar h2 svg {
+  color: var(--sem-amber);
+  fill: currentColor;
+}

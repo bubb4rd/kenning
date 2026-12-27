@@ -1,3 +1,6 @@
+import { StudyStatus, useLocalDay } from "./StudyProgress.tsx";
+import { calendarStats, dailyGoal, reviewTarget } from "./milestones.ts";
+import type { StudyActivity } from "@kenning/storage";
 import React, { Component, Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   acronymReviewItemId,
@@ -1025,14 +1028,17 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [requestTab, requestHistoryNav, updateUiScale]);
 
+  const today = useLocalDay();
+  const [activity, setActivity] = useState<StudyActivity>({ days: [], reviewed: [] });
   const refreshPackData = useCallback(async (repo: Repository, targetPack: Pack, targetExamCode: string) => {
     const reqId = ++refreshSeqRef.current;
-    const [latestGrades, latestSessions, schedule, concepts, recentResponses, ...examMasteries] = await Promise.all([
+    const [latestGrades, latestSessions, schedule, concepts, recentResponses, study, ...examMasteries] = await Promise.all([
       repo.getLatestGradesByItem(targetPack.id, targetExamCode),
       repo.listExamSessions(targetPack.id, targetExamCode),
       repo.listReviewSchedule(targetPack.id),
       repo.getConceptMastery(targetPack.id, targetExamCode),
       repo.listResponses(targetPack.id, { examCode: targetExamCode, limit: 1500 }),
+      repo.studyActivity(targetPack.id, targetExamCode, today),
       ...targetPack.exams.map((ex) => repo.getMastery(targetPack.id, ex.code).then((m) => [ex.code, m] as const)),
     ]);
     if (reqId !== refreshSeqRef.current) return;
@@ -1041,9 +1047,10 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     setReviewSchedule(schedule);
     setConceptMasteries(concepts);
     setExamResponses(recentResponses);
+    setActivity(study);
     setMasteriesByExam(Object.fromEntries(examMasteries));
     setLoadedKey(`${targetPack.id}:${targetExamCode}`);
-  }, []);
+  }, [today]);
 
   const { pushToast, pushError } = useToast();
   const [storageRetrySeq, setStorageRetrySeq] = useState(0);
@@ -1166,11 +1173,16 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
     ],
   );
 
-  const dueCount = useMemo(() => {
-    if (!dataMatchesScope) return 0;
-    const examItemIds = new Set(examItems.map((i) => i.id));
-    return itemReviewSchedule.filter((c) => examItemIds.has(c.itemId) && isReviewDue(c)).length;
+  const dueItems = useMemo(() => {
+    if (!dataMatchesScope) return [];
+    const ids = new Set(examItems.map(i => i.id));
+    return itemReviewSchedule.filter(c => ids.has(c.itemId) && isReviewDue(c)).map(c => c.itemId);
   }, [dataMatchesScope, itemReviewSchedule, examItems]);
+  const dueCount = dueItems.length;
+  const progress = useMemo(() => {
+    const days = new Set(activity.days);
+    return { days, today, ...calendarStats(days, today), ...dailyGoal(activity.reviewed, dueItems, reviewTarget(scopeKey, today)) };
+  }, [today, activity, dueItems, scopeKey]);
 
   const dueAcronymCount = useMemo(() => {
     if (!dataMatchesScope || !exam.acronyms?.length) return 0;
@@ -1701,14 +1713,12 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
                 title="Switch or manage packs"
                 onClick={() => requestTab("library")}
               >
-                <Emblem kind={packEmblem} size="sm" />
                 <span className="crumb-text">{pack.title}</span>
               </button>
               <span className="crumb-sep" aria-hidden="true">
                 /
               </span>
               <span key={tab} className="crumb crumb-screen" aria-current="page">
-                <currentNav.Icon size={14} />
                 <span className="crumb-text">{currentNav.label}</span>
               </span>
             </nav>
@@ -1738,6 +1748,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
             )}
           </div>
 
+          {!examActive && dataMatchesScope && (
+            <StudyStatus progress={progress} onOpen={() => requestTab("today")} />
+          )}
           <button
             type="button"
             className="search-trigger"
@@ -1845,6 +1858,7 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
               {tab === "today" && storage && (
                 <TodayView
+                  progress={progress}
                   key={`today-${pack.id}-${exam.code}`}
                   pack={pack}
                   exam={exam}
@@ -1862,6 +1876,11 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
               {tab === "practice" && (
                 <PracticeView
+                  history={dataMatchesScope ? examResponses : []}
+                  onDone={() => {
+                    setPracticeSessionsByScope(prev => ({ ...prev, [practiceScopeKey]: null }));
+                    requestTab("today");
+                  }}
                   key={`practice-${practiceScopeKey}`}
                   pack={pack}
                   examCode={exam.code}
@@ -1938,6 +1957,9 @@ function Shell({ initialPacks }: { initialPacks: Pack[] }) {
 
                 {tab === "review" && storage && (
                   <ReviewView
+                    progress={dataMatchesScope ? progress : undefined}
+                    history={dataMatchesScope ? examResponses : []}
+                    onDone={() => requestTab("today")}
                     key={`review-${pack.id}-${exam.code}`}
                     pack={pack}
                     examCode={exam.code}

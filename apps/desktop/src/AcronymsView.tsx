@@ -117,6 +117,8 @@ export function AcronymsView({
   // Trainer session state
   const [repSeed, setRepSeed] = useState(1);
   const [activeTerm, setActiveTerm] = useState<string | null>(initialTerm);
+  const [recentTerms, setRecentTerms] = useState<string[]>([]);
+  const [localCards, setLocalCards] = useState<Map<string, ReviewCard>>(() => new Map());
   const [answerInput, setAnswerInput] = useState("");
   const [outcome, setOutcome] = useState<TrainerOutcome | null>(null);
   const [streak, setStreak] = useState(0);
@@ -137,6 +139,8 @@ export function AcronymsView({
     setPinnedTerms(loadPinnedAcronyms(pack.id, exam.code));
     setDomainFilter("all");
     setActiveTerm(null);
+    setRecentTerms([]);
+    setLocalCards(new Map());
     setOutcome(null);
     setAnswerInput("");
     setCompareTerm(null);
@@ -169,8 +173,14 @@ export function AcronymsView({
   const cardsByItemId = useMemo(() => {
     const map = new Map<string, ReviewCard>();
     for (const c of reviewCards) map.set(c.itemId, c);
+    for (const [id, local] of localCards) {
+      const persisted = map.get(id);
+      if (!persisted || Date.parse(local.updatedAt) >= Date.parse(persisted.updatedAt)) {
+        map.set(id, local);
+      }
+    }
     return map;
-  }, [reviewCards]);
+  }, [reviewCards, localCards]);
 
   const acronymByLower = useMemo(() => {
     const map = new Map<string, AcronymEntry>();
@@ -178,7 +188,7 @@ export function AcronymsView({
     return map;
   }, [acronyms]);
 
-  const nowIso = useMemo(() => new Date().toISOString(), [reviewCards, repSeed]);
+  const nowIso = useMemo(() => new Date().toISOString(), [reviewCards, localCards, repSeed]);
 
   const summaryCounts = useMemo(() => {
     let mastered = 0;
@@ -217,10 +227,11 @@ export function AcronymsView({
       examCode: exam.code,
       domainId: domainFilter === "all" ? null : domainFilter,
       pinnedTerms,
+      recentTerms,
       now: nowIso,
       seed: repSeed,
     });
-  }, [acronyms, activeTerm, cardsByItemId, exam.code, domainFilter, pinnedTerms, nowIso, repSeed]);
+  }, [acronyms, activeTerm, cardsByItemId, exam.code, domainFilter, pinnedTerms, recentTerms, nowIso, repSeed]);
 
   const effectiveMode: "write_in" | "reverse" | "confusables" = useMemo(() => {
     if (recallMode !== "mixed") return recallMode;
@@ -242,13 +253,24 @@ export function AcronymsView({
 
   const persistCardRating = useCallback(
     async (entry: AcronymEntry, rating: ReviewRating) => {
+      const itemId = acronymReviewItemId(exam.code, entry.term);
+      const existing = cardsByItemId.get(itemId) ?? null;
+      const nextCard = scheduleReview(existing, pack.id, itemId, rating, new Date().toISOString());
+      setLocalCards((prev) => {
+        const next = new Map(prev);
+        next.set(itemId, nextCard);
+        return next;
+      });
       try {
-        const itemId = acronymReviewItemId(exam.code, entry.term);
-        const existing = cardsByItemId.get(itemId) ?? null;
-        const nextCard = scheduleReview(existing, pack.id, itemId, rating, new Date().toISOString());
         await repo.upsertReviewCard(nextCard);
         await onCardsChanged();
       } catch (err) {
+        setLocalCards((prev) => {
+          const next = new Map(prev);
+          if (existing) next.set(itemId, existing);
+          else next.delete(itemId);
+          return next;
+        });
         pushError(err, { id: "save-progress-error", action: "Saving acronym progress" });
       }
     },
@@ -258,15 +280,20 @@ export function AcronymsView({
   const advanceNext = useCallback(() => {
     if (acronyms.length === 0) return;
     const nextSeed = repSeed + 1;
+    const nextRecent = currentEntry?.term
+      ? [...recentTerms, currentEntry.term].slice(-24)
+      : recentTerms;
     const nextPick = selectNextAcronym(acronyms, cardsByItemId, {
       examCode: exam.code,
       domainId: domainFilter === "all" ? null : domainFilter,
       pinnedTerms,
       excludeTerm: currentEntry?.term ?? null,
+      recentTerms: nextRecent,
       now: new Date().toISOString(),
       seed: nextSeed,
     });
     setRepSeed(nextSeed);
+    setRecentTerms(nextRecent);
     setActiveTerm(nextPick?.term ?? null);
     setOutcome(null);
     setAnswerInput("");
@@ -277,7 +304,7 @@ export function AcronymsView({
     setRoleAiFeedback(null);
     setRoleAiError(null);
     startedAtRef.current = Date.now();
-  }, [acronyms, repSeed, cardsByItemId, exam.code, domainFilter, pinnedTerms, currentEntry?.term]);
+  }, [acronyms, repSeed, recentTerms, cardsByItemId, exam.code, domainFilter, pinnedTerms, currentEntry?.term]);
 
   const handleSubmitWriteIn = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -300,6 +327,7 @@ export function AcronymsView({
     }
 
     const rating: ReviewRating = correct ? (elapsedMs < 7_000 ? 4 : 3) : partial ? 2 : 1;
+    setActiveTerm(currentEntry.term);
     setOutcome({
       correct,
       partial,
@@ -320,6 +348,7 @@ export function AcronymsView({
       const elapsedMs = Date.now() - startedAtRef.current;
       const correct = pickedTerm.toLowerCase() === currentEntry.term.toLowerCase();
       const rating: ReviewRating = correct ? (elapsedMs < 6_000 ? 4 : 3) : 1;
+      setActiveTerm(currentEntry.term);
       setOutcome({
         correct,
         partial: false,
@@ -337,6 +366,7 @@ export function AcronymsView({
 
   const handleReveal = async () => {
     if (!currentEntry || outcome) return;
+    setActiveTerm(currentEntry.term);
     setOutcome({
       correct: false,
       partial: false,
@@ -519,6 +549,7 @@ export function AcronymsView({
             onChange={(next) => {
               setDomainFilter(next);
               setActiveTerm(null);
+              setRecentTerms([]);
               setOutcome(null);
               setAnswerInput("");
               setCompareTerm(null);
