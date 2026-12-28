@@ -90,6 +90,10 @@ export interface RunProgress {
   recovered: number;
 }
 
+export function isRunMilestone(streak: number) {
+  return streak > 0 && streak % 5 === 0;
+}
+
 export function advanceRun(
   progress: RunProgress,
   correct: boolean,
@@ -121,7 +125,7 @@ export function advanceRun(
             ? "record"
             : recovered
               ? "recovered"
-              : streak > 0 && streak % 5 === 0
+              : isRunMilestone(streak)
                 ? "run"
                 : "correct",
     streak,

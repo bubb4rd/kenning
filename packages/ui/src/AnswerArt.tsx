@@ -85,7 +85,7 @@ export function AnswerArt({
   animate,
   concepts,
 }: {
-  kind: AnswerMoment["kind"] | "partial";
+  kind: AnswerMoment["kind"] | "partial" | "reveal";
   streak: number;
   animate: boolean;
   concepts: readonly string[];
@@ -95,11 +95,12 @@ export function AnswerArt({
   const run = kind === "run";
   const miss = kind === "miss";
   const partial = kind === "partial";
+  const reveal = kind === "reveal";
   const dual = run && streak >= 10;
   const colors =
     record || partial
       ? ["#fff4ab", "#ffbd43", "#dd7b17"]
-      : run || kind === "recovered"
+      : run || reveal || kind === "recovered"
         ? ["#ecdfff", "#ac7aff", "#6832d8"]
         : miss
           ? ["#ffc2ad", "#ff9083", "#e76452"]
@@ -138,6 +139,13 @@ export function AnswerArt({
                   stroke="#e9a033"
                 />
               </>
+            ) : reveal ? (
+              <>
+                <path d="M36 58Q80 1 124 58Q80 115 36 58Z" fill={paint} />
+                <circle cx="80" cy="58" r="17" fill="#fff" />
+                <circle cx="80" cy="58" r="9" fill="#33205d" />
+                <circle cx="84" cy="54" r="3" fill="#fff" />
+              </>
             ) : run ? (
               <>
                 {dual && <path transform="translate(19 24)" d={bolt} fill="#59dcb5" />}
@@ -159,7 +167,7 @@ export function AnswerArt({
               </>
             ))}
         </g>
-        {!miss && !partial && kind !== "assisted" && (
+        {!miss && !partial && !reveal && kind !== "assisted" && (
           <g className="k-answer-stars">
             <path
               d="M21 24Q22 33 30 34Q22 35 21 44Q20 35 12 34Q20 33 21 24M124 76Q126 87 135 88Q126 89 124 100Q123 89 113 88Q123 87 124 76"

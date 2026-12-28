@@ -38,6 +38,9 @@ describe("AcronymsView", () => {
     await user.click(screen.getByRole("button", { name: "Check answer" }));
 
     expect(screen.getByText("Nailed it")).toBeTruthy();
+    const feedback = screen.getByText("Nailed it").closest(".k-art-panel[data-live]");
+    expect(feedback?.getAttribute("data-moment")).toBe("correct");
+    expect(feedback?.querySelector(".k-answer-stars")).toBeTruthy();
     expect(onCardsChanged).toHaveBeenCalledTimes(1);
 
     // Persisted card uses the namespaced acr: prefix
@@ -47,6 +50,37 @@ describe("AcronymsView", () => {
     // Clicking a confusable chip expands its contrast summary
     await user.click(screen.getByRole("button", { name: "SOAR" }));
     expect(screen.getByText(/Security Orchestration, Automation, and Response/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Hard" }));
+    expect(screen.getByText("Nailed it").closest(".k-art-panel")).toBe(feedback);
+  });
+
+  it("distinguishes a partial expansion from an incorrect reverse answer without celebrating either", async () => {
+    const user = userEvent.setup();
+    const repo = new MemoryRepository();
+    await repo.upsertPack(secPack);
+    render(
+      <AcronymsView
+        pack={secPack}
+        examCode="SY0-701"
+        reviewCards={[]}
+        repo={repo}
+        initialTerm="SIEM"
+        onCardsChanged={vi.fn(async () => {})}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Acronym expansion"), "Security Information{Enter}");
+    const partial = screen.getByText("Close (50%)").closest(".k-art-panel[data-live]");
+    expect(partial?.getAttribute("data-moment")).toBe("partial");
+    expect(partial?.querySelector(".k-answer-symbol")).toBeTruthy();
+    expect(partial?.querySelector(".k-answer-stars")).toBeNull();
+
+    await user.click(screen.getByRole("radio", { name: "Reverse" }));
+    await user.type(screen.getByLabelText("Bare acronym"), "SOAR{Enter}");
+    const miss = screen.getByText("Not quite").closest(".k-art-panel[data-live]");
+    expect(miss?.getAttribute("data-moment")).toBe("miss");
+    expect(miss?.querySelector(".k-answer-symbol")).toBeTruthy();
+    expect(miss?.querySelector(".k-answer-stars")).toBeNull();
   });
 
   it("supports Confusables mode with 4 bare acronyms and Bank self-test masking + search", async () => {
@@ -106,7 +140,10 @@ describe("AcronymsView", () => {
 
     // Reveal the answer, then focus the Pin button and press Enter — it must not advance away
     await user.click(screen.getByRole("button", { name: /Reveal answer/i }));
-    expect(screen.getByText(/Revealed\. Scheduled for quick review\./)).toBeTruthy();
+    const reveal = screen.getByText(/Revealed\. Scheduled for quick review\./).closest(".k-art-panel[data-live]");
+    expect(reveal?.getAttribute("data-moment")).toBe("reveal");
+    expect(reveal?.querySelector(".k-answer-symbol")).toBeTruthy();
+    expect(reveal?.querySelector(".k-answer-stars")).toBeNull();
     const pinBtn = screen.getByRole("button", { name: "Pin" });
     pinBtn.focus();
     pinBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
@@ -136,7 +173,7 @@ describe("AcronymsView", () => {
     render(<Harness />);
 
     const seenTerms: string[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       const termEl = document.querySelector(".acr-hero-term");
       const term = termEl?.textContent?.trim() ?? "";
       expect(term.length).toBeGreaterThan(0);
@@ -149,10 +186,18 @@ describe("AcronymsView", () => {
 
       // The outcome panel must still belong to the same term that was just answered
       expect(document.querySelector(".acr-answer-term")?.textContent?.trim()).toBe(term);
+      if (i === 4) {
+        expect(screen.getByText("5 correct in a row")).toBeTruthy();
+        expect(document.querySelectorAll(".k-art-panel[data-live] .k-burst")).toHaveLength(1);
+        await user.click(screen.getByRole("radio", { name: /^Bank \(/ }));
+        await user.click(screen.getByRole("radio", { name: "Trainer" }));
+        expect(screen.getByText("5 correct in a row").closest(".k-art-panel")?.hasAttribute("data-live")).toBe(false);
+      }
+      expect(document.querySelector(".k-burst")).toBeNull();
 
       await user.click(screen.getByRole("button", { name: /Next acronym/i }));
     }
 
-    expect(new Set(seenTerms).size).toBe(4);
+    expect(new Set(seenTerms).size).toBe(5);
   });
 });
