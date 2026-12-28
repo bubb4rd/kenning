@@ -17,9 +17,8 @@ import {
 } from "@kenning/core";
 import type { Repository } from "@kenning/storage";
 import {
+  AnswerArt,
   Button,
-  CheckCircleIcon,
-  CloseIcon,
   CpuIcon,
   FlagIcon,
   Kbd,
@@ -34,6 +33,7 @@ import {
 } from "@kenning/ui";
 import { loadPinnedAcronyms, togglePinnedAcronym } from "./acronymPins.ts";
 import { buildProvider } from "./aiRuntime.ts";
+import { isRunMilestone } from "./milestones.ts";
 
 type AcronymViewTab = "trainer" | "bank";
 type RecallMode = "write_in" | "reverse" | "confusables" | "mixed";
@@ -66,13 +66,55 @@ function containsKeyword(draft: string, word: string): boolean {
 }
 
 interface TrainerOutcome {
-  correct: boolean;
-  partial: boolean;
-  revealed: boolean;
+  kind: "correct" | "partial" | "miss" | "reveal";
+  restored?: boolean;
   modeUsed: "write_in" | "reverse" | "confusables";
   typed: string;
   expansionResult?: AcronymGradeResult;
   ratingSaved: ReviewRating;
+}
+
+function TrainerFeedback({
+  outcome,
+  entry,
+  streak,
+}: {
+  outcome: TrainerOutcome;
+  entry: AcronymEntry;
+  streak: number;
+}) {
+  const live = !outcome.restored;
+  const kind = outcome.kind === "correct" && isRunMilestone(streak) ? "run" : outcome.kind;
+  const { tone, headline } = {
+    correct: { tone: "k-correct", headline: "Nailed it" },
+    run: { tone: "k-correct", headline: `${streak} correct in a row` },
+    partial: { tone: "k-partial", headline: `Close (${Math.round((outcome.expansionResult?.score ?? 0.5) * 100)}%)` },
+    miss: { tone: "k-incorrect", headline: "Not quite" },
+    reveal: { tone: "", headline: "Revealed. Scheduled for quick review." },
+  }[kind];
+
+  return (
+    <div className="k-illustrated">
+      <div
+        className={`acr-result-head k-feedback k-art-panel ${tone}`}
+        data-moment={kind}
+        data-live={live || undefined}
+        role="status"
+      >
+        <AnswerArt kind={kind} streak={streak} animate={live} concepts={[]} />
+        <div className="k-feedback-title">
+          <strong>{headline}</strong>
+          {(kind === "miss" || kind === "partial") && (
+            <span className="acr-typed-echo">You entered: &ldquo;{outcome.typed}&rdquo;</span>
+          )}
+        </div>
+        <div className="k-feedback-copy acr-answer-reveal">
+          <span className="acr-answer-term mono">{entry.term}</span>
+          <span className="acr-answer-exp">{entry.expansion}</span>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function AcronymsView({
@@ -329,9 +371,7 @@ export function AcronymsView({
     const rating: ReviewRating = correct ? (elapsedMs < 7_000 ? 4 : 3) : partial ? 2 : 1;
     setActiveTerm(currentEntry.term);
     setOutcome({
-      correct,
-      partial,
-      revealed: false,
+      kind: correct ? "correct" : partial ? "partial" : "miss",
       modeUsed: effectiveMode,
       typed: trimmed,
       expansionResult,
@@ -350,9 +390,7 @@ export function AcronymsView({
       const rating: ReviewRating = correct ? (elapsedMs < 6_000 ? 4 : 3) : 1;
       setActiveTerm(currentEntry.term);
       setOutcome({
-        correct,
-        partial: false,
-        revealed: false,
+        kind: correct ? "correct" : "miss",
         modeUsed: "confusables",
         typed: pickedTerm,
         ratingSaved: rating,
@@ -368,9 +406,7 @@ export function AcronymsView({
     if (!currentEntry || outcome) return;
     setActiveTerm(currentEntry.term);
     setOutcome({
-      correct: false,
-      partial: false,
-      revealed: true,
+      kind: "reveal",
       modeUsed: effectiveMode,
       typed: answerInput.trim(),
       ratingSaved: 1,
@@ -563,7 +599,10 @@ export function AcronymsView({
               { value: "trainer", label: "Trainer" },
               { value: "bank", label: `Bank (${acronyms.length})` },
             ]}
-            onChange={setViewTab}
+            onChange={(tab) => {
+              if (tab === "bank" && outcome) setOutcome({ ...outcome, restored: true });
+              setViewTab(tab);
+            }}
           />
         </div>
       </header>
@@ -746,31 +785,10 @@ export function AcronymsView({
             )}
 
             {outcome && (
-              <div className={`acr-result is-${outcome.correct ? "correct" : outcome.partial ? "partial" : "wrong"}`}>
-                <div className="acr-result-head">
-                  <div className="acr-result-verdict">
-                    {outcome.correct ? <CheckCircleIcon size={18} /> : <CloseIcon size={18} />}
-                    <strong>
-                      {outcome.correct
-                        ? "Nailed it"
-                        : outcome.revealed
-                          ? "Revealed. Scheduled for quick review."
-                          : outcome.partial
-                            ? `Close (${Math.round((outcome.expansionResult?.score ?? 0.5) * 100)}%)`
-                            : "Not quite"}
-                    </strong>
-                    {!outcome.revealed && outcome.typed && !outcome.correct && (
-                      <span className="acr-typed-echo">You entered: &ldquo;{outcome.typed}&rdquo;</span>
-                    )}
-                  </div>
-                </div>
+              <div className="acr-result">
+                <TrainerFeedback outcome={outcome} entry={currentEntry} streak={streak} />
 
-                <div className="acr-answer-reveal">
-                  <span className="acr-answer-term mono">{currentEntry.term}</span>
-                  <span className="acr-answer-exp">{currentEntry.expansion}</span>
-                </div>
-
-                {outcome.expansionResult && outcome.expansionResult.tokenFeedback.length > 0 && !outcome.revealed && (
+                {outcome.expansionResult && outcome.expansionResult.tokenFeedback.length > 0 && (
                   <div className="acr-token-diff" aria-label="Word-by-word match">
                     {outcome.expansionResult.tokenFeedback.map((tok, i) => (
                       <span

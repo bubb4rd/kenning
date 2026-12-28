@@ -7944,42 +7944,25 @@ body {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 16px 18px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
 }
 
-.acr-result.is-correct {
-  border-color: color-mix(in srgb, var(--sem-green) 42%, var(--border-subtle));
+.k-illustrated .acr-result-head {
+  margin-top: 0;
+  grid-template-columns: clamp(64px, 14%, 128px) minmax(0, 1fr);
+  overflow-wrap: anywhere;
 }
 
-.acr-result.is-partial {
-  border-color: color-mix(in srgb, var(--sem-amber) 45%, var(--border-subtle));
+.acr-result-head[data-moment="reveal"] {
+  background: var(--bg-tile);
 }
 
-.acr-result.is-wrong {
-  border-color: color-mix(in srgb, var(--sem-rose) 42%, var(--border-subtle));
-}
-
-.acr-result-verdict {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.acr-result-head .k-feedback-title {
   flex-wrap: wrap;
-}
-
-.acr-result.is-correct .acr-result-verdict svg {
-  color: var(--sem-green);
-}
-
-.acr-result.is-wrong .acr-result-verdict svg,
-.acr-result.is-partial .acr-result-verdict svg {
-  color: var(--sem-amber);
 }
 
 .acr-typed-echo {
   font-size: var(--type-small);
+  font-weight: 400;
   color: var(--ink-secondary);
 }
 
@@ -8016,8 +7999,8 @@ body {
 }
 
 .acr-tok.is-hit {
-  background: var(--sem-green-soft);
-  color: var(--sem-green);
+  background: var(--sem-emerald-soft);
+  color: var(--sem-emerald);
 }
 
 .acr-tok.is-miss {
